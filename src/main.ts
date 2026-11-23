@@ -1,0 +1,8376 @@
+import * as THREE from 'three';
+import { Application, Container, defaultFilterVert, extensions, Filter, Rectangle, Ticker } from 'pixi.js';
+import {
+  encodeAssetPath,
+  ExpressionCategory,
+  ManifestModelEntry,
+  MaterialTheme,
+  resolveCleanExpressionLabel,
+  ScheduleItem,
+  SITE_CONFIG,
+  SiteConfig,
+  SiteMode,
+  TalentProfile
+} from './site.config';
+
+type ResolvedPhase = 'predebut' | 'live';
+type AgencyLayer = 'hub' | 'talent';
+type DuoProfileView = 'shared' | 'member';
+
+function resolveInitialPhase(): ResolvedPhase {
+  if (SITE_CONFIG.phase === 'auto') {
+    return Date.now() < Date.parse(SITE_CONFIG.debutTimestamp) ? 'predebut' : 'live';
+  }
+  return SITE_CONFIG.phase;
+}
+
+const SECTION_STEP_Y = 4.2;
+
+// Adaptive viewport & performance tier (keeps desktop high-end identical while locking 60fps on mid/mobile)
+function isPortraitViewport(): boolean {
+  return window.innerWidth <= 860 || window.innerHeight > window.innerWidth * 1.08;
+}
+const isTouchPrimary =
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+const hwCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 8 : 8;
+const devMem = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 8 : 8;
+const isLowPowerDevice = isTouchPrimary || hwCores <= 4 || devMem <= 4 || isPortraitViewport();
+let isPortrait = isPortraitViewport();
+let adaptiveQuality = isLowPowerDevice ? 0.0 : 1.0;
+
+// ============================================================================
+// 0. CINEMATIC MODAL CSS, FONTS & FRAMELESS TOP-LEFT DOCK + CREATOR NOTCH
+// ============================================================================
+// All Google Fonts (Barlow, Barlow Condensed, M PLUS 1, Zen Kaku Gothic New) are pre-merged in index.html.
+
+const modalFxStyle = document.createElement('style');
+modalFxStyle.textContent = `
+  #video-modal {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 32px !important;
+    opacity: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 46%, rgba(18, 19, 28, 0.84), rgba(6, 6, 10, 0.96)) !important;
+    backdrop-filter: blur(28px) saturate(1.1) !important;
+    transition: opacity 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #video-modal[hidden] {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  #video-modal.is-open {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+  #video-modal > div,
+  #video-modal .video-shell {
+    position: relative;
+    width: min(980px, 90vw) !important;
+    margin: 0 auto !important;
+    transform: translateY(18px) scale(0.96);
+    opacity: 0;
+    transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.34s ease;
+  }
+  #video-modal.is-open > div,
+  #video-modal.is-open .video-shell {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  #video-frame {
+    position: relative;
+    width: 100% !important;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border: 1px solid rgba(200, 196, 212, 0.16) !important;
+    box-shadow: 0 36px 110px rgba(0, 0, 0, 0.90), inset 0 1px 0 rgba(242, 240, 236, 0.08) !important;
+    background: radial-gradient(circle at 50% 44%, rgba(123, 130, 158, 0.14), rgba(8, 8, 13, 0.98) 72%) !important;
+  }
+  #video-frame iframe,
+  #video-frame video {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+    background: #060609;
+  }
+  #video-title {
+    font-family: "Barlow Condensed", sans-serif !important;
+    font-size: 20px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.16em !important;
+    color: #f2f0ec !important;
+  }
+  #video-close {
+    font-family: "Barlow Condensed", sans-serif !important;
+    font-size: 17px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.18em !important;
+    color: rgba(242, 240, 236, 0.62) !important;
+    border: none !important;
+    padding: 6px 10px !important;
+    background: transparent !important;
+    cursor: pointer !important;
+    transition: color 0.22s ease !important;
+  }
+  #video-close:hover {
+    color: #f2f0ec !important;
+  }
+  .video-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    width: 100%;
+    height: 100%;
+    min-height: 360px;
+    text-align: center;
+    padding: 40px;
+    font-family: "Barlow Condensed", sans-serif;
+    color: #f2f0ec;
+  }
+  .video-placeholder-title {
+    font-size: 56px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    color: #f2f0ec;
+  }
+  .video-placeholder-sub {
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: rgba(200, 196, 212, 0.56);
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+  }
+  /* Resolution-invariant HUD layout tokens calibrated 1:1 to 1920x1080 across 720p -> 4K */
+  #top-left-dock {
+    position: fixed;
+    bottom: clamp(14px, 2.05vh, 42px);
+    left: clamp(22px, 1.77vw, 68px);
+    z-index: 24;
+    display: inline-flex;
+    align-items: center;
+    gap: clamp(12px, 1.0vw, 28px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  #top-left-dock.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  #top-left-dock[hidden],
+  #top-left-dock #phase-toggle[hidden],
+  #top-left-dock #mode-toggle[hidden] {
+    display: none !important;
+  }
+  #top-left-dock #phase-toggle,
+  #top-left-dock #mode-toggle {
+    position: static !important;
+    inset: auto !important;
+    margin: 0 !important;
+    padding: 2px 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-family: "Barlow", sans-serif !important;
+    font-size: clamp(11px, 1.2vh, 22px) !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.03em !important;
+    text-transform: none !important;
+    color: rgba(242, 240, 236, 0.42) !important;
+    cursor: pointer;
+    opacity: 1 !important;
+    transition: color 0.18s ease;
+  }
+  #top-left-dock #phase-toggle:hover,
+  #top-left-dock #mode-toggle:hover {
+    background: transparent !important;
+    border: none !important;
+    color: rgba(242, 240, 236, 0.90) !important;
+    text-shadow: none !important;
+  }
+  /* Top-Left Unified Single Credit Link + Faint Demo Notice */
+  #creator-notch {
+    position: fixed;
+    top: clamp(16px, 2.22vh, 48px);
+    left: clamp(22px, 1.77vw, 68px);
+    z-index: 24;
+    display: inline-flex;
+    align-items: baseline;
+    gap: clamp(16px, 1.35vw, 36px);
+    padding: 4px 0;
+    background: transparent;
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+    transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #creator-notch.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  #creator-notch[hidden] {
+    display: none !important;
+  }
+  .cn-inline {
+    display: inline-flex;
+    align-items: baseline;
+    gap: clamp(5px, 0.38vw, 10px);
+    text-decoration: none;
+    cursor: pointer;
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: clamp(13px, 1.58vh, 32px);
+    font-weight: 800;
+    letter-spacing: 0.15em;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .cm-prefix {
+    font-weight: 700;
+    color: rgba(242, 240, 236, 0.46);
+    transition: color 0.22s ease;
+  }
+  .cm-first {
+    color: rgba(242, 240, 236, 0.90);
+    transition: color 0.22s ease;
+  }
+  .cm-last {
+    color: #c8c4d4;
+    transition: color 0.22s ease;
+  }
+  .cn-cta-label {
+    margin-left: clamp(10px, 0.85vw, 24px);
+    color: rgba(242, 240, 236, 0.64);
+    transition: color 0.22s ease;
+  }
+  .cn-inline:hover .cm-prefix {
+    color: rgba(242, 240, 236, 0.78);
+  }
+  .cn-inline:hover .cm-first,
+  .cn-inline:hover .cm-last,
+  .cn-inline:hover .cn-cta-label {
+    color: #f2f0ec;
+  }
+  .cn-demo-note {
+    font-family: "Barlow", sans-serif;
+    font-size: clamp(10px, 1.12vh, 20px);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: rgba(242, 240, 236, 0.28);
+    white-space: nowrap;
+    user-select: none;
+    pointer-events: none;
+  }
+  .cn-demo-note[hidden] {
+    display: none !important;
+  }
+  #top-right-nav {
+    position: fixed;
+    top: clamp(16px, 2.22vh, 48px);
+    right: clamp(22px, 1.77vw, 68px);
+    z-index: 24;
+    display: inline-flex;
+    align-items: center;
+    gap: clamp(14px, 1.15vw, 34px);
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+    transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #top-right-nav.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  #top-right-nav button {
+    padding: 4px 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: clamp(13px, 1.66vh, 34px);
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(244, 239, 230, 0.50);
+    cursor: pointer;
+    transition: color 0.22s ease, text-shadow 0.25s ease;
+  }
+  #top-right-nav button:hover {
+    color: #f2f0ec;
+    text-shadow: 0 0 12px rgba(200, 196, 212, 0.38);
+  }
+  #top-right-nav button.is-active {
+    color: #f2f0ec;
+    text-shadow: 0 0 14px rgba(200, 196, 212, 0.45);
+  }
+  #top-right-nav button.is-back {
+    color: rgba(196, 58, 62, 0.92);
+  }
+  #top-right-nav button.is-back:hover {
+    color: #f4efe6;
+  }
+  #mode-fade-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    background: #060609;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.24s ease;
+  }
+  #mode-fade-veil.is-active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @keyframes dnTapeScroll {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(-50%, 0, 0); }
+  }
+  @keyframes dnTapeScrollRev {
+    from { transform: translate3d(-50%, 0, 0); }
+    to { transform: translate3d(0, 0, 0); }
+  }
+  @keyframes dnFloatA {
+    0%, 100% { transform: translateY(0px) rotate(-18deg); }
+    50% { transform: translateY(-2.5px) rotate(-16.5deg); }
+  }
+  @keyframes dnFloatB {
+    0%, 100% { transform: translateY(0px) rotate(14deg); }
+    50% { transform: translateY(2.5px) rotate(15.5deg); }
+  }
+  @keyframes dnFloatC {
+    0%, 100% { transform: translateY(0px) rotate(-11deg); }
+    50% { transform: translateY(-2px) rotate(-9.5deg); }
+  }
+  @keyframes dnAuraPulse {
+    0%, 100% { opacity: 0.72; }
+    50% { opacity: 1.0; }
+  }
+  #duo-notch {
+    position: fixed;
+    top: clamp(54px, 7.0vh, 148px);
+    right: clamp(22px, 1.77vw, 68px);
+    z-index: 24;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.45vh, 28px);
+    background: transparent;
+    opacity: 0;
+    transform: translateX(12px);
+    pointer-events: none;
+    transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #duo-notch.is-visible {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  #duo-notch[hidden] {
+    display: none !important;
+  }
+  #agency-roster-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 24;
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    background: transparent;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  #agency-roster-bar[hidden] {
+    display: none !important;
+  }
+  .ag-pager-btn {
+    width: 30px;
+    height: 72px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.62;
+    transition: opacity 0.22s ease, transform 0.22s ease, filter 0.22s ease;
+  }
+  .ag-pager-btn:hover {
+    opacity: 1;
+    transform: scale(1.08);
+    filter: drop-shadow(0 0 10px rgba(200, 196, 212, 0.52));
+  }
+  .ag-pager-btn svg {
+    width: 18px;
+    height: 36px;
+    fill: none;
+    stroke: #c8c4d4;
+    stroke-width: 2;
+    stroke-linecap: square;
+  }
+  .dn-card {
+    position: relative;
+    width: clamp(72px, 10.0vh, 210px);
+    height: clamp(86px, 12.0vh, 252px);
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    opacity: 0.54;
+    transform: translate3d(0, 0, 0);
+    filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55));
+    transition: opacity 0.30s ease, transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), filter 0.30s ease;
+  }
+  #agency-roster-bar .dn-card {
+    width: clamp(64px, 9.0vh, 192px);
+    height: clamp(76px, 10.7vh, 228px);
+  }
+  .dn-card:hover {
+    opacity: 0.94;
+    transform: translate3d(-4px, 0, 0);
+    filter: drop-shadow(0 0 14px rgba(200, 196, 212, 0.28)) drop-shadow(0 12px 24px rgba(0, 0, 0, 0.65));
+  }
+  #agency-roster-bar .dn-card:hover {
+    transform: translate3d(0, -3px, 0);
+  }
+  .dn-card.is-active {
+    opacity: 1;
+    cursor: default;
+    transform: translate3d(-7px, 0, 0);
+    filter: drop-shadow(0 0 20px rgba(200, 196, 212, 0.38)) drop-shadow(0 14px 28px rgba(0, 0, 0, 0.72));
+  }
+  #agency-roster-bar .dn-card.is-active {
+    transform: translate3d(0, -5px, 0);
+  }
+  @media (max-width: 860px), (max-aspect-ratio: 10/11) {
+    #video-modal {
+      padding: 14px !important;
+    }
+    #video-modal > div,
+    #video-modal .video-shell {
+      width: 96vw !important;
+    }
+    #creator-notch {
+      top: max(10px, env(safe-area-inset-top));
+      left: 14px;
+      right: auto;
+      gap: 8px;
+      padding: 2px 0;
+    }
+    .cn-inline {
+      font-size: 11px;
+      letter-spacing: 0.10em;
+      gap: 4px;
+    }
+    .cn-cta-label {
+      margin-left: 6px;
+    }
+    .cn-demo-note {
+      display: none !important;
+    }
+    #top-left-dock {
+      top: max(10px, env(safe-area-inset-top));
+      right: 14px;
+      bottom: auto;
+      left: auto;
+      gap: 10px;
+    }
+    #top-left-dock #phase-toggle,
+    #top-left-dock #mode-toggle {
+      font-size: 10.5px !important;
+      color: rgba(242, 240, 236, 0.56) !important;
+    }
+    #top-right-nav {
+      top: auto;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      right: auto;
+      transform: translate3d(-50%, 8px, 0);
+      gap: 16px;
+      padding: 8px 18px;
+      background: rgba(8, 8, 13, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(200, 196, 212, 0.16);
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    #top-right-nav.is-visible {
+      transform: translate3d(-50%, 0, 0);
+    }
+    #top-right-nav button {
+      font-size: 12.5px;
+      letter-spacing: 0.14em;
+      padding: 4px 2px;
+    }
+    #duo-notch {
+      top: max(38px, calc(env(safe-area-inset-top) + 30px));
+      right: 12px;
+      flex-direction: row;
+      gap: 8px;
+    }
+    .dn-card,
+    #agency-roster-bar .dn-card {
+      width: 54px;
+      height: 64px;
+    }
+    .dn-card:hover,
+    .dn-card.is-active {
+      transform: translate3d(0, -3px, 0);
+    }
+    #agency-roster-bar {
+      gap: 8px;
+    }
+    .ag-pager-btn {
+      width: 24px;
+      height: 56px;
+    }
+  }
+  .dn-clip {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
+    background: radial-gradient(circle at 50% 35%, rgba(28, 24, 38, 0.90), rgba(8, 8, 13, 0.96));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dn-clip::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(140deg, rgba(242, 240, 236, 0.12) 0%, transparent 38%, transparent 72%, rgba(200, 196, 212, 0.10) 100%);
+    pointer-events: none;
+  }
+  .dn-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .dn-frame polygon {
+    fill: none;
+    stroke: rgba(244, 239, 230, 0.26);
+    stroke-width: 1.1;
+    transition: stroke 0.28s ease;
+  }
+  .dn-card:hover .dn-frame polygon {
+    stroke: rgba(200, 196, 212, 0.74);
+  }
+  .dn-card.is-active .dn-frame polygon {
+    stroke: #f2f0ec;
+    stroke-width: 1.4;
+  }
+  .dn-clip img,
+  .dn-clip canvas.dn-icon-canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    filter: saturate(0.62) brightness(0.80);
+    transition: filter 0.32s ease, transform 0.36s ease;
+    pointer-events: none;
+  }
+  .dn-card:hover .dn-clip img,
+  .dn-card.is-active .dn-clip img,
+  .dn-card:hover .dn-clip canvas.dn-icon-canvas,
+  .dn-card.is-active .dn-clip canvas.dn-icon-canvas {
+    filter: saturate(1.04) brightness(1.01);
+  }
+  .dn-kanji {
+    font-family: "M PLUS 1", "Zen Kaku Gothic New", sans-serif;
+    font-size: 46px;
+    font-weight: 800;
+    color: #c8c4d4;
+    line-height: 1;
+    pointer-events: none;
+  }
+  #agency-roster-bar .dn-kanji {
+    font-size: 36px;
+  }
+  .dn-seal-aura {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 50% 48%, rgba(200, 55, 59, 0.14), rgba(10, 6, 12, 0.68) 65%, rgba(200, 55, 59, 0.30) 100%);
+    box-shadow: inset 0 0 24px rgba(200, 55, 59, 0.34);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.36s ease;
+  }
+  /* Airy, non-backgrounded neon-sign glowing SEALED marquee streams (shared by DUO & Agency) */
+  .dn-tape-band {
+    position: absolute;
+    left: -46%;
+    right: -46%;
+    padding: 0;
+    background: transparent;
+    border: none;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.90) 24%, rgba(0, 0, 0, 0.90) 76%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.90) 24%, rgba(0, 0, 0, 0.90) 76%, transparent 100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.45s ease;
+  }
+  .dn-tape-band.is-l1 {
+    top: 20%;
+    animation: dnFloatC 10.5s ease-in-out infinite;
+  }
+  .dn-tape-band.is-l2 {
+    top: 48%;
+    animation: dnFloatA 9.2s ease-in-out infinite;
+  }
+  .dn-tape-band.is-l3 {
+    top: 76%;
+    animation: dnFloatB 11.4s ease-in-out infinite;
+  }
+  .dn-tape-track {
+    display: inline-flex;
+    white-space: nowrap;
+    will-change: transform;
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.30em;
+    color: rgba(255, 224, 226, 0.92);
+    text-shadow:
+      0 0 6px rgba(200, 55, 59, 0.96),
+      0 0 16px rgba(200, 55, 59, 0.72),
+      0 0 28px rgba(200, 55, 59, 0.38);
+  }
+  .dn-tape-band.is-l1 .dn-tape-track { animation: dnTapeScrollRev 52s linear infinite; font-size: 11px; opacity: 0.48; }
+  .dn-tape-band.is-l2 .dn-tape-track { animation: dnTapeScroll 36s linear infinite; font-size: 13px; opacity: 0.94; }
+  .dn-tape-band.is-l3 .dn-tape-track { animation: dnTapeScrollRev 44s linear infinite; font-size: 11px; opacity: 0.56; }
+  .dn-tape-track span {
+    padding-right: 28px;
+  }
+  .is-predebut .dn-card {
+    filter: drop-shadow(0 0 14px rgba(196, 58, 62, 0.20)) drop-shadow(0 10px 22px rgba(0, 0, 0, 0.58));
+  }
+  .is-predebut .dn-card.is-active {
+    filter: drop-shadow(0 0 22px rgba(196, 58, 62, 0.36)) drop-shadow(0 0 14px rgba(200, 196, 212, 0.28)) drop-shadow(0 14px 28px rgba(0, 0, 0, 0.70));
+  }
+  .is-predebut .dn-frame polygon {
+    stroke: rgba(196, 58, 62, 0.40);
+  }
+  .is-predebut .dn-card.is-active .dn-frame polygon {
+    stroke: rgba(242, 240, 236, 0.86);
+  }
+  .is-predebut .dn-card .dn-clip img,
+  .is-predebut .dn-card:hover .dn-clip img,
+  .is-predebut .dn-card.is-active .dn-clip img,
+  .is-predebut .dn-card .dn-clip canvas.dn-icon-canvas,
+  .is-predebut .dn-card:hover .dn-clip canvas.dn-icon-canvas,
+  .is-predebut .dn-card.is-active .dn-clip canvas.dn-icon-canvas {
+    filter: brightness(0.10) contrast(1.30) blur(10px) saturate(0.14) !important;
+    transform: scale(1.18) !important;
+  }
+  .is-predebut .dn-card .dn-kanji,
+  .is-predebut .dn-card:hover .dn-kanji,
+  .is-predebut .dn-card.is-active .dn-kanji {
+    opacity: 0.10 !important;
+    filter: blur(5px) !important;
+  }
+  .is-predebut .dn-seal-aura {
+    opacity: 1;
+    animation: dnAuraPulse 5.2s ease-in-out infinite;
+  }
+  .is-predebut .dn-tape-band.is-l1 { opacity: 0.65; }
+  .is-predebut .dn-tape-band.is-l2 { opacity: 0.96; }
+  .is-predebut .dn-tape-band.is-l3 { opacity: 0.72; }
+`;
+document.head.appendChild(modalFxStyle);
+
+// ============================================================================
+// 1. PURE ANIME & PBR SHADERS (WALL, SMOKE, HERO INK, SCULPTED UI, ROSTER)
+// ============================================================================
+const QUAD_VERT = /* glsl */ `
+out vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+const WALL_FRAG = /* glsl */ `
+in vec2 vUv;
+
+uniform sampler2D uBgTimerTex;
+uniform vec2 uResolution;
+uniform vec2 uCharCenter;
+uniform vec2 uUiAnchor;
+uniform vec2 uPointer;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+uniform float uTime;
+uniform float uStage;
+uniform float uStageVel;
+uniform float uAirPressure;
+uniform float uTransPulse;
+uniform float uPortalWarp;
+uniform float uPortalHit;
+uniform vec2 uPortalPivot;
+uniform float uIsDuo;
+uniform float uIsAgency;
+uniform float uAudioLevel;
+uniform float uSiteReady;
+uniform float uBgTimerAlpha;
+uniform float uBgTimerBlur;
+uniform float uQuality;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = rot * p * 2.04 + vec2(0.14, 0.27);
+    a *= 0.5;
+  }
+  return v;
+}
+
+float cloudDensity(vec2 p, float t, float stageOffset) {
+  if (uQuality < 0.5) {
+    vec2 q = vec2(fbm(p + vec2(t * 0.028, -stageOffset * 1.15)), 0.35);
+    return fbm(p + 1.55 * q + vec2(0.0, -t * 0.03 - stageOffset * 1.65));
+  }
+  vec2 q = vec2(
+    fbm(p + vec2(t * 0.028, -stageOffset * 1.15)),
+    fbm(p + vec2(4.2, -t * 0.020 - stageOffset * 0.85))
+  );
+  return fbm(p + 2.0 * q + vec2(0.0, -t * 0.03 - stageOffset * 1.65));
+}
+
+void main() {
+  vec2 uv = vUv;
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+
+  vec3 obsidian = vec3(0.012, 0.012, 0.017);
+  vec3 velvetSlate = vec3(0.058, 0.054, 0.076);
+
+  vec2 cloudUv = p * 1.38 + vec2(0.0, -uStage * 1.45);
+  vec3 portalColorAdd = vec3(0.0);
+  if (uPortalWarp > 0.005 || uPortalHit > 0.005) {
+    // Calm architectural studio spotlight & soft horizon sheen (zero anime speed-lines or muddy brown!)
+    vec2 dp = p - uPortalPivot;
+    float rEll = length(dp * vec2(0.68, 1.35));
+    float studioKey = exp(-rEll * rEll * 3.2) * 0.14 * uPortalWarp;
+    float lightBeam = exp(-pow(max(abs(dp.x * 0.45 - dp.y * 0.90 + sin(uTime * 0.45) * 0.08), 1e-4) * 3.2, 2.0));
+    float beamEnv = exp(-rEll * 1.1) * 0.085 * uPortalWarp;
+    float subtleHorizon = exp(-abs(dp.y) * 24.0) * exp(-dp.x * dp.x * 1.8) * 0.16 * uPortalHit;
+
+    vec3 execTint = mix(vec3(0.557, 0.518, 0.722), uAccentA, 0.58);
+    portalColorAdd += execTint * (studioKey + lightBeam * beamEnv);
+    portalColorAdd += mix(uAccentA, vec3(0.98, 0.95, 0.89), 0.55) * subtleHorizon;
+  }
+  float lowerMist = 1.0 - smoothstep(0.05, 0.68, uv.y);
+  vec2 charDelta = (uv - uCharCenter) * vec2(aspect * 0.82, 0.96);
+  float charR = length(charDelta);
+  float backHalo = exp(-charR * charR * (2.6 - uAudioLevel * 0.72));
+  float outerRimHalo = 0.0;
+  float cBase = 0.5;
+  float cloudRim = 0.38;
+  vec3 col = obsidian;
+
+  // Strictly branch Agency vs Solo/Duo so GPU never runs double 9-octave fBm clouds per pixel!
+  if (uIsAgency > 0.5) {
+    vec2 slowDrift = vec2(sin(uTime * 0.07 + uStage * 0.6) * 0.28, -uTime * 0.028 - uStage * 0.55);
+    float mistA = cloudDensity(p * 1.05 + slowDrift, uTime * 0.65, uStage * 0.55);
+    float mistB = fbm(p * 1.55 - slowDrift * 0.7 + vec2(3.1, 1.7));
+    float mistRim = clamp((-dFdx(mistA) * 0.45 - dFdy(mistA) * 0.75) * 210.0 + 0.36, 0.0, 1.0);
+    cBase = mistA;
+
+    vec3 deepObs = vec3(0.010, 0.011, 0.016);
+    vec3 velvetVeil = mix(vec3(0.034, 0.034, 0.048), uAccentB * 0.16, 0.42);
+    float billow = smoothstep(0.20, 0.84, mistA * 0.65 + mistB * 0.35);
+
+    float diagSweep = (uv.x - 0.5) * aspect * 0.55 + (uv.y - 0.48) * 0.48 + sin(uTime * 0.11 + uStage * 1.1) * 0.24;
+    float wideBand = exp(-diagSweep * diagSweep * 1.25);
+
+    col = mix(deepObs, velvetVeil, billow * (0.55 + wideBand * 0.45));
+    col += mix(uAccentA, vec3(0.95, 0.91, 0.84), 0.22) * pow(max(mistRim, 1e-4), 2.2) * mistA * (0.068 + wideBand * 0.055 + uAudioLevel * 0.06);
+    col += mix(uAccentB, vec3(0.557, 0.518, 0.722), 0.32) * pow(max(mistB, 1e-4), 2.4) * (0.052 + (1.0 - uv.y) * 0.045);
+  } else {
+    cBase = cloudDensity(cloudUv, uTime, uStage);
+    cloudRim = clamp((-dFdx(cBase) * 0.55 - dFdy(cBase) * 0.75) * 260.0 + 0.38, 0.0, 1.0);
+    float charAng = atan(charDelta.y, charDelta.x);
+    float haloHarmonic = sin(charAng * 6.0 + uTime * 2.1) * 0.014 * uAudioLevel;
+    float haloRadius = 0.42 + uAudioLevel * 0.055 + haloHarmonic;
+    outerRimHalo = exp(-abs(charR - haloRadius) * (11.5 - uAudioLevel * 3.0)) * (0.12 + uAudioLevel * 0.44) * uSiteReady * (1.0 - uIsDuo);
+    col = mix(obsidian, velvetSlate, smoothstep(0.24, 0.86, cBase) * (0.42 + lowerMist * 0.50 + backHalo * 0.65));
+  }
+
+  if (uBgTimerAlpha > 0.005) {
+    vec2 timerUv = (uv - vec2(0.5, 0.50)) * vec2(0.98, 2.05) + 0.5;
+    if (timerUv.x >= 0.0 && timerUv.x <= 1.0 && timerUv.y >= 0.0 && timerUv.y <= 1.0) {
+      float blurR = uBgTimerBlur * 0.026 + uAirPressure * 0.012;
+      float tSample = texture(uBgTimerTex, timerUv).a;
+      if (blurR > 0.0005) {
+        float sum = tSample * 0.20;
+        for (int i = 0; i < 8; i++) {
+          float ang = float(i) * 0.78539816;
+          vec2 off = vec2(cos(ang), sin(ang) * 1.4) * blurR;
+          sum += texture(uBgTimerTex, clamp(timerUv + off, 0.0, 1.0)).a * 0.10;
+        }
+        tSample = sum;
+      }
+      float mistVeil = mix(1.0, 0.45, cBase);
+      vec3 timerCol = mix(uAccentA, vec3(0.96, 0.92, 0.84), 0.35);
+      col += timerCol * tSample * uBgTimerAlpha * mistVeil;
+    }
+  }
+
+  float nonAgency = 1.0 - uIsAgency;
+  col += uAccentA * pow(max(cloudRim, 1e-4), 2.1) * cBase * (0.115 + backHalo * (0.18 + uAudioLevel * 0.22) + lowerMist * 0.09) * nonAgency;
+  col += uAccentB * pow(max(cBase, 1e-4), 2.7) * (0.045 + backHalo * (0.13 + uAudioLevel * 0.16)) * nonAgency;
+  col += mix(uAccentA, uAccentB, 0.36 + 0.20 * uAudioLevel) * (backHalo * (0.08 + uAudioLevel * 0.18) * mix(1.0, 0.55, uIsAgency) + outerRimHalo);
+
+  float planeCoord = (uv.x - 0.5) * aspect * 0.78 + (uv.y - 0.5) * 0.34 - sin(uStage * 1.15) * 0.22;
+  float curtainBands = pow(max(0.5 + 0.5 * cos(planeCoord * 4.2 + uTime * 0.12), 1e-4), 3.0);
+  float softMask = exp(-planeCoord * planeCoord * 0.95) * smoothstep(0.0, 0.85, uv.y);
+
+  vec2 uiDelta = (uv - uUiAnchor) * vec2(aspect * 0.68, 0.95);
+  float uiLightPool = exp(-dot(uiDelta, uiDelta) * 2.6) * uSiteReady;
+
+  col += mix(uAccentA, uAccentB, 0.35) * curtainBands * softMask * 0.09 * nonAgency;
+  col += mix(uAccentB, uAccentA, 0.4) * uiLightPool * (0.065 + 0.03 * sin(uTime * 0.9)) * nonAgency;
+  col += portalColorAdd;
+
+  if (uAirPressure > 0.005 && uIsAgency < 0.5) {
+    float dxChar = (uv.x - uCharCenter.x) * aspect;
+    float dyChar = uv.y - uCharCenter.y;
+    float bodyDeflect = exp(-dxChar * dxChar * 14.0) * exp(-dyChar * dyChar * 3.5);
+    float deflectedX = uv.x + sign(dxChar + 1e-4) * bodyDeflect * 0.10;
+
+    float streakA = noise(vec2(deflectedX * 68.0, uv.y * 2.2 - uStage * 14.0 - uTime * 2.5));
+    float streakB = noise(vec2(deflectedX * 135.0 + 7.3, uv.y * 3.6 - uStage * 22.0));
+    float needles = pow(max(clamp(streakA * 0.6 + streakB * 0.4, 0.0, 1.0), 1e-4), 4.2);
+
+    float airFlank = smoothstep(0.06, 0.38, abs(dxChar)) * (0.55 + 0.45 * smoothstep(0.0, 0.5, abs(uv.x - 0.5)));
+
+    float shockY = uCharCenter.y + sign(uStageVel + 1e-4) * 0.24 - dxChar * dxChar * 0.85 * sign(uStageVel + 1e-4);
+    float bowShock = exp(-abs(uv.y - shockY) * 26.0) * exp(-dxChar * dxChar * 4.5);
+
+    vec3 airCol = mix(uAccentA, vec3(0.98, 0.95, 0.88), 0.55);
+    col += airCol * (needles * airFlank * 0.48 + bowShock * 0.26) * uAirPressure;
+  }
+
+  col *= 1.0 - dot(p * 0.46, p * 0.46) * 0.42;
+  float dither = (hash21(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0;
+  fragColor = vec4(col + dither, 1.0);
+}
+`;
+
+// Foreground Opening Veil Smoke (Strictly parts during intro, then fades to 0 — never covers models/text afterward!)
+const SMOKE_3D_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uOpeningVeil;
+uniform float uStage;
+uniform float uAirPressure;
+uniform float uPortalWarp;
+uniform float uIsAgency;
+
+out vec2 vLocalUv;
+out float vDepthFade;
+out float vSeed;
+
+float hash11(float p) {
+  p = fract(p * 0.1031);
+  p *= p + 33.33;
+  return fract(p * p);
+}
+
+void main() {
+  vLocalUv = uv * 2.0 - 1.0;
+  float id = float(gl_InstanceID);
+  float s1 = hash11(id * 1.37 + 2.1);
+  float s2 = hash11(id * 2.91 + 5.7);
+  float s3 = hash11(id * 4.13 + 9.3);
+  vSeed = s1;
+
+  float sideDir = s1 < 0.5 ? -1.0 : 1.0;
+  float partProgress = 1.0 - uOpeningVeil;
+
+  float introX = (s1 - 0.5) * 2.3 + sin(uTime * 0.18 + id) * 0.16;
+  float introY = (s2 - 0.5) * 1.40;
+  float px = introX + sideDir * partProgress * (1.85 + s2 * 0.85);
+  float py = introY + sin(id * 2.1 + uTime * 0.15) * 0.25 * partProgress;
+  float zPos = mix(0.35, 1.90, id / 7.0) + partProgress * 0.55;
+
+  float baseScale = mix(2.5, 3.9, s2) * mix(1.30, 0.95, partProgress);
+  float rot = uTime * (0.025 + s3 * 0.03) * sideDir + s1 * 6.2831;
+  float c = cos(rot), s = sin(rot);
+  vec3 pos = position * baseScale;
+  vec3 rotated = vec3(pos.x * c - pos.y * s, pos.x * s + pos.y * c, 0.0);
+
+  vDepthFade = 0.92 * smoothstep(0.0, 0.65, uOpeningVeil);
+  gl_Position = projectionMatrix * viewMatrix * vec4(rotated + vec3(px, py, zPos), 1.0);
+}
+`;
+
+// Persistent Background Velvet Smoke (Rendered BEHIND Live2D models & text — smooth periodic motion, ZERO fract() jumps!)
+const BG_SMOKE_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uStage;
+uniform float uVis;
+uniform float uIsAgency;
+
+out vec2 vLocalUv;
+out float vDepthFade;
+out float vSeed;
+
+float hash11(float p) {
+  p = fract(p * 0.1031);
+  p *= p + 33.33;
+  return fract(p * p);
+}
+
+void main() {
+  vLocalUv = uv * 2.0 - 1.0;
+  float id = float(gl_InstanceID);
+  float s1 = hash11(id * 1.53 + 1.9);
+  float s2 = hash11(id * 2.87 + 4.3);
+  float s3 = hash11(id * 4.29 + 7.7);
+  vSeed = s1;
+
+  // Smooth continuous sinusoidal drift (zero fract() wrap-around -> zero abrupt teleporting or corner pops!)
+  float phaseX = uTime * (0.055 + s2 * 0.035) + id * 1.91 + uStage * 0.45;
+  float phaseY = uTime * (0.042 + s3 * 0.028) + id * 2.47 - uStage * 0.55;
+  float px = (s1 - 0.5) * 6.8 + sin(phaseX) * 1.15;
+  float py = (s2 - 0.5) * 3.4 + cos(phaseY) * 0.85;
+  float pz = mix(-4.8, -1.6, id / 7.0);
+
+  float baseScale = mix(3.4, 5.2, s3);
+  float rot = uTime * (0.015 + s1 * 0.018) * (s2 < 0.5 ? -1.0 : 1.0) + s3 * 6.2831;
+  float c = cos(rot), s = sin(rot);
+  vec3 pos = position * baseScale;
+  vec3 rotated = vec3(pos.x * c - pos.y * s, pos.x * s + pos.y * c, 0.0);
+
+  float breath = 0.72 + 0.28 * sin(uTime * 0.22 + id * 1.6);
+  vDepthFade = mix(0.32, 0.46, uIsAgency) * breath * uVis;
+  gl_Position = projectionMatrix * viewMatrix * vec4(rotated + vec3(px, py, pz), 1.0);
+}
+`;
+
+const SMOKE_3D_FRAG = /* glsl */ `
+in vec2 vLocalUv;
+in float vDepthFade;
+in float vSeed;
+
+uniform float uTime;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm3(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = p * 2.05 + vec2(0.19, -0.31);
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  float r = length(vLocalUv);
+  float radialMask = 1.0 - smoothstep(0.14, 1.0, r);
+  if (radialMask <= 0.005) discard;
+
+  vec2 nUv = vLocalUv * 1.75 + vec2(vSeed * 12.0 + uTime * 0.06, -uTime * 0.08);
+  float d = fbm3(nUv);
+  float rim = clamp((-dFdx(d) * 0.5 - dFdy(d) * 0.85) * 180.0 + 0.42, 0.0, 1.0);
+
+  float density = smoothstep(0.22, 0.78, d) * radialMask * vDepthFade;
+  if (density < 0.004) discard;
+
+  vec3 shadowSmoke = vec3(0.014, 0.014, 0.020);
+  vec3 litSmoke = mix(vec3(0.15, 0.14, 0.19), mix(uAccentA, uAccentB, 0.35) * 0.44, 0.38);
+  vec3 col = mix(shadowSmoke, litSmoke, rim);
+
+  fragColor = vec4(col, clamp(density, 0.0, 0.92));
+}
+`;
+
+const TYPO_VERT = /* glsl */ `
+uniform float uAirSpeed;
+out vec2 vUv;
+out vec2 vScreenUv;
+
+void main() {
+  vUv = uv;
+  vec4 worldPos = modelMatrix * vec4(position, 1.0);
+  worldPos.y += (worldPos.x * 0.04) * uAirSpeed;
+  vec4 clipPos = projectionMatrix * viewMatrix * worldPos;
+  vScreenUv = (clipPos.xy / clipPos.w) * 0.5 + 0.5;
+  gl_Position = clipPos;
+}
+`;
+
+const HERO_NAME_FRAG = /* glsl */ `
+in vec2 vUv;
+in vec2 vScreenUv;
+
+uniform sampler2D uTex;
+uniform float uTime;
+uniform float uVis;
+uniform float uSide;
+uniform float uMorphPeak;
+uniform float uReveal;
+uniform float uAirPressure;
+uniform float uAudioLevel;
+uniform vec2 uCharCenter;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+uniform vec3 uLeadColA;
+uniform vec3 uLeadColB;
+uniform float uAccentLead;
+uniform float uStagger;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm3(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = rot * p * 2.04 + vec2(0.17, -0.23);
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  if (uVis <= 0.005 || uReveal <= 0.005) discard;
+
+  vec2 sampleUv = vUv;
+  float introFade = 1.0;
+
+  if (uMorphPeak > 0.005) {
+    float ribbon = noise(vUv * vec2(3.2, 10.0) + vec2(uTime * 1.4, -uTime * 1.8));
+    sampleUv += vec2((ribbon - 0.5) * 0.10 * uMorphPeak, (vUv.x - 0.5) * 0.12 * uMorphPeak);
+    introFade = smoothstep(0.0, 0.35, (1.0 - uMorphPeak * 0.64) - abs(ribbon - 0.5) * 1.35 * uMorphPeak);
+    if (introFade < 0.015) discard;
+  }
+
+  float inkMask = 1.0;
+  float edgeBurn = 0.0;
+  if (uReveal < 0.998) {
+    float brushField =
+      fbm3(vUv * vec2(3.8, 4.6) + vec2(uStagger * 1.7, 0.5)) * 0.48 +
+      (1.0 - vUv.y) * 0.36 +
+      vUv.x * 0.16;
+    float revealFront = mix(-0.18, 1.18, clamp(uReveal, 0.0, 1.0));
+    inkMask = 1.0 - smoothstep(revealFront - 0.14, revealFront + 0.02, brushField);
+    if (inkMask <= 0.005) discard;
+    edgeBurn = (1.0 - smoothstep(0.0, 0.15, abs(brushField - revealFront))) * (1.0 - smoothstep(0.90, 1.0, uReveal));
+  }
+
+  sampleUv = clamp(sampleUv, 0.0, 1.0);
+  float edgePad =
+    smoothstep(0.0, 0.03, sampleUv.x) * (1.0 - smoothstep(0.97, 1.0, sampleUv.x)) *
+    smoothstep(0.0, 0.03, sampleUv.y) * (1.0 - smoothstep(0.97, 1.0, sampleUv.y));
+
+  vec4 tex = texture(uTex, sampleUv, -0.10);
+  float a = tex.a * edgePad;
+
+  vec2 nStep = vec2(0.008, 0.0065);
+  float aUp = texture(uTex, clamp(sampleUv + vec2(0.0, nStep.y), 0.0, 1.0), 0.0).a * edgePad;
+  float aDn = texture(uTex, clamp(sampleUv - vec2(0.0, nStep.y), 0.0, 1.0), 0.0).a * edgePad;
+  float aL  = texture(uTex, clamp(sampleUv - vec2(nStep.x, 0.0), 0.0, 1.0), 0.0).a * edgePad;
+  float aR  = texture(uTex, clamp(sampleUv + vec2(nStep.x, 0.0), 0.0, 1.0), 0.0).a * edgePad;
+
+  float auraSum = 0.0;
+  if (a < 0.94) {
+    vec2 auraR = vec2(0.011, 0.009);
+    for (int i = 0; i < 8; i++) {
+      float ang = float(i) * 0.78539816;
+      auraSum += textureLod(uTex, clamp(sampleUv + vec2(cos(ang), sin(ang)) * auraR, 0.0, 1.0), 0.0).a * 0.125;
+    }
+    auraSum *= edgePad;
+  }
+
+  if (uAirPressure > 0.01) {
+    float split = uAirPressure * 0.0035;
+    float aSplit = textureLod(uTex, clamp(sampleUv + vec2(split, split), 0.0, 1.0), 0.0).a;
+    a = max(a, aSplit * 0.42 * edgePad);
+  }
+
+  float contourGlow = clamp(auraSum * (1.0 - a) * (0.20 + edgeBurn * 0.55), 0.0, 1.0);
+  float totalAlpha = clamp(max(a, contourGlow) * inkMask, 0.0, 1.0);
+  if (totalAlpha < 0.012) discard;
+
+  float dir = uSide < 0.0 ? (1.0 - vUv.x) : vUv.x;
+  float enterCoord = dir * 0.52 + (1.0 - vUv.y) * 0.48;
+  float enterThresh = uVis * 1.16;
+  if (enterCoord > enterThresh) discard;
+  float enterGlint = exp(-abs(enterCoord - enterThresh) * 26.0) * (1.0 - smoothstep(0.88, 1.0, uVis));
+
+  vec2 strokeGrad = vec2(aL - aR, aDn - aUp);
+  float edgeMask = clamp(length(strokeGrad) * 1.40, 0.0, 1.0);
+  vec2 strokeN = normalize(strokeGrad + vec2(1e-4));
+  float keyRim = pow(max(dot(strokeN, normalize(vec2(-0.70, 0.72))), 1e-4), 1.4) * edgeMask;
+  float backRim = pow(max(dot(strokeN, normalize(vec2(0.72, -0.68))), 1e-4), 1.8) * edgeMask;
+
+  vec3 porcelainBase = mix(vec3(0.84, 0.80, 0.86), vec3(0.98, 0.95, 0.90), smoothstep(0.12, 0.88, sampleUv.y));
+  vec3 leadLacquer = mix(uLeadColB * 1.06, uLeadColA * 1.20, smoothstep(0.16, 0.86, sampleUv.y));
+  vec3 fillCol = mix(porcelainBase, leadLacquer, uAccentLead);
+
+  float k1 = fbm3(sampleUv * vec2(4.8, 5.8) + vec2(uStagger * 0.7, -uTime * 0.18));
+  float k2 = fbm3(sampleUv * vec2(6.4, 4.2) + vec2(uTime * 0.10, -uTime * 0.24));
+  float kintsugi = pow(max(1.0 - abs(k1 - k2) * 8.5, 1e-4), 5.0);
+
+  float slashPhase = fract(uTime * 0.18 - uStagger * 0.085);
+  float slashCoord = (sampleUv.x * 0.56 + sampleUv.y * 0.44) - (slashPhase * 2.4 - 0.6);
+  float hotCut = 1.0 - smoothstep(0.010, 0.042, abs(slashCoord));
+  float warmTrail = exp(-pow(max(abs(slashCoord - 0.06), 1e-4) * 11.0, 2.0));
+
+  vec3 charWarmth = mix(uAccentA, uAccentB, 0.4) * exp(-length((vScreenUv - uCharCenter) * vec2(1.4, 1.0)) * 2.0) * 0.16;
+
+  vec3 litCol = fillCol;
+  litCol += mix(uAccentA, vec3(1.0, 0.97, 0.88), 0.35) * kintsugi * (0.42 + 0.48 * uAudioLevel);
+  litCol += vec3(1.0, 0.98, 0.92) * hotCut * 0.36 + uAccentA * warmTrail * 0.22;
+  litCol += mix(vec3(1.0, 0.97, 0.90), uAccentA, 0.35) * keyRim * 0.48;
+  litCol += mix(uAccentB, vec3(0.557, 0.518, 0.722), 0.45) * backRim * 0.30;
+  litCol += charWarmth;
+
+  vec3 burnCol = mix(uAccentB * 1.25, mix(uAccentA, vec3(1.0, 0.96, 0.86), 0.48) * 1.45, 0.55 + 0.45 * sin(vUv.y * 8.0));
+  litCol = mix(litCol, burnCol, clamp(edgeBurn * 0.85, 0.0, 0.92));
+
+  vec3 auraCol = mix(uAccentA, uAccentB, 0.38) * (0.88 + edgeBurn * 0.65);
+  vec3 finalCol = mix(auraCol, litCol, smoothstep(0.06, 0.45, a));
+  finalCol += mix(uAccentA, vec3(1.0, 0.96, 0.88), 0.5) * enterGlint * 1.15;
+
+  fragColor = vec4(finalCol, totalAlpha * introFade * smoothstep(0.0, 0.14, uVis));
+}
+`;
+
+const TITLE_SILK_FRAG = /* glsl */ `
+in vec2 vUv;
+in vec2 vScreenUv;
+
+uniform sampler2D uTex;
+uniform float uTime;
+uniform float uVis;
+uniform float uIntroMode;
+uniform float uAudioLevel;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm3(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = p * 2.04 + vec2(0.15, -0.22);
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  if (uVis <= 0.005) discard;
+
+  float revealMask = 1.0;
+  if (uIntroMode > 0.5) {
+    float inkNoise = fbm3(vUv * vec2(10.0, 3.5)) * 0.14;
+    float front = uVis * 1.18;
+    float edgeCoord = (1.0 - vUv.x) + inkNoise;
+    if (edgeCoord > front) discard;
+    revealMask = 1.0 - smoothstep(front - 0.12, front, edgeCoord) * 0.7;
+  } else {
+    float enterFront = uVis * 1.12;
+    if (vUv.x > enterFront) discard;
+    revealMask = 1.0 - smoothstep(enterFront - 0.10, enterFront, vUv.x);
+  }
+
+  vec4 tex = texture(uTex, vUv, 0.0);
+
+  vec2 r1 = vec2(0.0030, 0.015);
+  float aura = 0.0;
+  float aUp = texture(uTex, clamp(vUv + vec2(0.0, 0.011), 0.0, 1.0), 0.0).a;
+  if (tex.a < 0.94) {
+    for (int i = 0; i < 8; i++) {
+      float ang = float(i) * 0.78539816;
+      aura += textureLod(uTex, clamp(vUv + vec2(cos(ang), sin(ang)) * r1, 0.0, 1.0), 0.0).a * 0.125;
+    }
+  }
+
+  float silkBreath = fbm3(vec2(vUv.x * 4.5 - uTime * 0.18, vUv.y * 2.2 - uTime * 0.22));
+  float tightHalo = clamp(aura * (0.30 + 0.45 * silkBreath), 0.0, 1.0) * (1.0 - tex.a);
+  float totalAlpha = clamp(max(tex.a, tightHalo * 0.42), 0.0, 1.0);
+  if (totalAlpha < 0.012) discard;
+
+  float topRim = clamp((tex.a - aUp) * 1.4, 0.0, 1.0);
+  vec3 baseLacquer = mix(tex.rgb * 0.84, mix(tex.rgb, vec3(1.0, 0.96, 0.88), 0.28), smoothstep(0.18, 0.86, vUv.y));
+  baseLacquer += mix(uAccentA, vec3(1.0, 0.97, 0.90), 0.35) * (topRim * 0.34 + silkBreath * 0.10 + uAudioLevel * 0.12);
+
+  vec3 haloCol = mix(uAccentA, uAccentB, silkBreath * 0.42) * 0.85;
+  vec3 finalCol = mix(haloCol, baseLacquer, smoothstep(0.05, 0.40, tex.a));
+
+  fragColor = vec4(finalCol, totalAlpha * revealMask * smoothstep(0.0, 0.14, uVis));
+}
+`;
+
+const TYPO_FRAG = /* glsl */ `
+in vec2 vUv;
+in vec2 vScreenUv;
+
+uniform sampler2D uTex;
+uniform float uTime;
+uniform float uVis;
+uniform float uSide;
+uniform float uAirPressure;
+uniform float uAudioLevel;
+uniform vec4 uFeaturedBoxes[4];
+uniform vec4 uSealedBoxes[8];
+uniform vec4 uActiveBoxes[12];
+uniform vec2 uCharCenter;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+uniform vec4 uHoverBox;
+uniform float uTabFade;
+uniform float uTabShiftY;
+uniform float uTabHeaderCut;
+uniform float uSoftFade;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm3(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = p * 2.04 + vec2(0.13, -0.27);
+    a *= 0.5;
+  }
+  return v;
+}
+
+float inRect(vec2 uv, vec4 box) {
+  return step(box.x, uv.x) * step(uv.x, box.z) * step(box.y, uv.y) * step(uv.y, box.w);
+}
+
+void main() {
+  if (uVis <= 0.005) discard;
+
+  float tabAnimating = step(0.001, (1.0 - uTabFade) + abs(uTabShiftY));
+  float isHeaderTab = step(uTabHeaderCut, vUv.y);
+  float contentFade = 1.0;
+  vec2 sampleUv = vUv;
+
+  if (tabAnimating > 0.5) {
+    float wipeMask = smoothstep(
+      clamp((1.0 - uTabFade) * 1.15 - 0.15, 0.0, 1.0),
+      clamp((1.0 - uTabFade) * 1.15 + 0.25, 0.01, 1.25),
+      1.0 - vUv.x * 0.45 + 0.45
+    );
+    contentFade = mix(uTabFade * mix(0.35, 1.0, wipeMask), 1.0, isHeaderTab);
+    if (contentFade <= 0.005) discard;
+    if (isHeaderTab < 0.5) {
+      sampleUv.y = clamp(sampleUv.y - uTabShiftY, 0.0, uTabHeaderCut - 0.002);
+    }
+  }
+
+  float chromaSplit = uAirPressure * 0.0028;
+  // Negative LOD bias (-0.65) keeps small body copy razor-crisp on downscaled canvas textures
+  vec4 tex = texture(uTex, sampleUv, -0.65);
+  if (chromaSplit > 0.0005) {
+    vec4 texUp = textureLod(uTex, clamp(sampleUv + vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
+    vec4 texDn = textureLod(uTex, clamp(sampleUv - vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
+    tex.r = max(tex.r, texUp.r);
+    tex.b = max(tex.b, texDn.b);
+    tex.a = max(tex.a, max(texUp.a, texDn.a) * 0.45);
+  }
+
+  float isFeatured = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (uFeaturedBoxes[i].z > uFeaturedBoxes[i].x) {
+      isFeatured = max(isFeatured, inRect(sampleUv, uFeaturedBoxes[i]));
+    }
+  }
+
+  float isSealed = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (uSealedBoxes[i].z > uSealedBoxes[i].x) {
+      isSealed = max(isSealed, inRect(sampleUv, uSealedBoxes[i]));
+    }
+  }
+
+  float isActiveBtn = 0.0;
+  for (int i = 0; i < 12; i++) {
+    if (uActiveBoxes[i].z > uActiveBoxes[i].x) {
+      isActiveBtn = max(isActiveBtn, inRect(sampleUv, uActiveBoxes[i]));
+    }
+  }
+
+  float specialAura = 0.0;
+  float spiritDrift = 0.5;
+  if (isFeatured > 0.5 || isActiveBtn > 0.5) {
+    spiritDrift = fbm3(sampleUv * vec2(10.0, 14.0) + vec2(0.0, -uTime * 0.55));
+    float r1 = isActiveBtn > 0.5 ? 0.0018 : 0.0014;
+    float r2 = isActiveBtn > 0.5 ? 0.0033 : 0.0025;
+    float innerSum =
+      textureLod(uTex, clamp(sampleUv + vec2(r1, 0.0), 0.0, 1.0), 0.0).a +
+      textureLod(uTex, clamp(sampleUv - vec2(r1, 0.0), 0.0, 1.0), 0.0).a +
+      textureLod(uTex, clamp(sampleUv + vec2(0.0, r1), 0.0, 1.0), 0.0).a +
+      textureLod(uTex, clamp(sampleUv - vec2(0.0, r1), 0.0, 1.0), 0.0).a;
+    float outerSum =
+      textureLod(uTex, clamp(sampleUv + vec2(r2, r2), 0.0, 1.0), 0.0).a +
+      textureLod(uTex, clamp(sampleUv + vec2(-r2, r2), 0.0, 1.0), 0.0).a +
+      textureLod(uTex, clamp(sampleUv + vec2(r2, -r2), 0.0, 1.0), 0.0).a +
+      textureLod(uTex, clamp(sampleUv + vec2(-r2, -r2), 0.0, 1.0), 0.0).a;
+    float softHalo = innerSum * 0.14 + outerSum * 0.075;
+    specialAura = clamp(softHalo * (1.0 - tex.a) * (isActiveBtn > 0.5 ? (0.65 + 0.35 * spiritDrift) : 0.46), 0.0, 1.0);
+  }
+
+  float totalAlpha = clamp(max(tex.a, specialAura), 0.0, 1.0);
+  if (totalAlpha < 0.012) discard;
+
+  float enterGlint = 0.0;
+  float softRevealAlpha = 1.0;
+  if (uSoftFade > 0.5) {
+    // Smooth editorial top-to-bottom unveil (never slices corporate text diagonally!)
+    float topDown = 1.0 - vUv.y;
+    softRevealAlpha = smoothstep(topDown * 0.45, topDown * 0.45 + 0.55, uVis);
+    if (softRevealAlpha <= 0.005) discard;
+  } else {
+    float dir = uSide < 0.0 ? (1.0 - vUv.x) : vUv.x;
+    float enterCoord = dir * 0.55 + (1.0 - vUv.y) * 0.45;
+    float enterThresh = uVis * 1.15;
+    if (enterCoord > enterThresh) discard;
+    enterGlint = exp(-abs(enterCoord - enterThresh) * 28.0) * (1.0 - smoothstep(0.88, 1.0, uVis));
+  }
+
+  vec2 sp = vScreenUv;
+  float cWave1 = sin(sp.x * 13.0 + cos(sp.y * 9.0 - uTime * 0.75) * 1.6 - uTime * 0.55);
+  float cWave2 = cos(sp.y * 14.0 - sin(sp.x * 8.0 + uTime * 0.60) * 1.5 + uTime * 0.45);
+  float causticNet = pow(max(clamp(1.0 - abs(cWave1 + cWave2) * 0.48, 0.0, 1.0), 1e-4), 4.0);
+
+  float distToChar = length((sp - uCharCenter) * vec2(1.4, 1.0));
+  float charWarmth = exp(-distToChar * distToChar * 2.2);
+
+  float inHover = inRect(sampleUv, uHoverBox);
+
+  float rawLuma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+  float isWhiteGlyph = smoothstep(0.74, 0.94, rawLuma);
+  vec3 ivorySculpt = mix(vec3(0.86, 0.83, 0.80), vec3(0.97, 0.94, 0.89), smoothstep(0.12, 0.88, vUv.y));
+  vec3 sculptedBase = mix(tex.rgb, ivorySculpt, isWhiteGlyph * 0.62);
+
+  vec3 stageGlow = mix(uAccentA, uAccentB, 0.35 + 0.30 * sin(sp.x * 3.5 + uTime * 0.40));
+  float silkFlow = fbm3(sp * vec2(5.5, 7.0) + vec2(0.0, -uTime * 0.18));
+
+  vec3 textCol = sculptedBase;
+  textCol += stageGlow * (causticNet * (0.14 + uAudioLevel * 0.22) + silkFlow * 0.07 + charWarmth * 0.08);
+
+  if (isFeatured > 0.5) {
+    float talismanFlow = fbm3(sampleUv * vec2(9.0, 14.0) + vec2(0.0, -uTime * 0.65));
+    vec3 ofudaCol = mix(uAccentA * 1.08, mix(vec3(1.0, 0.96, 0.86), uAccentB, 0.30) * 1.22, talismanFlow);
+    textCol = mix(textCol, ofudaCol, 0.52);
+  }
+
+  if (isSealed > 0.5) {
+    float sealWave = 0.5 + 0.5 * sin(sampleUv.x * 32.0 - uTime * 1.5);
+    textCol = mix(textCol, mix(uAccentB, vec3(0.557, 0.518, 0.722), sealWave) * 0.90, 0.48);
+  }
+
+  if (isActiveBtn > 0.5) {
+    float breath = 0.72 + 0.28 * sin(uTime * 2.4 + sampleUv.y * 4.0);
+    vec3 auraTint = mix(uAccentA * 1.18, vec3(1.0, 0.96, 0.88), 0.32 * spiritDrift);
+    textCol = mix(textCol, auraTint, 0.62 * breath);
+  }
+
+  textCol = mix(textCol, mix(uAccentA, vec3(1.0, 0.96, 0.88), 0.25) * 1.24, inHover * 0.80);
+  textCol += mix(uAccentA, uAccentB, 0.5) * enterGlint * 1.10;
+
+  vec3 auraColor = isActiveBtn > 0.5
+    ? mix(uAccentA, uAccentB, 0.28 + 0.25 * spiritDrift) * 1.05
+    : mix(uAccentA, uAccentB, 0.32) * 1.05;
+  vec3 finalCol = mix(auraColor, textCol, smoothstep(0.05, 0.38, tex.a));
+  fragColor = vec4(finalCol, totalAlpha * contentFade * softRevealAlpha * smoothstep(0.0, 0.14, uVis));
+}
+`;
+
+
+const VIDEO_SLATE_FRAG = /* glsl */ `
+in vec2 vUv;
+
+uniform sampler2D uTex;
+uniform float uTime;
+uniform float uOpacity;
+uniform float uHover;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+
+out vec4 fragColor;
+
+void main() {
+  if (uOpacity <= 0.01) discard;
+  vec4 tex = texture(uTex, vUv, 0.0);
+
+  float glassTilt = smoothstep(0.0, 1.0, (1.0 - vUv.x) * 0.45 + vUv.y * 0.55);
+  float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+  float hoverRim = (1.0 - smoothstep(0.0, 0.06, edgeDist)) * uHover * 0.22;
+
+  vec3 col = tex.rgb;
+  col += mix(uAccentA, vec3(1.0, 0.98, 0.92), 0.50) * (glassTilt * (0.025 + uHover * 0.065) + hoverRim);
+
+  fragColor = vec4(col, uOpacity);
+}
+`;
+
+// Sculpted Editorial Agency Wordmark Shader (Carved Porcelain Relief + Broad Architectural Studio Key-Light Sweep)
+const AGENCY_PORTAL_GATE_FRAG = /* glsl */ `
+in vec2 vUv;
+
+uniform sampler2D uTex;
+uniform float uVis;
+uniform float uGlow;
+uniform float uTrailFactor;
+uniform float uImpact;
+uniform float uTime;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+
+out vec4 fragColor;
+
+void main() {
+  if (uVis <= 0.005) discard;
+
+  vec4 tex = texture(uTex, vUv, -0.55);
+  float edgePad =
+    smoothstep(0.0, 0.015, vUv.x) * (1.0 - smoothstep(0.985, 1.0, vUv.x)) *
+    smoothstep(0.0, 0.015, vUv.y) * (1.0 - smoothstep(0.985, 1.0, vUv.y));
+  float a = tex.a * edgePad;
+  if (a < 0.012) discard;
+
+  // Subtle carved top/left bevel catch-light on the typography itself
+  float aUp = textureLod(uTex, clamp(vUv + vec2(0.0, 0.009), 0.0, 1.0), 0.0).a * edgePad;
+  float aLeft = textureLod(uTex, clamp(vUv - vec2(0.0035, 0.0), 0.0, 1.0), 0.0).a * edgePad;
+  float topBevel = clamp((a - aUp) * 1.45, 0.0, 1.0);
+  float sideBevel = clamp((a - aLeft) * 1.25, 0.0, 1.0);
+
+  vec3 ivoryGrad = mix(vec3(0.86, 0.84, 0.85), vec3(0.98, 0.96, 0.92), smoothstep(0.14, 0.88, vUv.y));
+  vec3 col = mix(tex.rgb, ivoryGrad, smoothstep(0.70, 0.95, dot(tex.rgb, vec3(0.299, 0.587, 0.114))) * 0.68);
+
+  // Broad, confident champagne-platinum studio key-light wash sweeping left-to-right on settle (zero thin laser!)
+  float settleEnv = sin(clamp(uImpact, 0.0, 1.0) * 3.14159265);
+  float sweepX = mix(-0.28, 1.28, 1.0 - clamp(uImpact, 0.0, 1.0));
+  float broadBand = exp(-pow(max(((vUv.x - sweepX) + (vUv.y - 0.5) * 0.24) * 3.8, 1e-4), 2.0)) * settleEnv;
+  float ambientSheen = exp(-pow(max((vUv.x - fract(uTime * 0.095)) * 5.2, 1e-4), 2.0)) * 0.12;
+
+  vec3 studioGold = mix(uAccentA, vec3(0.99, 0.97, 0.92), 0.52);
+  col += studioGold * (broadBand * 0.42 + ambientSheen + (topBevel * 0.34 + sideBevel * 0.20) * (0.28 + settleEnv * 0.85));
+  col = mix(col, mix(uAccentA, uAccentB, 0.35), clamp(uTrailFactor * 0.65, 0.0, 0.65));
+
+  fragColor = vec4(col, clamp(a * uVis, 0.0, 1.0));
+}
+`;
+
+// Quiet Architectural Settle Wash Behind/Around Wordmark (Broad Vertical Studio Light Column — Zero Thin Laser!)
+const AGENCY_FX_FRAG = /* glsl */ `
+in vec2 vUv;
+
+uniform vec2 uResolution;
+uniform vec2 uTitleUv;
+uniform float uTime;
+uniform float uWarp;
+uniform float uImpact;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+
+out vec4 fragColor;
+
+void main() {
+  if (uImpact <= 0.005) discard;
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
+  vec2 d = (vUv - uTitleUv) * vec2(aspect, 1.0);
+  float env = sin(clamp(uImpact, 0.0, 1.0) * 3.14159265);
+  float sweep = mix(-0.42, 0.42, 1.0 - clamp(uImpact, 0.0, 1.0));
+
+  // Broad, soft diagonal architectural key-light curtain passing once across the wordmark
+  float beamCoord = (d.x - sweep) * 0.92 + d.y * 0.38;
+  float keyCurtain = exp(-beamCoord * beamCoord * 18.0) * exp(-d.y * d.y * 16.0) * env;
+  float softHalo = exp(-dot(d * vec2(1.05, 2.8), d * vec2(1.05, 2.8)) * 3.8) * env * 0.14;
+
+  vec3 col = mix(uAccentA, vec3(0.98, 0.95, 0.89), 0.48) * (keyCurtain * 0.34 + softHalo);
+  float a = clamp(keyCurtain * 0.30 + softHalo * 0.50, 0.0, 0.42);
+  if (a < 0.004) discard;
+  fragColor = vec4(col, a);
+}
+`;
+
+// Autonomous Full-Frame 3D Domain-Warped Obsidian Silk-Wave Canvas for Agency Mode
+// (Zero mouse-chasing, zero single blob — slow organic billowing dark-silk folds merging with velvet studio mist)
+const AGENCY_STAGE_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uStage;
+uniform float uAudioLevel;
+
+out vec3 vWorldPos;
+out vec2 vPlaneUv;
+
+float organicSilkHeight(vec2 xz, float t, float st, float audio) {
+  float slowT = t * 0.22;
+  float warpX = sin(xz.y * 0.19 - slowT * 0.75 + st * 0.65) * 1.45;
+  float warpZ = cos(xz.x * 0.17 + slowT * 0.62 - st * 0.50) * 1.35;
+  vec2 p = xz + vec2(warpX, warpZ);
+
+  float fold1 = sin(p.x * 0.23 + p.y * 0.17 - slowT * 1.15 + st * 0.90) * 0.46;
+  float fold2 = cos(p.x * 0.15 - p.y * 0.26 + slowT * 0.85 - st * 0.60) * 0.38;
+  float fold3 = sin((p.x * 0.36 - p.y * 0.31) + slowT * 1.35) * (0.14 + audio * 0.12);
+  return fold1 + fold2 + fold3;
+}
+
+void main() {
+  vPlaneUv = uv;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  wp.y += organicSilkHeight(wp.xz, uTime, uStage, uAudioLevel);
+  vWorldPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const AGENCY_STAGE_FRAG = /* glsl */ `
+in vec3 vWorldPos;
+in vec2 vPlaneUv;
+
+uniform float uTime;
+uniform float uStage;
+uniform float uVis;
+uniform float uAudioLevel;
+uniform vec2 uFocusXZ;
+uniform vec3 uColA;
+uniform vec3 uColB;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm2(vec2 p) {
+  float v = noise(p) * 0.65;
+  v += noise(p * 2.08 + vec2(1.7, -2.3)) * 0.35;
+  return v;
+}
+
+void main() {
+  if (uVis <= 0.005) discard;
+
+  vec2 xz = vWorldPos.xz;
+  float slowT = uTime * 0.24;
+  float warpX = sin(xz.y * 0.22 - slowT * 0.78 + uStage * 0.65) * 1.55;
+  float warpZ = cos(xz.x * 0.20 + slowT * 0.64 - uStage * 0.50) * 1.45;
+  vec2 p = xz + vec2(warpX, warpZ);
+
+  // Single-pass exact analytical silk-fold gradients (3x less GPU ALU than finite-difference fBm!)
+  float ph1 = p.x * 0.26 + p.y * 0.20 - slowT * 1.15 + uStage * 0.90;
+  float ph2 = p.x * 0.18 - p.y * 0.29 + slowT * 0.88 - uStage * 0.60;
+  float ph3 = p.x * 0.42 - p.y * 0.35 + slowT * 1.38;
+  float amp3 = 0.18 + uAudioLevel * 0.14;
+
+  float dHdpX = cos(ph1) * 0.1456 - sin(ph2) * 0.0828 + cos(ph3) * (0.42 * amp3);
+  float dHdpZ = cos(ph1) * 0.1120 + sin(ph2) * 0.1334 - cos(ph3) * (0.35 * amp3);
+  float dwZdx = -sin(xz.x * 0.20 + slowT * 0.64 - uStage * 0.50) * 0.29;
+  float dwXdz =  cos(xz.y * 0.22 - slowT * 0.78 + uStage * 0.65) * 0.341;
+
+  float mistBlend = fbm2(p * 0.22 + vec2(slowT * 0.28, -slowT * 0.22));
+  float dhdx = dHdpX + dHdpZ * dwZdx + dFdx(mistBlend) * 2.2;
+  float dhdz = dHdpZ + dHdpX * dwXdz + dFdy(mistBlend) * 2.2;
+  vec3 N = normalize(vec3(-dhdx, 0.85, -dhdz));
+
+  vec3 camPos = vec3(0.0, 2.25, 5.8);
+  vec3 V = normalize(camPos - vWorldPos);
+  float NdotV = max(dot(N, V), 0.0);
+  float fresnel = pow(max(1.0 - NdotV, 1e-4), 2.4);
+
+  // Grazing studio key lights positioned so half-vectors cleanly kiss every front-facing silk fold across the screen
+  float driftAng = uTime * 0.14 + uStage * 0.85;
+  vec3 L1 = normalize(vec3(0.55 * cos(driftAng) + 0.35 + uFocusXZ.x * 0.08, 0.42, -0.78));
+  vec3 L2 = normalize(vec3(-0.55 * cos(driftAng) - 0.42, 0.36, -0.74));
+  vec3 H1 = normalize(L1 + V);
+  vec3 H2 = normalize(L2 + V);
+
+  float crestSharp = pow(max(dot(N, H1), 1e-4), 18.0);
+  float crestBroad = pow(max(dot(N, H1), 1e-4), 4.5);
+  float coolRidge = pow(max(dot(N, H2), 1e-4), 10.0);
+  float slopeMask = clamp(1.0 - N.y, 0.0, 1.0);
+
+  vec3 obsidianSilk = vec3(0.011, 0.012, 0.018);
+  vec3 warmTone = mix(uColA, vec3(0.96, 0.92, 0.85), 0.24);
+  vec3 coolTone = mix(uColB, vec3(0.557, 0.518, 0.722), 0.32);
+
+  vec3 col = obsidianSilk;
+  col += coolTone * (fresnel * 0.26 + coolRidge * (0.34 + mistBlend * 0.16) + slopeMask * 0.18);
+  col += warmTone * (crestSharp * (0.52 + uAudioLevel * 0.32) + crestBroad * (0.20 + mistBlend * 0.12) + slopeMask * mistBlend * 0.16);
+
+  float edgeX = smoothstep(0.0, 0.14, vPlaneUv.x) * (1.0 - smoothstep(0.86, 1.0, vPlaneUv.x));
+  float edgeY = smoothstep(0.0, 0.22, vPlaneUv.y) * (1.0 - smoothstep(0.84, 1.0, vPlaneUv.y));
+  float distFade = 1.0 - smoothstep(12.5, 28.0, length(camPos - vWorldPos));
+
+  float waveSignal = clamp(fresnel * 0.55 + slopeMask * 0.65 + crestSharp * 0.75 + coolRidge * 0.45, 0.0, 1.0);
+  float alpha = edgeX * edgeY * distFade * (0.22 + waveSignal * 0.68) * uVis;
+  if (alpha < 0.004) discard;
+
+  fragColor = vec4(col, clamp(alpha, 0.0, 0.84));
+}
+`;
+
+// Infinite-Resolution Per-Pixel Calligraphic Silk-Drapery Field for DUO Background
+// (Zero polygon edges, zero twisted bow-ties — continuously morphing twin Partner A / Partner B chiffon waves with crossing resonance!)
+const DUO_SPLINE_FRAG = /* glsl */ `
+in vec2 vUv;
+
+uniform vec2 uResolution;
+uniform float uTime;
+uniform float uStage;
+uniform float uAudioLevel;
+uniform float uVis;
+uniform float uActivePartner;
+uniform vec3 uColA;
+uniform vec3 uColB;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+// Evaluates a calligraphic chiffon silk curtain: razor-silky luminous leading crest + wide trailing translucent veil
+vec2 evalSilkDrapery(vec2 q, float yCurve, float slope, float skirtDir, float thickness, float veilSpread) {
+  // Perpendicular distance correction for steep curve slopes (keeps ribbon thickness silky & constant!)
+  float invSlope = inversesqrt(1.0 + slope * slope);
+  float signedD = (q.y - yCurve) * invSlope;
+  float perpD = abs(signedD);
+
+  // Soft far-distant atmospheric blur profile (dreamy out-of-focus background depth, never sharp)
+  float crest = exp(-pow(max(perpD / thickness, 1e-4), 1.42));
+
+  // Asymmetric billowing chiffon veil trailing softly on one side of the curve
+  float trailCoord = signedD * skirtDir;
+  float skirt = smoothstep(-thickness * 2.2, thickness * 1.1, trailCoord) *
+                exp(-max(trailCoord, 0.0) / veilSpread);
+
+  return vec2(crest, skirt);
+}
+
+void main() {
+  if (uVis <= 0.005) discard;
+
+  float aspect = uResolution.x / max(uResolution.y, 1.0);
+  vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
+
+  // Ultra-slow, unhurried sweeping drapery that drifts gently out to touch the screen edges and glides back in
+  // (Zero geometric shaking on voice — voice illuminates the silk radiantly without jitter!)
+  float slowT = uTime * 0.11;
+  float rotAng = -0.22 + sin(slowT * 0.36 + uStage * 0.72) * 0.26 + (uActivePartner - 0.5) * 0.14;
+  float cR = cos(rotAng);
+  float sR = sin(rotAng);
+  vec2 q = mat2(cR, -sR, sR, cR) * p;
+
+  float warp = (noise(q * 1.15 + vec2(slowT * 0.34, -slowT * 0.24)) - 0.5) * 0.14;
+  float x = q.x + warp;
+  float stageMorph = uStage * 1.05;
+  float edgeDriftA = sin(slowT * 0.48) * 0.18;
+  float edgeDriftB = cos(slowT * 0.42) * 0.18;
+
+  // Partner A — wide sweeping curves reaching out toward the outer edges and returning softly
+  float yA0 = sin(x * 1.18 - slowT * 0.82 + stageMorph) * 0.28 +
+              cos(x * 0.62 + slowT * 0.48 - stageMorph * 0.5) * 0.22 - 0.08 + edgeDriftA;
+  float dyA0 = cos(x * 1.18 - slowT * 0.82 + stageMorph) * 0.330 -
+               sin(x * 0.62 + slowT * 0.48 - stageMorph * 0.5) * 0.136;
+
+  float yA1 = sin(x * 1.48 - slowT * 0.66 + stageMorph + 1.05) * 0.24 +
+              sin(x * 0.52 - slowT * 0.38) * 0.24 + 0.16 - edgeDriftA * 0.8;
+  float dyA1 = cos(x * 1.48 - slowT * 0.66 + stageMorph + 1.05) * 0.355 +
+               cos(x * 0.52 - slowT * 0.38) * 0.125;
+
+  float yA2 = cos(x * 0.92 + slowT * 0.54 - stageMorph * 0.7) * 0.32 +
+              sin(x * 1.85 - slowT * 0.88) * 0.07 - 0.26 + edgeDriftB * 0.7;
+  float dyA2 = -sin(x * 0.92 + slowT * 0.54 - stageMorph * 0.7) * 0.294 +
+               cos(x * 1.85 - slowT * 0.88) * 0.130;
+
+  // Partner B — counter-sweeping outer-edge silk curtains weaving through Partner A
+  float yB0 = cos(x * 1.12 + slowT * 0.76 - stageMorph * 0.8) * 0.29 +
+              sin(x * 0.68 - slowT * 0.44 + 1.4) * 0.21 + 0.08 + edgeDriftB;
+  float dyB0 = -sin(x * 1.12 + slowT * 0.76 - stageMorph * 0.8) * 0.325 +
+               cos(x * 0.68 - slowT * 0.44 + 1.4) * 0.143;
+
+  float yB1 = cos(x * 1.42 + slowT * 0.60 - stageMorph + 1.8) * 0.23 +
+              cos(x * 0.56 + slowT * 0.40) * 0.25 - 0.18 - edgeDriftB * 0.8;
+  float dyB1 = -sin(x * 1.42 + slowT * 0.60 - stageMorph + 1.8) * 0.327 -
+               sin(x * 0.56 + slowT * 0.40) * 0.140;
+
+  float yB2 = sin(x * 0.88 - slowT * 0.56 + stageMorph * 0.6 + 2.5) * 0.33 +
+              cos(x * 1.80 + slowT * 0.82) * 0.06 + 0.28 + edgeDriftA * 0.7;
+  float dyB2 = cos(x * 0.88 - slowT * 0.56 + stageMorph * 0.6 + 2.5) * 0.290 -
+               sin(x * 1.80 + slowT * 0.82) * 0.108;
+
+  // Wider blurred focal widths so the silk curtains sit gently far in the background depth
+  float widthModA = 0.0165 + 0.0095 * (0.5 + 0.5 * sin(x * 1.3 - slowT * 0.55));
+  float widthModB = 0.0165 + 0.0095 * (0.5 + 0.5 * cos(x * 1.2 + slowT * 0.50));
+
+  vec2 sA0 = evalSilkDrapery(q, yA0, dyA0, -1.0, widthModA, 0.24);
+  vec2 sA1 = evalSilkDrapery(q, yA1, dyA1,  1.0, widthModA * 0.90, 0.21);
+  vec2 sA2 = evalSilkDrapery(q, yA2, dyA2, -1.0, widthModA * 0.82, 0.19);
+
+  vec2 sB0 = evalSilkDrapery(q, yB0, dyB0,  1.0, widthModB, 0.24);
+  vec2 sB1 = evalSilkDrapery(q, yB1, dyB1, -1.0, widthModB * 0.90, 0.21);
+  vec2 sB2 = evalSilkDrapery(q, yB2, dyB2,  1.0, widthModB * 0.82, 0.19);
+
+  float crestA = sA0.x * 1.00 + sA1.x * 0.62 + sA2.x * 0.44;
+  float veilA  = sA0.y * 0.52 + sA1.y * 0.36 + sA2.y * 0.28;
+  float crestB = sB0.x * 1.00 + sB1.x * 0.62 + sB2.x * 0.44;
+  float veilB  = sB0.y * 0.52 + sB1.y * 0.36 + sB2.y * 0.28;
+
+  float flowA = 0.64 + 0.36 * sin(x * 1.8 - uTime * 0.32 + noise(q * 1.8) * 1.4);
+  float flowB = 0.64 + 0.36 * cos(x * 1.7 + uTime * 0.28 - noise(q * 1.8 + 4.1) * 1.4);
+
+  float crossNode =
+    exp(-abs(q.y - yA0) * 11.0) * exp(-abs(q.y - yB0) * 11.0) +
+    exp(-abs(q.y - yA1) * 12.0) * exp(-abs(q.y - yB1) * 12.0) * 0.65;
+
+  float presA = mix(1.14, 0.68, uActivePartner);
+  float presB = mix(0.68, 1.14, uActivePartner);
+
+  vec3 silkA = mix(uColA, vec3(0.95, 0.94, 0.93), 0.30);
+  vec3 silkB = mix(uColB, vec3(0.95, 0.94, 0.93), 0.30);
+  vec3 crossGlow = mix(mix(uColA, uColB, 0.5), vec3(0.96, 0.95, 0.94), 0.55);
+
+  float audioLift = 1.0 + uAudioLevel * 1.20;
+  vec3 col = vec3(0.0);
+  col += uColA * veilA * (0.13 + uAudioLevel * 0.14) * flowA * presA;
+  col += silkA * crestA * 0.24 * audioLift * flowA * presA;
+  col += uColB * veilB * (0.13 + uAudioLevel * 0.14) * flowB * presB;
+  col += silkB * crestB * 0.24 * audioLift * flowB * presB;
+  col += crossGlow * crossNode * (0.34 + uAudioLevel * 0.52);
+
+  // Open outer-edge envelope so dreamy far-distant silk ribbons sweep past the edges and return
+  float vig = 1.0 - smoothstep(0.62, 1.48, length(p * vec2(0.52, 0.80)));
+  float lumSignal = clamp(
+    (veilA * 0.24 + crestA * 0.42) * presA +
+    (veilB * 0.24 + crestB * 0.42) * presB +
+    crossNode * 0.42,
+    0.0,
+    1.0
+  );
+  float alpha = lumSignal * vig * (0.56 + uAudioLevel * 0.30) * uVis;
+  if (alpha < 0.003) discard;
+
+  fragColor = vec4(col, clamp(alpha, 0.0, 0.56));
+}
+`;
+
+const SPELL_BOLT_VERT = /* glsl */ `
+out vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const SPELL_BOLT_FRAG = /* glsl */ `
+in vec2 vUv;
+
+uniform float uTime;
+uniform float uProgress;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm3(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = p * 2.04 + vec2(0.17, -0.23);
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  float x = vUv.x;
+  float y = vUv.y - 0.5;
+
+  float trailStretch = smoothstep(0.08, 0.46, uProgress);
+  float headX = 0.84;
+
+  float tailStart = mix(0.76, 0.02, trailStretch);
+  float tailSpan = smoothstep(tailStart, min(tailStart + 0.24, headX), x) * (1.0 - smoothstep(0.85, 0.98, x));
+
+  float swirl = (fbm3(vec2(x * 7.0 - uTime * 9.0, y * 5.0)) - 0.5) * 0.22 * (1.0 - smoothstep(0.56, 0.88, x)) * trailStretch;
+  float ribbonWidth = mix(0.022, 0.13, smoothstep(tailStart, 0.80, x)) * (1.0 - smoothstep(0.84, 0.96, x));
+  float dy = abs(y - swirl);
+  float ribbonBody = exp(-pow(max(dy / max(ribbonWidth, 1e-3), 1e-4), 2.0) * 3.8) * tailSpan * trailStretch;
+
+  vec2 dHead = vec2((x - headX) * mix(5.2, 3.8, trailStretch), y * mix(2.6, 5.0, trailStretch));
+  float headGlow = exp(-dot(dHead, dHead) * 5.2);
+  float coreStreak = exp(-abs(y - swirl * 0.4) * 40.0) * smoothstep(mix(0.74, 0.16, trailStretch), 0.85, x) * (1.0 - smoothstep(0.86, 0.97, x)) * trailStretch;
+
+  float fadeEnv = smoothstep(0.0, 0.10, uProgress) * (1.0 - smoothstep(0.90, 1.0, uProgress));
+  float alpha = clamp((ribbonBody * 0.85 + headGlow * 1.25 + coreStreak * 0.88) * fadeEnv, 0.0, 1.0);
+  if (alpha < 0.01) discard;
+
+  vec3 wisteria = vec3(0.557, 0.518, 0.722);
+  vec3 tailCol = mix(uAccentB, wisteria, 0.35 + 0.35 * sin(x * 8.0 - uTime * 6.0));
+  vec3 midCol = mix(tailCol, uAccentA * 1.25, smoothstep(0.25, 0.78, x));
+  vec3 finalCol = mix(midCol, vec3(1.0, 0.98, 0.92) * 1.48, clamp(headGlow * 0.88 + coreStreak * 0.65, 0.0, 1.0));
+
+  fragColor = vec4(finalCol, alpha);
+}
+`;
+
+// ============================================================================
+// 2. PROCEDURAL PBR TEXTURES FOR SLATE SIDES
+// ============================================================================
+function createThemePBRTextures(theme: MaterialTheme) {
+  const size = isLowPowerDevice ? 256 : 512;
+  const albedoC = document.createElement('canvas');
+  albedoC.width = size;
+  albedoC.height = size;
+  const actx = albedoC.getContext('2d')!;
+
+  const palette =
+    theme === 'ivory-porcelain'
+      ? { base: '#1d1d22', trim: '#c8c4d4' }
+      : theme === 'crimson-lacquer'
+      ? { base: '#150c10', trim: '#c43a3e' }
+      : { base: '#0c0c11', trim: '#c8c4d4' };
+
+  actx.fillStyle = palette.base;
+  actx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y += 2) {
+    const shade = 10 + Math.floor(Math.sin(y * 0.19) * 5 + Math.random() * 6);
+    actx.fillStyle = `rgba(255, 255, 255, ${shade / 850})`;
+    actx.fillRect(0, y, size, 1);
+  }
+  actx.strokeStyle = palette.trim;
+  actx.lineWidth = 3;
+  actx.strokeRect(12, 12, size - 24, size - 24);
+
+  const mapTex = new THREE.CanvasTexture(albedoC);
+  mapTex.colorSpace = THREE.SRGBColorSpace;
+  mapTex.needsUpdate = true;
+
+  const heightData = new Float32Array(size * size);
+  const roughData = new Uint8Array(size * size * 4);
+  const normData = new Uint8Array(size * size * 4);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = y * size + x;
+      const border1 = Math.min(x, y, size - 1 - x, size - 1 - y);
+      const groove = border1 > 10 && border1 < 16 ? -0.45 : 0.0;
+      const grain = Math.sin(y * 0.55) * 0.06;
+      heightData[idx] = groove + grain;
+
+      const roughVal = border1 < 18 ? 48 : Math.min(220, Math.max(85, Math.round(135 + grain * 250)));
+      roughData[idx * 4] = roughVal;
+      roughData[idx * 4 + 1] = roughVal;
+      roughData[idx * 4 + 2] = roughVal;
+      roughData[idx * 4 + 3] = 255;
+    }
+  }
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const xm = Math.max(0, x - 1);
+      const xp = Math.min(size - 1, x + 1);
+      const ym = Math.max(0, y - 1);
+      const yp = Math.min(size - 1, y + 1);
+
+      const dx = (heightData[y * size + xm] - heightData[y * size + xp]) * 2.8;
+      const dy = (heightData[ym * size + x] - heightData[yp * size + x]) * 2.8;
+      const dz = 1.0;
+      const invLen = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+      const p = (y * size + x) * 4;
+      normData[p] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      normData[p + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      normData[p + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      normData[p + 3] = 255;
+    }
+  }
+
+  const roughnessMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat);
+  roughnessMap.needsUpdate = true;
+  const normalMap = new THREE.DataTexture(normData, size, size, THREE.RGBAFormat);
+  normalMap.needsUpdate = true;
+
+  return { map: mapTex, roughnessMap, normalMap };
+}
+
+// ============================================================================
+// 3. THREE.JS STAGE, MULTI-MODE STATE & MANIFEST ROSTER RESOLUTION
+// ============================================================================
+const webglCanvas = document.getElementById('webgl-canvas') as HTMLCanvasElement;
+const live2dCanvas = document.getElementById('live2d-canvas') as HTMLCanvasElement;
+const fxCanvas = document.getElementById('fx-canvas') as HTMLCanvasElement;
+function computeViewportScales() {
+  const rawDpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, window.innerWidth);
+  const portrait = isPortraitViewport();
+  const compact = isLowPowerDevice || portrait;
+  // Soft atmospheric backgrounds cap cleanly (0.78 on mid/mobile = ~40% less fillrate, indistinguishable on dark smoke)
+  const bgScale = Math.min(rawDpr, compact ? 0.78 : 1.0, (compact ? 960 : 1600) / w);
+  // Live2D stays sharp while protecting mobile tile GPUs from 3x DPR overdraw
+  const l2dScale = Math.min(rawDpr, portrait ? 1.1 : compact ? 1.15 : 1.25, (compact ? 1440 : 2400) / w);
+  // Crisp UI typography stays readable without blowing mobile fillrate
+  const uiScale = Math.min(rawDpr, portrait ? 1.5 : compact ? 1.4 : 1.75, (compact ? 1800 : 2880) / w);
+  return { bgScale, l2dScale, uiScale };
+}
+
+const initialScales = computeViewportScales();
+let bgDpr = initialScales.bgScale;
+let dpr = initialScales.l2dScale;
+let uiDpr = initialScales.uiScale;
+
+const renderer = new THREE.WebGLRenderer({
+  canvas: webglCanvas,
+  antialias: false,
+  powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(bgDpr);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.autoClear = false;
+
+const fxRenderer = new THREE.WebGLRenderer({
+  canvas: fxCanvas,
+  alpha: true,
+  antialias: !isLowPowerDevice,
+  powerPreference: 'high-performance'
+});
+fxRenderer.setPixelRatio(uiDpr);
+fxRenderer.setSize(window.innerWidth, window.innerHeight);
+fxRenderer.autoClear = false;
+
+const maxAniso = fxRenderer.capabilities.getMaxAnisotropy();
+const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const wallTexturesToPrewarm: THREE.Texture[] = [];
+const allTexturesToPrewarm: THREE.Texture[] = [];
+
+function createCrispTex(
+  w: number,
+  h: number,
+  drawFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  forWall = false
+) {
+  // Adaptive supersampling keeps desktop typography razor sharp while cutting mobile canvas RAM/draw cost in half
+  const maxDim = Math.max(w, h);
+  const targetSs = isLowPowerDevice ? 1.15 : 1.5;
+  const maxTex = isLowPowerDevice ? 1600 : 2560;
+  const ss = forWall ? 1.0 : Math.min(targetSs, maxTex / Math.max(1, maxDim));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * ss);
+  c.height = Math.round(h * ss);
+  const ctx = c.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(c);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = maxAniso;
+  if (forWall) wallTexturesToPrewarm.push(tex);
+  else allTexturesToPrewarm.push(tex);
+  const redraw = () => {
+    ctx.setTransform(ss, 0, 0, ss, 0, 0);
+    drawFn(ctx, w, h);
+    tex.needsUpdate = true;
+  };
+  return { tex, redraw, canvas: c, ctx };
+}
+
+// Runtime Mode & Roster State (Synced from /models-manifest.json on boot)
+let activeMode: SiteMode = SITE_CONFIG.mode;
+let activePhase: ResolvedPhase = resolveInitialPhase();
+let agencyLayer: AgencyLayer = activeMode === 'agency' ? 'hub' : 'talent';
+let duoProfileView: DuoProfileView = 'shared';
+let duoActiveIdx: 0 | 1 = 0;
+let duoSwapPhase: 'idle' | 'out' | 'in' = 'idle';
+let duoSwapTimer = 0;
+let duoPendingIdx: 0 | 1 | null = null;
+
+let resolvedTalents: TalentProfile[] = SITE_CONFIG.agency.talents.map((t) => ({
+  ...t,
+  modelUrl: encodeAssetPath(t.modelUrl),
+  iconUrl: encodeAssetPath(t.iconUrl)
+}));
+let activeTalentIdx = 0;
+let activeTalent: TalentProfile = resolvedTalents[0];
+
+function getDuoPartners(): [TalentProfile, TalentProfile] {
+  const a =
+    resolvedTalents.find((t) => t.id === SITE_CONFIG.duo.partnerIds[0]) ?? resolvedTalents[0];
+  const b =
+    resolvedTalents.find((t) => t.id === SITE_CONFIG.duo.partnerIds[1] && t.id !== a.id) ??
+    resolvedTalents.find((t) => t.id !== a.id) ??
+    a;
+  return [a, b];
+}
+
+function isHubView(): boolean {
+  return activeMode === 'agency' && agencyLayer === 'hub';
+}
+
+function getActiveDuoPartner(): TalentProfile {
+  const [pA, pB] = getDuoPartners();
+  return duoActiveIdx === 1 ? pB : pA;
+}
+
+function getHeroDisplayNames(): { first: string; last: string; nativeFirst: string; nativeLast: string } {
+  if (activeMode === 'duo') {
+    const curP = getActiveDuoPartner();
+    return {
+      first: SITE_CONFIG.duo.unitFirst,
+      last: SITE_CONFIG.duo.unitLast,
+      nativeFirst: curP.nativeFirst,
+      nativeLast: curP.nativeLast
+    };
+  }
+  return {
+    first: activeTalent.firstName,
+    last: activeTalent.lastName,
+    nativeFirst: activeTalent.nativeFirst,
+    nativeLast: activeTalent.nativeLast
+  };
+}
+
+function getActiveMediaConfig() {
+  if (isHubView()) {
+    return {
+      videoTitle: SITE_CONFIG.agency.media.videoTitle,
+      liveVideoTitle: SITE_CONFIG.agency.media.liveVideoTitle,
+      youtubeId: SITE_CONFIG.agency.media.youtubeId,
+      videoUrl: SITE_CONFIG.agency.media.videoUrl,
+      voiceCues: []
+    };
+  }
+  if (activeMode === 'duo') {
+    return getActiveDuoPartner().media;
+  }
+  return activeTalent.media;
+}
+
+function getActiveLinks() {
+  if (activeMode === 'duo') return getActiveDuoPartner().links;
+  return activeTalent.links;
+}
+
+function getActiveSchedule(): ScheduleItem[] {
+  if (activeMode === 'duo') return getActiveDuoPartner().schedule;
+  return loadedSchedule;
+}
+
+function getActiveDebutTimestamp(): string {
+  if (activeMode === 'duo') {
+    const curP = getActiveDuoPartner();
+    if (duoProfileView === 'member' || targetStage === 1) {
+      return curP?.debutTimestamp || SITE_CONFIG.debutTimestamp;
+    }
+    return SITE_CONFIG.debutTimestamp || curP?.debutTimestamp || '';
+  }
+  if (activeMode === 'agency' || activeMode === 'solo') {
+    return activeTalent?.debutTimestamp || SITE_CONFIG.debutTimestamp;
+  }
+  return SITE_CONFIG.debutTimestamp;
+}
+
+function getCountdownParts(): { d: string; h: string; m: string; s: string } {
+  const targetMs = Date.parse(getActiveDebutTimestamp());
+  const diff = Number.isFinite(targetMs) ? Math.max(0, targetMs - Date.now()) : 0;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    d: pad(Math.floor(diff / 86400000)),
+    h: pad(Math.floor((diff % 86400000) / 3600000)),
+    m: pad(Math.floor((diff % 3600000) / 60000)),
+    s: pad(Math.floor((diff % 60000) / 1000))
+  };
+}
+
+function getCountdownString(): string {
+  const p = getCountdownParts();
+  return `${p.d}D  ${p.h}H  ${p.m}M  ${p.s}S`;
+}
+
+const bgTimerLayer = createCrispTex(2048, 768, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  const p = getCountdownParts();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 280px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f4efe6';
+  ctx.fillText(`${p.d} : ${p.h} : ${p.m} : ${p.s}`, w * 0.5, h * 0.52);
+}, true);
+
+const wallScene = new THREE.Scene();
+const wallMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: QUAD_VERT,
+  fragmentShader: WALL_FRAG,
+  depthTest: false,
+  depthWrite: false,
+  uniforms: {
+    uBgTimerTex: { value: bgTimerLayer.tex },
+    uResolution: { value: new THREE.Vector2(window.innerWidth * bgDpr, window.innerHeight * bgDpr) },
+    uCharCenter: { value: new THREE.Vector2(0.5, 0.5) },
+    uUiAnchor: { value: new THREE.Vector2(0.30, 0.55) },
+    uPointer: { value: new THREE.Vector2(0, 0) },
+    uAccentA: { value: new THREE.Color(activeTalent.accentA) },
+    uAccentB: { value: new THREE.Color(activeTalent.accentB) },
+    uTime: { value: 0 },
+    uStage: { value: 0 },
+    uStageVel: { value: 0 },
+    uAirPressure: { value: 0 },
+    uTransPulse: { value: 1.0 },
+    uPortalWarp: { value: 0 },
+    uPortalHit: { value: 0 },
+    uPortalPivot: { value: new THREE.Vector2(0, 0) },
+    uIsDuo: { value: 0 },
+    uIsAgency: { value: 0 },
+    uAudioLevel: { value: 0 },
+    uSiteReady: { value: 0 },
+    uBgTimerAlpha: { value: 0 },
+    uBgTimerBlur: { value: 0 },
+    uQuality: { value: adaptiveQuality }
+  }
+});
+wallScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), wallMat));
+
+// Infinite-Resolution Full-Screen Calligraphic Silk-Drapery Scene for DUO Background
+const duoSplineScene = new THREE.Scene();
+const duoSplineMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: QUAD_VERT,
+  fragmentShader: DUO_SPLINE_FRAG,
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  uniforms: {
+    uResolution: { value: new THREE.Vector2(window.innerWidth * bgDpr, window.innerHeight * bgDpr) },
+    uTime: { value: 0 },
+    uAudioLevel: { value: 0 },
+    uStage: { value: 0 },
+    uVis: { value: 0 },
+    uActivePartner: { value: 0 },
+    uColA: { value: new THREE.Color('#d6b26b') },
+    uColB: { value: new THREE.Color('#8e84b8') }
+  }
+});
+duoSplineScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), duoSplineMat));
+let smoothDuoPartnerMix = 0.0;
+
+// 3D Displaced Black-Obsidian Liquid-Lacquer Canvas for Agency Mode (Wide, smooth, zero cusp!)
+const agencyArchScene = new THREE.Scene();
+const agencyArchCam = new THREE.PerspectiveCamera(40, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 55);
+agencyArchCam.position.set(0, 2.25, 5.8);
+agencyArchCam.lookAt(0, 0.05, -4.5);
+
+const agencyArchMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: AGENCY_STAGE_VERT,
+  fragmentShader: AGENCY_STAGE_FRAG,
+  transparent: true,
+  depthWrite: false,
+  uniforms: {
+    uTime: { value: 0 },
+    uStage: { value: 0 },
+    uAudioLevel: { value: 0 },
+    uFocusXZ: { value: new THREE.Vector2(0.0, -4.2) },
+    uVis: { value: 0 },
+    uColA: { value: new THREE.Color('#d6b26b') },
+    uColB: { value: new THREE.Color('#8e84b8') }
+  }
+});
+const agencyArchGeo = new THREE.PlaneGeometry(38, 28, 64, 48);
+agencyArchGeo.rotateX(-Math.PI * 0.30);
+const agencyArchMesh = new THREE.Mesh(agencyArchGeo, agencyArchMat);
+agencyArchMesh.position.set(0, -0.55, -5.2);
+agencyArchMesh.frustumCulled = false;
+agencyArchScene.add(agencyArchMesh);
+
+// Persistent Background Velvet Smoke Scene (Rendered on #webgl-canvas BEHIND Live2D & UI — zero foreground obstruction!)
+const bgSmokeScene = new THREE.Scene();
+const bgSmokeCam = new THREE.PerspectiveCamera(42, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 30);
+bgSmokeCam.position.set(0, 0, 3.2);
+
+const bgSmokeMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: BG_SMOKE_VERT,
+  fragmentShader: SMOKE_3D_FRAG,
+  transparent: true,
+  depthWrite: false,
+  uniforms: {
+    uTime: { value: 0 },
+    uStage: { value: 0 },
+    uVis: { value: 0 },
+    uIsAgency: { value: 0 },
+    uAccentA: { value: new THREE.Color('#d6b26b') },
+    uAccentB: { value: new THREE.Color('#8e84b8') }
+  }
+});
+const bgSmokeInstanced = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), bgSmokeMat, isLowPowerDevice ? 3 : 5);
+bgSmokeInstanced.frustumCulled = false;
+bgSmokeScene.add(bgSmokeInstanced);
+
+const ARCH_FOCUS_X = [0.0, 2.65, 2.35, -1.65];
+const ARCH_FOCUS_Z = [-4.4, -3.1, -3.3, -4.0];
+let smoothArchFX = 0.0;
+let smoothArchFZ = -4.4;
+
+const BASE_FOV = 34;
+const uiCam = new THREE.PerspectiveCamera(BASE_FOV, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 30);
+uiCam.position.set(0, 0, 4.4);
+
+const pbrScene = new THREE.Scene();
+pbrScene.add(new THREE.AmbientLight('#201e26', 0.95));
+const pbrKeyLight = new THREE.DirectionalLight('#fff6e5', 2.5);
+pbrKeyLight.position.set(2.2, 2.8, 3.6);
+pbrScene.add(pbrKeyLight);
+
+const pbrPointA = new THREE.PointLight('#c8c4d4', 4.2, 8.0);
+pbrScene.add(pbrPointA);
+
+const pbrPointB = new THREE.PointLight('#c43a3e', 3.2, 8.0);
+pbrScene.add(pbrPointB);
+
+const pbrTextures = createThemePBRTextures(SITE_CONFIG.materialTheme);
+allTexturesToPrewarm.push(pbrTextures.map, pbrTextures.roughnessMap, pbrTextures.normalMap);
+
+const pbrSlabMaterial = new THREE.MeshPhysicalMaterial({
+  map: pbrTextures.map,
+  roughnessMap: pbrTextures.roughnessMap,
+  normalMap: pbrTextures.normalMap,
+  normalScale: new THREE.Vector2(0.75, 0.75),
+  metalness: 0.52,
+  roughness: 0.48,
+  clearcoat: 0.78,
+  clearcoatRoughness: 0.20,
+  transparent: true,
+  opacity: 0
+});
+
+const videoFaceLayer = createCrispTex(1024, 576, (ctx, w, h) => {
+  const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+  bgGrad.addColorStop(0, '#101018');
+  bgGrad.addColorStop(0.55, '#09090e');
+  bgGrad.addColorStop(1, '#0d0d15');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  const glow = ctx.createRadialGradient(w * 0.5, h * 0.40, 18, w * 0.5, h * 0.44, w * 0.52);
+  glow.addColorStop(0, 'rgba(200, 196, 212, 0.16)');
+  glow.addColorStop(0.50, 'rgba(123, 130, 158, 0.08)');
+  glow.addColorStop(1, 'rgba(7, 7, 10, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+
+  const cx = w * 0.5;
+  const cy = h * 0.39;
+
+  // Clean frosted play medallion (larger, balanced, zero stripes or clutter)
+  ctx.fillStyle = 'rgba(242, 240, 236, 0.06)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(242, 240, 236, 0.72)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#f2f0ec';
+  ctx.beginPath();
+  ctx.moveTo(cx - 14, cy - 22);
+  ctx.lineTo(cx + 24, cy);
+  ctx.lineTo(cx - 14, cy + 22);
+  ctx.closePath();
+  ctx.fill();
+
+  const mediaCfg = getActiveMediaConfig();
+  const resolvedVideoTitle =
+    activePhase === 'predebut'
+      ? mediaCfg.videoTitle
+      : (mediaCfg.liveVideoTitle ?? mediaCfg.videoTitle);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  setTracking(ctx, '4px');
+  ctx.font = '800 90px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f2f0ec';
+  ctx.fillText(resolvedVideoTitle, cx, h * 0.75);
+  setTracking(ctx, '0px');
+});
+videoFaceLayer.tex.colorSpace = THREE.SRGBColorSpace;
+
+const videoShaderMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: /* glsl */ `
+    out vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: VIDEO_SLATE_FRAG,
+  transparent: true,
+  uniforms: {
+    uTex: { value: videoFaceLayer.tex },
+    uTime: { value: 0 },
+    uOpacity: { value: 0 },
+    uHover: { value: 0 },
+    uAccentA: { value: new THREE.Color('#c8c4d4') },
+    uAccentB: { value: new THREE.Color('#7b829e') }
+  }
+});
+
+const videoBoxGeo = new THREE.BoxGeometry(0.94, 0.53, 0.055);
+const pbrVideoBox = new THREE.Mesh(videoBoxGeo, [
+  pbrSlabMaterial, pbrSlabMaterial, pbrSlabMaterial, pbrSlabMaterial,
+  videoShaderMat, pbrSlabMaterial
+]);
+pbrScene.add(pbrVideoBox);
+
+const fxScene = new THREE.Scene();
+const fxCam = new THREE.PerspectiveCamera(42, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 20);
+fxCam.position.set(0, 0, 3.2);
+
+const smokeMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: SMOKE_3D_VERT,
+  fragmentShader: SMOKE_3D_FRAG,
+  transparent: true,
+  depthWrite: false,
+  uniforms: {
+    uTime: { value: 0 },
+    uOpeningVeil: { value: 1.0 },
+    uStage: { value: 0 },
+    uAirPressure: { value: 0 },
+    uPortalWarp: { value: 0 },
+    uIsAgency: { value: 0 },
+    uAccentA: { value: new THREE.Color('#d6b26b') },
+    uAccentB: { value: new THREE.Color('#c8373b') }
+  }
+});
+const smokeInstanced = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), smokeMat, 8);
+smokeInstanced.frustumCulled = false;
+fxScene.add(smokeInstanced);
+
+// Close-range foreground anime vortex ribbons & impact slash layered cleanly in fxScene
+const agencyFxMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  vertexShader: QUAD_VERT,
+  fragmentShader: AGENCY_FX_FRAG,
+  transparent: true,
+  depthTest: false,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  uniforms: {
+    uResolution: { value: new THREE.Vector2(window.innerWidth * dpr, window.innerHeight * dpr) },
+    uTitleUv: { value: new THREE.Vector2(0.5, 0.5) },
+    uTime: { value: 0 },
+    uWarp: { value: 0 },
+    uImpact: { value: 0 },
+    uAccentA: { value: new THREE.Color('#d6b26b') },
+    uAccentB: { value: new THREE.Color('#c8373b') }
+  }
+});
+const agencyFxMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), agencyFxMat);
+agencyFxMesh.frustumCulled = false;
+agencyFxMesh.visible = false;
+fxScene.add(agencyFxMesh);
+
+// ============================================================================
+// 4. ALL-WEBGL SHADER UI (SOLO, DUO & 2-LAYER AGENCY HUB + DRILL-DOWN)
+// ============================================================================
+const uiScene = new THREE.Scene();
+const talentUiGroup = new THREE.Group();
+const hubUiGroup = new THREE.Group();
+uiScene.add(talentUiGroup);
+uiScene.add(hubUiGroup);
+
+interface HitZone {
+  id: string;
+  stageIdx: number;
+  action:
+    | 'nav'
+    | 'backToRoster'
+    | 'profileTab'
+    | 'duoProfile'
+    | 'duoSwitch'
+    | 'exp'
+    | 'voiceCue'
+    | 'link'
+    | 'roster'
+    | 'agencyPage'
+    | 'agencyTab'
+    | 'enterTalentShowcase'
+    | 'openVideo'
+    | 'broadcastFilter';
+  navTarget?: number;
+  url?: string;
+  audioUrl?: string;
+  uvBox: [number, number, number, number];
+}
+
+interface ResolvedExpression {
+  id: string;
+  label: string;
+  fileUrl: string;
+  category?: ExpressionCategory;
+}
+
+interface ParsedExpParam {
+  idx: number;
+  value: number;
+  blend: string;
+}
+
+interface ExpRegion {
+  lx0: number;
+  ly0: number;
+  lx1: number;
+  ly1: number;
+  cxLocal: number;
+  cyLocal: number;
+  spanLocal: number;
+  area: number;
+}
+
+interface ModelSlot {
+  talentId: string;
+  modelUrl: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  model: any | null;
+  applyOverridesNow: (() => void) | null;
+  baseScale: number;
+  origWidth: number;
+  origHeight: number;
+  headTopFrac: number;
+  feetBotFrac: number;
+  widthAspect: number;
+  heightCm: number;
+  autoAccentA: string;
+  autoAccentB: string;
+  resolvedExpressions: ResolvedExpression[];
+  expressionDefs: Map<string, ParsedExpParam[]>;
+  expressionWeights: Map<string, number>;
+  expRegionMap: Map<string, ExpRegion>;
+  activeExpSet: Set<string>;
+  lastToggledExpId: string;
+}
+
+function createModelSlot(): ModelSlot {
+  return {
+    talentId: '',
+    modelUrl: '',
+    model: null,
+    applyOverridesNow: null,
+    baseScale: 0.25,
+    origWidth: 2000,
+    origHeight: 2800,
+    headTopFrac: 0.08,
+    feetBotFrac: 0.96,
+    widthAspect: 0.72,
+    heightCm: 160,
+    autoAccentA: '#d6b26b',
+    autoAccentB: '#c8373b',
+    resolvedExpressions: [],
+    expressionDefs: new Map(),
+    expressionWeights: new Map(),
+    expRegionMap: new Map(),
+    activeExpSet: new Set(),
+    lastToggledExpId: ''
+  };
+}
+
+const primarySlot = createModelSlot();
+const secondarySlot = createModelSlot();
+
+function getActiveFormSlot(): ModelSlot {
+  if (activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model) {
+    return secondarySlot;
+  }
+  return primarySlot;
+}
+
+live2dCanvas.style.opacity = '0';
+
+const hitZones: HitZone[] = [];
+let profileSubTab: 'identity' | 'notes' = 'identity';
+let pendingProfileTab: 'identity' | 'notes' | null = null;
+let profileTabPhase: 'idle' | 'out' | 'in' = 'idle';
+let profileTabTimer = 0;
+
+const MAX_ACTIVE_EXPRESSIONS = 5;
+const EXP_CLICK_COOLDOWN_MS = 260;
+let lastExpClickMs = 0;
+
+const expButtonUvMap = new Map<string, [number, number]>();
+let closeupVis = 0;
+let closeupSummon = 0;
+let closeupMorphVeil = 0;
+let closeupCancelWave = 0;
+let smoothFocusLX = 0;
+let smoothFocusLY = -220;
+let smoothFocusSpan = 320;
+let previewFocusInitialized = false;
+
+interface SpellBolt {
+  slot: ModelSlot;
+  expId: string;
+  mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  arcH: number;
+  progress: number;
+}
+const activeSpellBolts: SpellBolt[] = [];
+
+const OUTFIT_TOKENS = new Set([
+  'hat', 'clothe', 'clothes', 'robe', 'coat', 'jacket', 'dress', 'outfit',
+  'talisman', 'seal', 'horn', 'horns', 'wing', 'wings', 'tail', 'ear', 'ears',
+  'glasses', 'shades', 'acc', 'mantle', 'ribbon', 'familiar', 'charm', 'headpiece',
+  'hairpin', 'crown', 'gloves', 'scarf', 'witch'
+]);
+const EYES_TOKENS = new Set([
+  'black', 'dark', 'red', 'crimson', 'blue', 'gold', 'purple', 'white', 'symbol',
+  'eye', 'eyes', 'iris', 'pupil', 'glow', 'shadow', 'star', 'hollow', 'eclipse',
+  'dizzy', 'closed', 'squint', 'shine', 'wink'
+]);
+
+function categorizeExpressions(exps: ResolvedExpression[]) {
+  const outfit: ResolvedExpression[] = [];
+  const eyes: ResolvedExpression[] = [];
+  const face: ResolvedExpression[] = [];
+
+  for (const exp of exps) {
+    if (exp.category === 'hidden') continue;
+    if (exp.category === 'outfit') {
+      outfit.push(exp);
+      continue;
+    }
+    if (exp.category === 'eyes') {
+      eyes.push(exp);
+      continue;
+    }
+    if (exp.category === 'face') {
+      face.push(exp);
+      continue;
+    }
+    const tokens = `${exp.id} ${exp.label}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if (tokens.some((t) => OUTFIT_TOKENS.has(t))) {
+      outfit.push(exp);
+    } else if (tokens.some((t) => EYES_TOKENS.has(t))) {
+      eyes.push(exp);
+    } else {
+      face.push(exp);
+    }
+  }
+
+  const groups: Array<{ title: string; items: ResolvedExpression[] }> = [];
+  if (face.length > 0) groups.push({ title: 'FACE', items: face });
+  if (eyes.length > 0) groups.push({ title: 'EYES', items: eyes });
+  if (outfit.length > 0) groups.push({ title: 'OUTFIT', items: outfit });
+  return groups;
+}
+
+let activeCueId = '';
+let loadedSchedule: ScheduleItem[] = [...activeTalent.schedule];
+let targetStage = 0;
+
+function makeVec4Slots(n: number): THREE.Vector4[] {
+  return Array.from({ length: n }, () => new THREE.Vector4(-1, -1, -1, -1));
+}
+
+const profileFeaturedBoxes = makeVec4Slots(4);
+const profileSealedBoxes = makeVec4Slots(8);
+const formActiveBoxes = makeVec4Slots(12);
+const mediaActiveBoxes = makeVec4Slots(12);
+const hubFeaturedBoxes = makeVec4Slots(4);
+
+function clearStageHits(stageIdx: number): void {
+  for (let i = hitZones.length - 1; i >= 0; i--) {
+    if (hitZones[i].stageIdx === stageIdx) hitZones.splice(i, 1);
+  }
+}
+
+function addHit(
+  stageIdx: number,
+  id: string,
+  action: HitZone['action'],
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+  bw: number,
+  bh: number,
+  extra?: { navTarget?: number; url?: string; audioUrl?: string }
+) {
+  hitZones.push({
+    id,
+    stageIdx,
+    action,
+    navTarget: extra?.navTarget,
+    url: extra?.url,
+    audioUrl: extra?.audioUrl,
+    uvBox: [x / w, 1.0 - (y + bh) / h, (x + bw) / w, 1.0 - y / h]
+  });
+}
+
+function toUvRect(w: number, h: number, x: number, y: number, bw: number, bh: number): THREE.Vector4 {
+  return new THREE.Vector4(x / w, 1.0 - (y + bh) / h, (x + bw) / w, 1.0 - y / h);
+}
+
+function setTracking(ctx: CanvasRenderingContext2D, value: string): void {
+  const c = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
+  if ('letterSpacing' in c) c.letterSpacing = value;
+}
+
+function drawWrappedLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number
+): number {
+  const words = text.split(/\s+/);
+  let line = '';
+  let curY = y;
+  for (let i = 0; i < words.length; i++) {
+    const testLine = line ? `${line} ${words[i]}` : words[i];
+    if (ctx.measureText(testLine).width > maxWidth && line) {
+      ctx.fillText(line, x, curY);
+      line = words[i];
+      curY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  if (line) {
+    ctx.fillText(line, x, curY);
+    curY += lineHeight;
+  }
+  return curY;
+}
+
+function makeHeroNameMaterial(tex: THREE.Texture, leadAccent: number, stagger: number) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: TYPO_VERT,
+    fragmentShader: HERO_NAME_FRAG,
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTex: { value: tex },
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uSide: { value: -1 },
+      uMorphPeak: { value: 0 },
+      uReveal: { value: 1.0 },
+      uAirSpeed: { value: 0 },
+      uAirPressure: { value: 0 },
+      uAudioLevel: { value: 0 },
+      uCharCenter: { value: new THREE.Vector2(0.5, 0.5) },
+      uAccentA: { value: new THREE.Color(activeTalent.accentA) },
+      uAccentB: { value: new THREE.Color(activeTalent.accentB) },
+      uLeadColA: { value: new THREE.Color(activeTalent.accentA) },
+      uLeadColB: { value: new THREE.Color(activeTalent.accentB) },
+      uAccentLead: { value: leadAccent },
+      uStagger: { value: stagger }
+    }
+  });
+}
+
+function makeSilkTitleMaterial(tex: THREE.Texture, introMode: number) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: TYPO_VERT,
+    fragmentShader: TITLE_SILK_FRAG,
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTex: { value: tex },
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uIntroMode: { value: introMode },
+      uAirSpeed: { value: 0 },
+      uAudioLevel: { value: 0 },
+      uAccentA: { value: new THREE.Color(activeTalent.accentA) },
+      uAccentB: { value: new THREE.Color(activeTalent.accentB) }
+    }
+  });
+}
+
+function makeGlyphMaterial(tex: THREE.Texture, side: -1 | 1) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: TYPO_VERT,
+    fragmentShader: TYPO_FRAG,
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTex: { value: tex },
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uSide: { value: side },
+      uAirSpeed: { value: 0 },
+      uAirPressure: { value: 0 },
+      uAudioLevel: { value: 0 },
+      uFeaturedBoxes: { value: makeVec4Slots(4) },
+      uSealedBoxes: { value: makeVec4Slots(8) },
+      uActiveBoxes: { value: makeVec4Slots(12) },
+      uCharCenter: { value: new THREE.Vector2(0.5, 0.5) },
+      uAccentA: { value: new THREE.Color(activeTalent.accentA) },
+      uAccentB: { value: new THREE.Color(activeTalent.accentB) },
+      uHoverBox: { value: new THREE.Vector4(-1, -1, -1, -1) },
+      uTabFade: { value: 1.0 },
+      uTabShiftY: { value: 0.0 },
+      uTabHeaderCut: { value: 0.925 },
+      uSoftFade: { value: 0.0 }
+    }
+  });
+}
+
+// Fixed Compact Top-Right Navigation HUD (Rock-solid, zero scroll-fly)
+const topRightNav = document.createElement('nav');
+topRightNav.id = 'top-right-nav';
+document.body.appendChild(topRightNav);
+
+const navLayer = {
+  redraw: () => {
+    interface NavItem {
+      label: string;
+      active: boolean;
+      action: 'nav' | 'backToRoster';
+      target?: number;
+    }
+    const items: NavItem[] = isHubView()
+      ? [
+          { label: 'OVERVIEW', active: targetStage === 0, action: 'nav', target: 0 },
+          { label: 'TALENTS', active: targetStage === 1, action: 'nav', target: 1 },
+          { label: 'BROADCAST', active: targetStage === 2, action: 'nav', target: 2 },
+          { label: 'OFFICIAL', active: targetStage === 3, action: 'nav', target: 3 }
+        ]
+      : activeMode === 'agency'
+      ? [
+          { label: 'ROSTER', active: false, action: 'backToRoster' },
+          { label: 'PROFILE', active: targetStage === 0, action: 'nav', target: 0 },
+          { label: activePhase === 'predebut' ? 'TEASER' : 'FORM', active: targetStage === 1, action: 'nav', target: 1 },
+          { label: 'MEDIA', active: targetStage === 2, action: 'nav', target: 2 },
+          { label: 'LINKS', active: targetStage === 3, action: 'nav', target: 3 }
+        ]
+      : [
+          { label: 'PROFILE', active: targetStage === 0, action: 'nav', target: 0 },
+          { label: activePhase === 'predebut' ? 'TEASER' : 'FORM', active: targetStage === 1, action: 'nav', target: 1 },
+          { label: 'MEDIA', active: targetStage === 2, action: 'nav', target: 2 },
+          { label: 'LINKS', active: targetStage === 3, action: 'nav', target: 3 }
+        ];
+
+    topRightNav.innerHTML = '';
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = item.label;
+      if (item.active) btn.classList.add('is-active');
+      if (item.action === 'backToRoster') btn.classList.add('is-back');
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (item.action === 'backToRoster') {
+          void returnToAgencyRoster();
+        } else if (item.target !== undefined) {
+          goToStage(item.target);
+        }
+      });
+      topRightNav.appendChild(btn);
+    }
+  }
+};
+
+// Dynamic Hero Name Meshes (Inside talentUiGroup)
+interface NameWordSpec {
+  ch: string;
+  row: 0 | 1;
+  idx: number;
+  lead: number;
+  widthRatio: number;
+}
+
+interface MorphGlyph {
+  row: 0 | 1;
+  colIdx: number;
+  mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
+  redraw: () => void;
+  introPos: THREE.Vector3;
+  introScale: number;
+  s0Pos: THREE.Vector3;
+  s0Scale: number;
+}
+
+let nameWords: NameWordSpec[] = [];
+let morphGlyphs: MorphGlyph[] = [];
+let duoMemberWords: NameWordSpec[] = [];
+let duoMemberGlyphs: MorphGlyph[] = [];
+let jpWords: NameWordSpec[] = [];
+let jpGlyphs: MorphGlyph[] = [];
+
+function buildGlyphSet(
+  firstName: string,
+  lastName: string,
+  isJp = false
+): { words: NameWordSpec[]; glyphs: MorphGlyph[] } {
+  const words: NameWordSpec[] = [
+    ...Array.from(firstName.trim()).map((ch, idx) => ({
+      ch, row: 0 as const, idx, lead: idx === 0 ? 1 : 0, widthRatio: isJp ? 0.76 : ch === 'I' ? 0.34 : 0.62
+    })),
+    ...Array.from(lastName.trim()).map((ch, idx) => ({
+      ch, row: 1 as const, idx, lead: 0, widthRatio: isJp ? 0.76 : ch === 'I' ? 0.34 : 0.62
+    }))
+  ];
+
+  const glyphs = words.map((spec, globalIdx) => {
+    const layer = createCrispTex(512, 640, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f4efe6';
+      if (isJp) {
+        ctx.font = '800 360px "M PLUS 1", "Zen Kaku Gothic New", sans-serif';
+        if (spec.ch === 'ー' || spec.ch === '－' || spec.ch === '-') {
+          ctx.save();
+          ctx.translate(w * 0.5, h * 0.52);
+          ctx.rotate(Math.PI * 0.5);
+          ctx.fillText(spec.ch, 0, 0);
+          ctx.restore();
+        } else {
+          ctx.fillText(spec.ch, w * 0.5, h * 0.52);
+        }
+      } else {
+        ctx.font = '800 500px "Barlow Condensed", sans-serif';
+        ctx.fillText(spec.ch, w * 0.5, h * 0.53);
+      }
+    });
+    layer.redraw();
+    fxRenderer.initTexture(layer.tex);
+    const mat = makeHeroNameMaterial(layer.tex, spec.lead, globalIdx / Math.max(1, words.length - 1));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(512 / 640, 1), mat);
+    talentUiGroup.add(mesh);
+    return {
+      row: spec.row,
+      colIdx: spec.idx,
+      mesh,
+      mat,
+      redraw: layer.redraw,
+      introPos: new THREE.Vector3(),
+      introScale: 1,
+      s0Pos: new THREE.Vector3(),
+      s0Scale: 1
+    };
+  });
+
+  return { words, glyphs };
+}
+
+function disposeGlyphList(list: MorphGlyph[]): void {
+  for (const old of list) {
+    talentUiGroup.remove(old.mesh);
+    old.mesh.geometry.dispose();
+    old.mat.dispose();
+  }
+}
+
+function rebuildHeroNameMeshes(firstName: string, lastName: string): void {
+  disposeGlyphList(morphGlyphs);
+  const built = buildGlyphSet(firstName, lastName, false);
+  nameWords = built.words;
+  morphGlyphs = built.glyphs;
+
+  disposeGlyphList(duoMemberGlyphs);
+  if (activeMode === 'duo') {
+    const curP = getActiveDuoPartner();
+    const builtMember = buildGlyphSet(curP.firstName, curP.lastName, false);
+    duoMemberWords = builtMember.words;
+    duoMemberGlyphs = builtMember.glyphs;
+  } else {
+    duoMemberWords = [];
+    duoMemberGlyphs = [];
+  }
+
+  disposeGlyphList(jpGlyphs);
+  const heroNames = getHeroDisplayNames();
+  const builtJp = buildGlyphSet(heroNames.nativeFirst, heroNames.nativeLast, true);
+  jpWords = builtJp.words;
+  jpGlyphs = builtJp.glyphs;
+}
+
+{
+  const heroNames = getHeroDisplayNames();
+  rebuildHeroNameMeshes(heroNames.first, heroNames.last);
+}
+
+const introLabelLayer = createCrispTex(1200, 200, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  const centered = activeMode === 'duo';
+  ctx.textAlign = centered ? 'center' : 'right';
+  ctx.textBaseline = 'middle';
+
+  const label =
+    activeMode === 'agency'
+      ? `${SITE_CONFIG.agency.name}   ${SITE_CONFIG.agency.unit}`
+      : activeMode === 'duo'
+      ? SITE_CONFIG.duo.unitTitle
+      : SITE_CONFIG.talent.introLabel;
+
+  ctx.font = '800 80px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8c4d4';
+  ctx.fillText(label, centered ? w * 0.5 : w - 24, h * 0.52);
+});
+const introLabelMat = makeSilkTitleMaterial(introLabelLayer.tex, 1.0);
+const introLabelMesh = new THREE.Mesh(new THREE.PlaneGeometry(1200 / 200, 1), introLabelMat);
+talentUiGroup.add(introLabelMesh);
+
+const affilLayer = createCrispTex(1280, 180, (ctx, _w, h) => {
+  ctx.clearRect(0, 0, 1280, 180);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  const label =
+    activeMode === 'agency'
+      ? activeTalent.unitTitle
+      : activeMode === 'duo'
+      ? SITE_CONFIG.duo.unitTitle
+      : activePhase === 'predebut'
+      ? SITE_CONFIG.talent.affiliation.predebutTitle
+      : SITE_CONFIG.talent.affiliation.independentTitle;
+
+  ctx.font = '800 96px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = activeMode === 'agency' ? '#c43a3e' : '#c8c4d4';
+  ctx.fillText(label, 40, h * 0.54);
+});
+const affilMat = makeSilkTitleMaterial(affilLayer.tex, 0.0);
+const affilMesh = new THREE.Mesh(new THREE.PlaneGeometry(1280 / 180, 1), affilMat);
+talentUiGroup.add(affilMesh);
+
+const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(0);
+  for (let i = 0; i < 4; i++) profileFeaturedBoxes[i].set(-1, -1, -1, -1);
+  for (let i = 0; i < 8; i++) profileSealedBoxes[i].set(-1, -1, -1, -1);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  let featIdx = 0;
+  let sealIdx = 0;
+
+  const activeTabView = pendingProfileTab ?? profileSubTab;
+  const tabY = 18;
+  ctx.font = '800 44px "Barlow Condensed", sans-serif';
+
+  if (activeMode === 'duo') {
+    const curP = getActiveDuoPartner();
+    const duoTabs = [
+      { id: 'duo_shared', label: 'DUO OVERVIEW', action: 'duoProfile' as const, active: activeTabView === 'identity' && duoProfileView === 'shared' },
+      { id: 'duo_member', label: `${curP.firstName} ${curP.lastName}`, action: 'duoProfile' as const, active: activeTabView === 'identity' && duoProfileView === 'member' },
+      { id: 'tab_notes', label: 'TAGS & NOTES', action: 'profileTab' as const, active: activeTabView === 'notes' }
+    ];
+    let tx = 40;
+    for (const tb of duoTabs) {
+      ctx.fillStyle = tb.active ? '#f2f0ec' : 'rgba(242, 240, 236, 0.40)';
+      ctx.fillText(tb.label, tx, tabY);
+      const tw = ctx.measureText(tb.label).width;
+      addHit(0, tb.id, tb.action, w, h, tx - 16, tabY - 10, tw + 32, 62);
+      tx += tw + 68;
+    }
+  } else {
+    const tab1Label = 'IDENTITY';
+    const tab2Label = 'TAGS & NOTES';
+    const tab1W = ctx.measureText(tab1Label).width;
+    const tab2W = ctx.measureText(tab2Label).width;
+    const tab1X = 40;
+    const tab2X = tab1X + tab1W + 76;
+
+    ctx.fillStyle = activeTabView === 'identity' ? '#f2f0ec' : 'rgba(242, 240, 236, 0.40)';
+    ctx.fillText(tab1Label, tab1X, tabY);
+    addHit(0, 'tab_identity', 'profileTab', w, h, tab1X - 16, tabY - 10, tab1W + 32, 62);
+
+    ctx.fillStyle = activeTabView === 'notes' ? '#f2f0ec' : 'rgba(242, 240, 236, 0.40)';
+    ctx.fillText(tab2Label, tab2X, tabY);
+    addHit(0, 'tab_notes', 'profileTab', w, h, tab2X - 16, tabY - 10, tab2W + 32, 62);
+  }
+
+  let cursorY = 122;
+
+  let sourceBio = activeTalent.bio;
+  let sourceSpecs = activeTalent.specs;
+  let sourceTraits = activeTalent.traits;
+  let sourceHashtags = activeTalent.hashtags;
+
+  if (activeMode === 'duo') {
+    const curP = getActiveDuoPartner();
+    if (duoProfileView === 'shared') {
+      sourceBio = SITE_CONFIG.duo.bio;
+      sourceSpecs = SITE_CONFIG.duo.specs;
+      sourceTraits = SITE_CONFIG.duo.traits;
+      sourceHashtags = SITE_CONFIG.duo.hashtags;
+    } else {
+      sourceBio = curP.bio;
+      sourceSpecs = curP.specs;
+      sourceTraits = curP.traits;
+      sourceHashtags = curP.hashtags;
+    }
+  }
+
+  const allSpecs =
+    activePhase === 'predebut'
+      ? [
+          ...sourceSpecs.filter((s) => (s.revealPhase ?? 'always') === 'always'),
+          ...sourceSpecs.filter((s) => s.revealPhase === 'live')
+        ]
+      : sourceSpecs;
+
+  const primarySpecs = allSpecs.slice(0, 10);
+  const overflowSpecs = allSpecs.slice(10);
+
+  if (profileSubTab === 'identity') {
+    if (sourceBio.length > 0) {
+      const fullLore = sourceBio.join(' ').trim();
+      const denseLore = fullLore.length > 165 || sourceBio.length > 2;
+      setTracking(ctx, '0.3px');
+      ctx.font = denseLore
+        ? '600 31px "Barlow", "Zen Kaku Gothic New", sans-serif'
+        : '600 34px "Barlow", "Zen Kaku Gothic New", sans-serif';
+      ctx.fillStyle = 'rgba(242, 240, 236, 0.90)';
+      for (const line of sourceBio) {
+        cursorY = drawWrappedLines(ctx, line, 40, cursorY, 1180, denseLore ? 43 : 48);
+      }
+      setTracking(ctx, '0px');
+      cursorY += denseLore ? 28 : 38;
+    }
+
+    const availSpecH = Math.max(420, h - cursorY - 52);
+    const specRows = Math.max(1, Math.ceil(primarySpecs.length / 2));
+    const rowGap = Math.min(activeMode === 'duo' ? 142 : 148, Math.floor(availSpecH / specRows));
+    primarySpecs.forEach((sp, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = 40 + col * 600;
+      const y = cursorY + row * rowGap;
+      const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
+
+      setTracking(ctx, '3px');
+      ctx.font = '700 26px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+      ctx.fillText(sp.label, x, y);
+      setTracking(ctx, '0px');
+
+      const valText = locked ? 'SEALED UNTIL DEBUT' : sp.value;
+      ctx.font = locked ? '800 38px "Barlow Condensed", sans-serif' : '800 50px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = locked ? 'rgba(196, 58, 62, 0.84)' : sp.featured ? '#c8c4d4' : '#f2f0ec';
+      ctx.fillText(valText, x, y + 30);
+
+      const valW = ctx.measureText(valText).width;
+      if (locked && sealIdx < 8) {
+        profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 28, valW + 24, 66));
+      } else if (!locked && sp.featured && featIdx < 4) {
+        profileFeaturedBoxes[featIdx++].copy(toUvRect(w, h, x - 16, y + 26, valW + 32, 76));
+      }
+    });
+  } else {
+    if (overflowSpecs.length > 0) {
+      overflowSpecs.forEach((sp, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const x = 40 + col * 600;
+        const y = cursorY + row * 144;
+        const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
+
+        setTracking(ctx, '3px');
+        ctx.font = '700 28px "Barlow Condensed", sans-serif';
+        ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+        ctx.fillText(sp.label, x, y);
+        setTracking(ctx, '0px');
+
+        const valText = locked ? 'SEALED UNTIL DEBUT' : sp.value;
+        ctx.font = locked ? '800 40px "Barlow Condensed", sans-serif' : '800 52px "Barlow Condensed", sans-serif';
+        ctx.fillStyle = locked ? 'rgba(200, 55, 59, 0.78)' : sp.featured ? '#d6b26b' : '#f4efe6';
+        ctx.fillText(valText, x, y + 32);
+
+        const valW = ctx.measureText(valText).width;
+        if (locked && sealIdx < 8) {
+          profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 26, valW + 24, 62));
+        }
+      });
+      const rows = Math.ceil(overflowSpecs.length / 2);
+      cursorY += rows * 144 + 62;
+    }
+
+    if (sourceTraits.length > 0) {
+      for (const tr of sourceTraits) {
+        const locked = activePhase === 'predebut' && tr.revealPhase === 'live';
+        setTracking(ctx, '3px');
+        ctx.font = '700 28px "Barlow Condensed", sans-serif';
+        ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+        ctx.fillText(tr.label, 40, cursorY);
+        setTracking(ctx, '0px');
+
+        const valText = locked ? 'SEALED UNTIL DEBUT' : tr.value;
+        ctx.font = locked ? '800 40px "Barlow Condensed", sans-serif' : '600 34px "Barlow", "Zen Kaku Gothic New", sans-serif';
+        ctx.fillStyle = locked
+          ? 'rgba(196, 58, 62, 0.84)'
+          : tr.label.includes('GUIDELINE')
+          ? '#c8c4d4'
+          : 'rgba(242, 240, 236, 0.88)';
+        const nextY = drawWrappedLines(ctx, valText, 40, cursorY + 34, 1180, 48);
+        if (locked && sealIdx < 8) {
+          profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, 28, cursorY + 24, 460, 60));
+        }
+        cursorY = nextY + 26;
+      }
+      cursorY += 42;
+    }
+
+    if (sourceHashtags.length > 0) {
+      sourceHashtags.forEach((ht, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const x = 40 + col * 600;
+        const y = cursorY + row * 124;
+
+        setTracking(ctx, '3px');
+        ctx.font = '700 28px "Barlow Condensed", sans-serif';
+        ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+        ctx.fillText(ht.label, x, y);
+        setTracking(ctx, '0px');
+
+        ctx.font = '800 50px "Barlow Condensed", sans-serif';
+        ctx.fillStyle = '#c8c4d4';
+        ctx.fillText(ht.tag, x, y + 32);
+      });
+    }
+  }
+});
+const s0MetaMat = makeGlyphMaterial(s0MetaLayer.tex, -1);
+const s0MetaMesh = new THREE.Mesh(new THREE.PlaneGeometry(1280 / 1260, 1), s0MetaMat);
+talentUiGroup.add(s0MetaMesh);
+
+const s1PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(1);
+  for (let i = 0; i < 12; i++) formActiveBoxes[i].set(-1, -1, -1, -1);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  if (activePhase === 'predebut') {
+    setTracking(ctx, '4px');
+    ctx.font = '700 38px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c8c4d4';
+    ctx.fillText('PRE-DEBUT TEASER', 60, 95);
+    setTracking(ctx, '0px');
+
+    ctx.font = '800 195px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#f2f0ec';
+    ctx.fillText('COUNTDOWN', 55, 145);
+
+    ctx.font = '800 98px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c43a3e';
+    ctx.fillText(getCountdownString(), 60, 365);
+
+    setTracking(ctx, '4px');
+    ctx.font = '700 34px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(244, 239, 230, 0.74)';
+    ctx.fillText(activeMode === 'duo' ? SITE_CONFIG.duo.predebutLine : activeTalent.predebutLine, 60, 495);
+    setTracking(ctx, '0px');
+  } else {
+    expButtonUvMap.clear();
+    const formSlot = getActiveFormSlot();
+
+    const formKicker =
+      activeMode === 'duo'
+        ? `${getActiveDuoPartner().firstName} ${getActiveDuoPartner().lastName}   EXPRESSIONS`
+        : 'EXPRESSIONS';
+
+    setTracking(ctx, '4px');
+    ctx.font = '700 38px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c8c4d4';
+    ctx.fillText(formKicker, 72, 24);
+    setTracking(ctx, '0px');
+
+    ctx.font = '800 196px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#f4efe6';
+    ctx.fillText('FORM', 66, 60);
+
+    let cursorY = 286;
+
+    const groups = categorizeExpressions(formSlot.resolvedExpressions);
+    const totalCount = formSlot.resolvedExpressions.length;
+    const cols = totalCount > 13 ? 3 : 2;
+    const colW = cols === 3 ? 386 : 485;
+    const fontSize = totalCount > 16 ? 42 : totalCount > 13 ? 46 : 54;
+    const rowStep = totalCount > 16 ? 60 : totalCount > 13 ? 66 : 74;
+    const groupGap = totalCount > 16 ? 26 : 36;
+
+    let actBoxIdx = 0;
+
+    for (const grp of groups) {
+      setTracking(ctx, '4px');
+      ctx.font = '700 28px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = 'rgba(200, 196, 212, 0.78)';
+      ctx.fillText(grp.title, 72, cursorY);
+      setTracking(ctx, '0px');
+      cursorY += 36;
+
+      grp.items.forEach((item, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const x = 72 + col * colW;
+        const y = cursorY + row * rowStep;
+        const act = formSlot.activeExpSet.has(item.id);
+
+        ctx.font = `800 ${fontSize}px "Barlow Condensed", sans-serif`;
+        ctx.fillStyle = act ? '#c43a3e' : 'rgba(242, 240, 236, 0.80)';
+        ctx.fillText(item.label, x, y);
+
+        const tw = ctx.measureText(item.label).width;
+        const bw = Math.min(colW - 18, tw + 40);
+        const bh = rowStep - 8;
+        addHit(1, item.id, 'exp', w, h, x - 12, y - 6, bw, bh);
+
+        const uvCx = (x + tw * 0.45) / w;
+        const uvCy = 1.0 - (y + fontSize * 0.48) / h;
+        expButtonUvMap.set(item.id, [uvCx, uvCy]);
+
+        if (act && actBoxIdx < 12) {
+          formActiveBoxes[actBoxIdx++].copy(toUvRect(w, h, x - 16, y - 8, bw + 10, bh + 4));
+        }
+      });
+
+      const rows = Math.ceil(grp.items.length / cols);
+      cursorY += rows * rowStep + groupGap;
+    }
+  }
+});
+
+function formatLocalScheduleTime(utcHour: number, utcMinute: number): string {
+  const now = new Date();
+  const sample = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcHour, utcMinute));
+  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(sample);
+}
+
+const s2PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(2);
+  for (let i = 0; i < 12; i++) mediaActiveBoxes[i].set(-1, -1, -1, -1);
+
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+
+  setTracking(ctx, '4px');
+  ctx.font = '700 38px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8c4d4';
+  ctx.fillText(activePhase === 'predebut' ? 'PREVIEW AND BROADCAST' : 'VOICE SAMPLES AND SCHEDULE', 1200, 50);
+  setTracking(ctx, '0px');
+
+  ctx.font = '800 205px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f2f0ec';
+  ctx.fillText('MEDIA', 1205, 95);
+
+  const mediaCfg = getActiveMediaConfig();
+  if (activePhase === 'predebut') {
+    setTracking(ctx, '3px');
+    ctx.font = '700 36px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(242, 240, 236, 0.60)';
+    ctx.fillText('VOICE SAMPLES UNLOCK AT DEBUT', 1200, 325);
+    setTracking(ctx, '0px');
+  } else {
+    const cues = mediaCfg.voiceCues;
+    const cueFont = cues.length > 3 ? 46 : 54;
+    const cueGap = cues.length > 3 ? 46 : 64;
+    let cueX = 1200;
+    let actIdx = 0;
+
+    [...cues].reverse().forEach((cue) => {
+      const isAct = activeCueId === cue.id;
+      ctx.textAlign = 'right';
+      ctx.font = `800 ${cueFont}px "Barlow Condensed", sans-serif`;
+      ctx.fillStyle = isAct ? '#c43a3e' : '#f2f0ec';
+      ctx.fillText(cue.label, cueX, 324);
+      const cw = ctx.measureText(cue.label).width;
+
+      const iconRight = cueX - cw - 14;
+      const barBaseY = 324 + cueFont * 0.50;
+      const heights = isAct ? [14, 28, 18] : [10, 20, 13];
+      ctx.save();
+      ctx.strokeStyle = isAct ? '#c43a3e' : '#c8c4d4';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      for (let b = 0; b < 3; b++) {
+        const bx = iconRight - (2 - b) * 8;
+        const bh = heights[b] * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(bx, barBaseY - bh);
+        ctx.lineTo(bx, barBaseY + bh);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const totalW = cw + 42;
+      addHit(2, cue.id, 'voiceCue', w, h, cueX - totalW - 8, 312, totalW + 20, 74, { audioUrl: cue.audioUrl });
+      if (isAct && actIdx < 12) {
+        mediaActiveBoxes[actIdx++].copy(toUvRect(w, h, cueX - totalW - 12, 310, totalW + 26, 78));
+      }
+      cueX -= totalW + cueGap;
+    });
+  }
+
+  getActiveSchedule().forEach((row, i) => {
+    const y = 445 + i * 78;
+    const localTime = formatLocalScheduleTime(row.utcHour, row.utcMinute);
+
+    ctx.textAlign = 'left';
+    ctx.font = '800 44px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c43a3e';
+    ctx.fillText(row.day, 310, y);
+
+    ctx.font = '800 44px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c8c4d4';
+    ctx.fillText(localTime, 435, y);
+
+    ctx.textAlign = 'right';
+    setTracking(ctx, '2px');
+    ctx.font = '700 40px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(244, 239, 230, 0.88)';
+    ctx.fillText(row.show, 1200, y + 2);
+    setTracking(ctx, '0px');
+  });
+});
+
+const OFFICIAL_BRAND_PATHS: Record<string, string> = {
+  youtube: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z',
+  twitch: 'M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714z',
+  bilibili: 'M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373z',
+  x: 'M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z',
+  tiktok: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z',
+  discord: 'M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z',
+  fanbox: 'M4.935 0A4.924 4.924 0 0 0 0 4.935v14.13A4.924 4.924 0 0 0 4.935 24h14.13A4.924 4.924 0 0 0 24 19.065V4.935A4.924 4.924 0 0 0 19.065 0zm7.81 4.547c2.181 0 4.058.676 5.399 1.847a6.118 6.118 0 0 1 2.116 4.66c.005 1.854-.88 3.476-2.257 4.563-1.375 1.092-3.225 1.697-5.258 1.697-2.314 0-4.46-.842-4.46-.842v2.718c.397.116 1.048.365.635.779H5.79c-.41-.41.19-.65.644-.779V7.666c-1.053.81-1.593 1.51-1.868 2.031.315.462-.054.832-.517.518l-.622-.437c-.082-.573-.082-1.155.134-1.787 1.716-2.065 5.012-3.444 9.184-3.444zm-.168 1.54c-1.715 0-3.228.436-4.293 1.186v7.932s1.564.864 4.293.864c3.413 0 5.565-2.065 5.565-4.962 0-2.99-2.208-5.02-5.565-5.02z',
+  pixiv: 'M4.935 0A4.924 4.924 0 0 0 0 4.935v14.13A4.924 4.924 0 0 0 4.935 24h14.13A4.924 4.924 0 0 0 24 19.065V4.935A4.924 4.924 0 0 0 19.065 0zm7.81 4.547c2.181 0 4.058.676 5.399 1.847a6.118 6.118 0 0 1 2.116 4.66c.005 1.854-.88 3.476-2.257 4.563-1.375 1.092-3.225 1.697-5.258 1.697-2.314 0-4.46-.842-4.46-.842v2.718c.397.116 1.048.365.635.779H5.79c-.41-.41.19-.65.644-.779V7.666c-1.053.81-1.593 1.51-1.868 2.031.315.462-.054.832-.517.518l-.622-.437c-.082-.573-.082-1.155.134-1.787 1.716-2.065 5.012-3.444 9.184-3.444zm-.168 1.54c-1.715 0-3.228.436-4.293 1.186v7.932s1.564.864 4.293.864c3.413 0 5.565-2.065 5.565-4.962 0-2.99-2.208-5.02-5.565-5.02z',
+  bluesky: 'M12 10.8c-1.087-2.114-4.046-6.053-6.798-7.995C2.566.944 1.561 1.266.902 1.565.139 1.908 0 3.08 0 3.768c0 .69.378 5.65.624 6.479.815 2.736 3.713 3.66 6.383 3.364.136-.02.275-.039.415-.056-.138.022-.276.04-.415.056-3.912.58-7.387 2.005-2.83 7.078 5.013 5.19 6.87-1.113 7.823-4.308.953 3.195 2.05 9.271 7.733 4.308 4.267-4.308 1.172-6.498-2.74-7.078a8.741 8.741 0 0 1-.415-.056c.14.017.279.036.415.056 2.67.297 5.568-.628 6.383-3.364.246-.828.624-5.79.624-6.478 0-.69-.139-1.861-.902-2.206-.659-.298-1.664-.62-4.3 1.24C16.046 4.748 13.087 8.687 12 10.8Z',
+  spotify: 'M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.72 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z',
+  twitcasting: 'M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm0 3.2a6.8 6.8 0 0 1 6.8 6.8h-2.1a4.7 4.7 0 0 0-4.7-4.7V5.2zm0 3.4a3.4 3.4 0 0 1 3.4 3.4 3.4 3.4 0 0 1-3.4 3.4A3.4 3.4 0 0 1 8.6 12 3.4 3.4 0 0 1 12 8.6zm0 2a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z',
+  marshmallow: 'M4.8 4.2C7.4 2.8 16.6 2.8 19.2 4.2 21.2 5.3 21.8 8.5 21.8 12s-.6 6.7-2.6 7.8c-2.6 1.4-11.8 1.4-14.4 0C2.8 18.7 2.2 15.5 2.2 12s.6-6.7 2.6-7.8zM7.6 9.2c-1.1 0-1.9.9-1.9 2s.8 2 1.9 2 1.9-.9 1.9-2-.8-2-1.9-2zm8.8 0c-1.1 0-1.9.9-1.9 2s.8 2 1.9 2 1.9-.9 1.9-2-.8-2-1.9-2z',
+  booth: 'M3.2 4.2L1.5 9.8c0 1.7 1.3 3 3 3 .9 0 1.7-.4 2.2-1 .5.6 1.3 1 2.2 1s1.7-.4 2.2-1c.5.6 1.3 1 2.2 1s1.7-.4 2.2-1c.5.6 1.3 1 2.2 1 1.7 0 3-1.3 3-3l-1.7-5.6H3.2zm.8 10.2V21h16v-6.6c-.7.3-1.5.5-2.3.5-1.1 0-2.2-.4-3-1.1-.8.7-1.9 1.1-3 1.1s-2.2-.4-3-1.1c-.8.7-1.9 1.1-3 1.1-.6 0-1.2-.1-1.7-.5z',
+  niconico: 'M.478 7.043v9.914c0 1.434 1.163 2.596 2.596 2.596h1.61l1.24 2.15a.65.65 0 0 0 1.125 0l1.24-2.15h7.422l1.24 2.15a.65.65 0 0 0 1.125 0l1.24-2.15h1.61c1.433 0 2.596-1.162 2.596-2.596V7.043c0-1.434-1.163-2.597-2.596-2.597h-6.06l2.444-2.444a.65.65 0 0 0-.919-.92L12 4.446 8.609 1.082a.65.65 0 0 0-.92.92l2.445 2.444H3.074c-1.433 0-2.596 1.163-2.596 2.597z',
+  kofi: 'M23.881 8.948c-.773-4.085-4.859-4.593-4.859-4.593H.723c-.604 0-.679.798-.679.798s-.082 7.324-.022 11.822c.164 2.424 2.586 2.672 2.586 2.672s8.267-.023 11.966-.049c2.438-.426 2.683-2.566 2.658-3.734 4.352.24 7.422-2.831 6.649-6.916zm-11.062 3.511c-1.246 1.453-4.011 3.976-4.011 3.976s-.121.119-.31.023c-.076-.057-.108-.09-.108-.09-.443-.441-3.368-3.049-4.034-3.954-.709-.965-1.041-2.7-.091-3.71.951-1.01 3.005-1.086 4.363.407 0 0 1.565-1.782 3.468-.963 1.904.82 1.832 3.011.723 4.311zm6.173.478c-.928.116-1.682.028-1.682.028V7.284h1.77s1.971.551 1.971 2.638c0 1.913-.985 2.667-2.059 3.015z',
+  skeb: 'M12 2L2 12l10 10 10-10L12 2zm0 4.2L17.8 12 12 17.8 6.2 12 12 6.2z'
+};
+
+function drawPlatformIcon(ctx: CanvasRenderingContext2D, rawId: string, cx: number, cy: number): void {
+  const id = rawId.toLowerCase();
+  const pathStr = OFFICIAL_BRAND_PATHS[id] ?? OFFICIAL_BRAND_PATHS.booth;
+  ctx.save();
+  ctx.translate(cx - 21, cy - 21);
+  ctx.scale(1.75, 1.75);
+  ctx.fillStyle = '#f4efe6';
+  ctx.fill(new Path2D(pathStr));
+  ctx.restore();
+}
+
+const s3PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(3);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  setTracking(ctx, '4px');
+  ctx.font = '700 38px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8c4d4';
+  ctx.fillText('SANCTUARY', 60, 48);
+  setTracking(ctx, '0px');
+
+  ctx.font = '800 205px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f4efe6';
+  ctx.fillText('LINKS', 55, 92);
+
+  ctx.font = '600 35px "Barlow", "Zen Kaku Gothic New", sans-serif';
+  ctx.fillStyle = 'rgba(244, 239, 230, 0.86)';
+  ctx.fillText(
+    activeMode === 'duo'
+      ? 'Official unit streams, shared broadcasts, and fan community.'
+      : 'Official channels, live streams, and fan community.',
+    60,
+    314
+  );
+
+  const displayLinks = getActiveLinks().slice(0, 12);
+  const rowsCount = Math.ceil(displayLinks.length / 2);
+  const startY = 432;
+  const rowStep = rowsCount <= 3 ? 175 : rowsCount === 4 ? 148 : rowsCount === 5 ? 122 : 104;
+  const linkFontSize = rowsCount <= 3 ? 60 : rowsCount === 4 ? 54 : 46;
+
+  displayLinks.forEach((lnk, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 96 + col * 545;
+    const y = startY + row * rowStep;
+
+    drawPlatformIcon(ctx, lnk.id, x, y);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${linkFontSize}px "Barlow Condensed", sans-serif`;
+    ctx.fillStyle = '#f4efe6';
+    ctx.fillText(lnk.label, x + 56, y + 2);
+
+    const tw = ctx.measureText(lnk.label).width;
+    addHit(3, lnk.id, 'link', w, h, x - 40, y - 48, Math.min(500, tw + 120), 96, { url: lnk.url });
+  });
+});
+
+function makePanel(tex: THREE.Texture, side: -1 | 1, parent: THREE.Object3D) {
+  const mat = makeGlyphMaterial(tex, side);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+  parent.add(mesh);
+  return { mesh, mat };
+}
+
+const laterStagePanels = [
+  makePanel(s1PanelLayer.tex, 1, talentUiGroup),
+  makePanel(s2PanelLayer.tex, -1, talentUiGroup),
+  makePanel(s3PanelLayer.tex, 1, talentUiGroup)
+];
+
+// 2-step progressive mipmap downscaler for silky anti-aliased anime portrait cards
+const portraitMipCache = new Map<string, HTMLCanvasElement>();
+
+function mountAntiAliasedPortrait(container: HTMLElement, srcUrl: string, targetW: number, targetH: number): void {
+  const out = document.createElement('canvas');
+  out.className = 'dn-icon-canvas';
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  out.width = Math.round(targetW * scale);
+  out.height = Math.round(targetH * scale);
+  container.appendChild(out);
+
+  const drawFromMip = (srcCanvas: HTMLCanvasElement) => {
+    const ctx = out.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const sr = srcCanvas.width / Math.max(1, srcCanvas.height);
+    const dr = out.width / Math.max(1, out.height);
+    let sx = 0;
+    let sy = 0;
+    let sw = srcCanvas.width;
+    let sh = srcCanvas.height;
+    if (sr > dr) {
+      sw = srcCanvas.height * dr;
+      sx = (srcCanvas.width - sw) * 0.5;
+    } else {
+      sh = srcCanvas.width / dr;
+      sy = (srcCanvas.height - sh) * 0.25;
+    }
+    ctx.clearRect(0, 0, out.width, out.height);
+    ctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, out.width, out.height);
+  };
+
+  const cached = portraitMipCache.get(srcUrl);
+  if (cached) {
+    drawFromMip(cached);
+    return;
+  }
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    // Progressive halving pass (512 -> 256) eliminates jagged single-tap aliasing on anime lineart
+    const mid = document.createElement('canvas');
+    const stepW = Math.max(out.width, Math.round(img.naturalWidth * 0.5));
+    const stepH = Math.max(out.height, Math.round(img.naturalHeight * 0.5));
+    mid.width = stepW;
+    mid.height = stepH;
+    const mctx = mid.getContext('2d');
+    if (mctx) {
+      mctx.imageSmoothingEnabled = true;
+      mctx.imageSmoothingQuality = 'high';
+      mctx.drawImage(img, 0, 0, stepW, stepH);
+      portraitMipCache.set(srcUrl, mid);
+      drawFromMip(mid);
+    }
+  };
+  img.src = srcUrl;
+}
+
+// Shared Chamfered Portrait Card Builder (Used identically by DUO & Agency Roster Toolbar)
+function createChamferedPortraitCard(
+  tal: TalentProfile,
+  isActive: boolean,
+  onClick: () => void,
+  cardW = 108,
+  cardH = 130
+): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `dn-card${isActive ? ' is-active' : ''}`;
+  btn.setAttribute('aria-label', activePhase === 'predebut' ? 'Sealed Talent' : `${tal.firstName} ${tal.lastName}`);
+
+  const clip = document.createElement('div');
+  clip.className = 'dn-clip';
+
+  if (tal.iconUrl) {
+    mountAntiAliasedPortrait(clip, encodeAssetPath(tal.iconUrl), cardW, cardH);
+  } else {
+    const k = document.createElement('span');
+    k.className = 'dn-kanji';
+    k.textContent = tal.nativeFirst || tal.firstName.slice(0, 1);
+    clip.appendChild(k);
+  }
+
+  const aura = document.createElement('span');
+  aura.className = 'dn-seal-aura';
+  clip.appendChild(aura);
+
+  const makeNeonBand = (cls: string) => {
+    const band = document.createElement('div');
+    band.className = `dn-tape-band ${cls}`;
+    const track = document.createElement('div');
+    track.className = 'dn-tape-track';
+    const phrase = 'SEALED        SEALED        SEALED        SEALED';
+    const s1 = document.createElement('span');
+    s1.textContent = phrase;
+    const s2 = document.createElement('span');
+    s2.textContent = phrase;
+    track.appendChild(s1);
+    track.appendChild(s2);
+    band.appendChild(track);
+    return band;
+  };
+
+  clip.appendChild(makeNeonBand('is-l1'));
+  clip.appendChild(makeNeonBand('is-l2'));
+  clip.appendChild(makeNeonBand('is-l3'));
+  btn.appendChild(clip);
+
+  const frame = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  frame.setAttribute('class', 'dn-frame');
+  frame.setAttribute('viewBox', '0 0 108 130');
+  frame.setAttribute('preserveAspectRatio', 'none');
+  frame.setAttribute('aria-hidden', 'true');
+  const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+  poly.setAttribute('points', '15,0.75 107.25,0.75 107.25,115 93,129.25 0.75,129.25 0.75,15');
+  frame.appendChild(poly);
+  btn.appendChild(frame);
+
+  btn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    onClick();
+  });
+  return btn;
+}
+
+// Frameless Chamfered Portrait Cards for DUO Mode (Directly under #top-right-nav)
+const duoNotch = document.createElement('div');
+duoNotch.id = 'duo-notch';
+duoNotch.hidden = true;
+document.body.appendChild(duoNotch);
+
+const duoSwitcherRedraw = () => {
+  const show = activeMode === 'duo' && !isHubView();
+  duoNotch.hidden = !show;
+  duoNotch.classList.toggle('is-predebut', activePhase === 'predebut');
+  if (!show) return;
+
+  const partners = getDuoPartners();
+  duoNotch.innerHTML = '';
+  partners.forEach((tal, idx) => {
+    duoNotch.appendChild(
+      createChamferedPortraitCard(tal, idx === duoActiveIdx, () => {
+        switchDuoStagePartner(idx === 1 ? 1 : 0, false);
+      })
+    );
+  });
+};
+
+function rebuildDuoSwitcher(): void {
+  duoSwitcherRedraw();
+}
+rebuildDuoSwitcher();
+
+// ============================================================================
+// 4B. AGENCY MODE LAYER 1 COMPANY HUB PANELS (OVERVIEW, TALENTS, BROADCAST, OFFICIAL)
+// ============================================================================
+const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(10);
+  for (let i = 0; i < 4; i++) hubFeaturedBoxes[i].set(-1, -1, -1, -1);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  setTracking(ctx, '6px');
+  ctx.font = '700 34px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8c4d4';
+  ctx.fillText(SITE_CONFIG.agency.introSubtitle, w * 0.5, 42);
+  setTracking(ctx, '0px');
+
+  // Sole live 3D wordmark (`agencyHeroTitleMesh`) occupies y: 92..276 permanently
+
+  setTracking(ctx, '7px');
+  ctx.font = '800 50px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8373b';
+  ctx.fillText(SITE_CONFIG.agency.unit, w * 0.5, 286);
+  setTracking(ctx, '0px');
+
+  // Subtle architectural divider separating masthead from 2-column executive body
+  ctx.strokeStyle = 'rgba(200, 196, 212, 0.18)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(90, 384);
+  ctx.lineTo(w - 90, 384);
+  ctx.stroke();
+
+  // Left Editorial Column: Studio Manifesto & Creative Pillars
+  ctx.textAlign = 'left';
+  setTracking(ctx, '4px');
+  ctx.font = '700 26px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = 'rgba(200, 196, 212, 0.78)';
+  ctx.fillText('PRODUCTION HOUSE', 90, 428);
+  setTracking(ctx, '0px');
+
+  let leftY = 474;
+  ctx.font = '600 33px "Barlow", "Zen Kaku Gothic New", sans-serif';
+  ctx.fillStyle = 'rgba(244, 239, 230, 0.90)';
+  for (const line of SITE_CONFIG.agency.introSummary) {
+    leftY = drawWrappedLines(ctx, line, 90, leftY, 720, 48) + 10;
+  }
+
+  const pillars = [
+    { k: 'DIRECTION', v: 'BESPOKE LIVE2D CHARACTER PRODUCTION' },
+    { k: 'MUSIC', v: 'ORIGINAL RELEASES AND ACOUSTIC SETS' },
+    { k: 'GLOBAL', v: 'MULTILINGUAL LIVE BROADCASTING' }
+  ];
+  let py = Math.max(leftY + 26, 678);
+  for (const pl of pillars) {
+    setTracking(ctx, '3px');
+    ctx.font = '700 24px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(244, 239, 230, 0.45)';
+    ctx.fillText(pl.k, 90, py);
+    setTracking(ctx, '0px');
+    ctx.font = '800 34px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#f4efe6';
+    ctx.fillText(pl.v, 240, py - 4);
+    py += 64;
+  }
+
+  // Vertical architectural hairline between manifesto and metrics ledger
+  ctx.strokeStyle = 'rgba(244, 239, 230, 0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(860, 426);
+  ctx.lineTo(860, 886);
+  ctx.stroke();
+
+  // Right Column: Structured 2x3 Executive Agency Metrics Ledger
+  const specs = SITE_CONFIG.agency.overviewSpecs.slice(0, 6);
+  let fIdx = 0;
+  specs.forEach((sp, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 920 + col * 360;
+    const y = 432 + row * 158;
+
+    setTracking(ctx, '3px');
+    ctx.font = '700 26px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(244, 239, 230, 0.46)';
+    ctx.fillText(sp.label, x, y);
+    setTracking(ctx, '0px');
+
+    const val = sp.label === 'TALENTS' ? `${resolvedTalents.length} ACTIVE` : sp.value;
+    ctx.font = '800 48px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = sp.featured ? '#c8c4d4' : '#f2f0ec';
+    ctx.fillText(val, x, y + 32);
+
+    if (sp.featured && fIdx < 4) {
+      const vw = ctx.measureText(val).width;
+      hubFeaturedBoxes[fIdx++].copy(toUvRect(w, h, x - 14, y + 28, vw + 28, 70));
+    }
+  });
+
+  // Bottom Executive Action Strip (3 clean actions, zero arrows/bullets)
+  ctx.strokeStyle = 'rgba(200, 196, 212, 0.16)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(90, 944);
+  ctx.lineTo(w - 90, 944);
+  ctx.stroke();
+
+  const actions = [
+    { id: 'hub_go_talents', label: 'MEET THE TALENTS', action: 'nav' as const, navTarget: 1, col: '#c43a3e', x: 330 },
+    { id: 'hub_play_pv', label: 'WATCH SHOWREEL', action: 'openVideo' as const, navTarget: undefined, col: '#f2f0ec', x: 840 },
+    { id: 'hub_go_broadcast', label: 'AUDITIONS AND NEWS', action: 'nav' as const, navTarget: 2, col: 'rgba(242, 240, 236, 0.60)', x: 1350 }
+  ];
+  ctx.textAlign = 'center';
+  for (const act of actions) {
+    setTracking(ctx, '5px');
+    ctx.font = '800 44px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = act.col;
+    ctx.fillText(act.label, act.x, 996);
+    const aw = ctx.measureText(act.label).width;
+    setTracking(ctx, '0px');
+    addHit(10, act.id, act.action, w, h, act.x - aw * 0.5 - 28, 980, aw + 56, 82, {
+      navTarget: act.navTarget
+    });
+  }
+});
+const hubOverviewMat = makeGlyphMaterial(hubOverviewLayer.tex, -1);
+hubOverviewMat.uniforms.uSoftFade.value = 1.0;
+const hubOverviewMesh = new THREE.Mesh(new THREE.PlaneGeometry(1680 / 1140, 1), hubOverviewMat);
+hubUiGroup.add(hubOverviewMesh);
+
+// Agency Intro Subtitles: Commanding, generously legible during the 1.65s opening hold, then cleanly dissolving before launch
+const agencyIntroSubLayer = createCrispTex(1800, 620, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  setTracking(ctx, '9px');
+  ctx.font = '700 54px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8c4d4';
+  ctx.fillText(SITE_CONFIG.agency.introSubtitle, w * 0.5, h * 0.18);
+  setTracking(ctx, '0px');
+
+  setTracking(ctx, '11px');
+  ctx.font = '800 68px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c43a3e';
+  ctx.fillText(SITE_CONFIG.agency.unit, w * 0.5, h * 0.86);
+  setTracking(ctx, '0px');
+});
+function makeAgencyTitleMaterial(tex: THREE.Texture, trailFactor: number, additive = false) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: TYPO_VERT,
+    fragmentShader: AGENCY_PORTAL_GATE_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms: {
+      uTex: { value: tex },
+      uVis: { value: 0 },
+      uGlow: { value: 0 },
+      uTrailFactor: { value: trailFactor },
+      uImpact: { value: 0 },
+      uTime: { value: 0 },
+      uAirSpeed: { value: 0 },
+      uAccentA: { value: new THREE.Color('#d6b26b') },
+      uAccentB: { value: new THREE.Color('#c8373b') }
+    }
+  });
+}
+
+const agencyIntroSubMat = makeAgencyTitleMaterial(agencyIntroSubLayer.tex, 0, false);
+const agencyIntroSubMesh = new THREE.Mesh(new THREE.PlaneGeometry(1800 / 620, 1), agencyIntroSubMat);
+agencyIntroSubMesh.visible = false;
+hubUiGroup.add(agencyIntroSubMesh);
+
+const agencyIntroLayer = createCrispTex(1800, 620, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 184px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f4efe6';
+  ctx.fillText(SITE_CONFIG.agency.name, w * 0.5, h * 0.52);
+});
+
+// 4 tightly-spaced ethereal additive energy afterimage echoes trailing cleanly behind the ascending title
+const agencyTitleTrails = Array.from({ length: 4 }, (_, idx) => {
+  const trailFactor = (idx + 1) / 4;
+  const mat = makeAgencyTitleMaterial(agencyIntroLayer.tex, trailFactor, true);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1800 / 620, 1), mat);
+  mesh.visible = false;
+  hubUiGroup.add(mesh);
+  return { mesh, mat, trailFactor };
+});
+
+// The ONE sole Agency Title that launches through the portal and locks permanently into Stage 0 (OVERVIEW)
+const agencyHeroTitleMat = makeAgencyTitleMaterial(agencyIntroLayer.tex, 0, false);
+const agencyHeroTitleMesh = new THREE.Mesh(new THREE.PlaneGeometry(1800 / 620, 1), agencyHeroTitleMat);
+agencyHeroTitleMesh.visible = false;
+hubUiGroup.add(agencyHeroTitleMesh);
+
+// Agency Stage 1 (TALENTS): Live Talent Panel Under the Left-Side Chamfered Card Toolbar
+let agencyPageStart = 0;
+let agencyHubSubTab: 'identity' | 'notes' = 'identity';
+let pendingAgencyTab: 'identity' | 'notes' | null = null;
+let agencyTabPhase: 'idle' | 'out' | 'in' = 'idle';
+let agencyTabTimer = 0;
+let agencySwapDissolve = 1.0;
+const agencyFeaturedBoxes = makeVec4Slots(4);
+const agencySealedBoxes = makeVec4Slots(8);
+
+function getAgencyToolbarPageSize(): number {
+  return Math.min(6, Math.max(3, resolvedTalents.length));
+}
+
+const hubTalentsInfoLayer = createCrispTex(1280, 1180, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(14);
+  for (let i = 0; i < 4; i++) agencyFeaturedBoxes[i].set(-1, -1, -1, -1);
+  for (let i = 0; i < 8; i++) agencySealedBoxes[i].set(-1, -1, -1, -1);
+
+  const tal = resolvedTalents[activeTalentIdx] ?? resolvedTalents[0];
+  if (!tal) return;
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  setTracking(ctx, '4px');
+  ctx.font = '800 38px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8373b';
+  const agKicker =
+    activePhase === 'predebut'
+      ? `DEBUT REVEAL   ${getCountdownString()}`
+      : tal.unitTitle || `${SITE_CONFIG.agency.name}   ${SITE_CONFIG.agency.unit}`;
+  ctx.fillText(agKicker, 40, 2);
+  setTracking(ctx, '0px');
+
+  ctx.font = '800 112px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f4efe6';
+  ctx.fillText(`${tal.firstName} ${tal.lastName}`, 36, 40);
+  const nameW = ctx.measureText(`${tal.firstName} ${tal.lastName}`).width;
+  let featIdx = 0;
+  if (tal.nativeFirst || tal.nativeLast) {
+    const jpText = `${tal.nativeFirst}${tal.nativeLast}`;
+    const jpX = Math.min(920, 74 + nameW);
+    setTracking(ctx, '6px');
+    ctx.font = '800 68px "M PLUS 1", "Zen Kaku Gothic New", sans-serif';
+    ctx.fillStyle = '#c8c4d4';
+    ctx.fillText(jpText, jpX, 66);
+    const jpW = ctx.measureText(jpText).width;
+    setTracking(ctx, '0px');
+    if (featIdx < 4) {
+      agencyFeaturedBoxes[featIdx++].copy(toUvRect(w, h, jpX - 12, 58, jpW + 24, 88));
+    }
+  }
+
+  const tabY = 172;
+  ctx.font = '800 46px "Barlow Condensed", sans-serif';
+  const tabs = [
+    { id: 'ag_identity', label: 'IDENTITY', action: 'agencyTab' as const, active: agencyHubSubTab === 'identity' },
+    { id: 'ag_notes', label: 'TAGS & NOTES', action: 'agencyTab' as const, active: agencyHubSubTab === 'notes' },
+    { id: 'ag_open_full', label: 'OPEN FULL SHOWCASE', action: 'enterTalentShowcase' as const, active: false }
+  ];
+  let tx = 40;
+  for (const tb of tabs) {
+    ctx.fillStyle =
+      tb.action === 'enterTalentShowcase'
+        ? '#c43a3e'
+        : tb.active
+        ? '#f2f0ec'
+        : 'rgba(242, 240, 236, 0.40)';
+    ctx.fillText(tb.label, tx, tabY);
+    const tw = ctx.measureText(tb.label).width;
+    addHit(14, tb.id, tb.action, w, h, tx - 14, tabY - 10, tw + 28, 62);
+    tx += tw + 68;
+  }
+
+  let cursorY = 262;
+  let sealIdx = 0;
+
+  if (agencyHubSubTab === 'identity') {
+    const briefLine = (tal.shortBio && tal.shortBio.trim()) || tal.bio?.[0] || '';
+    if (briefLine) {
+      ctx.font = '600 35px "Barlow", "Zen Kaku Gothic New", sans-serif';
+      ctx.fillStyle = 'rgba(242, 240, 236, 0.90)';
+      cursorY = drawWrappedLines(ctx, briefLine, 40, cursorY, 1200, 48);
+      cursorY += 34;
+    }
+
+    const allSpecs =
+      activePhase === 'predebut'
+        ? [
+            ...(tal.specs ?? []).filter((s) => (s.revealPhase ?? 'always') === 'always'),
+            ...(tal.specs ?? []).filter((s) => s.revealPhase === 'live')
+          ]
+        : (tal.specs ?? []);
+
+    allSpecs.slice(0, 8).forEach((sp, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = 40 + col * 610;
+      const y = cursorY + row * 146;
+      const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
+
+      setTracking(ctx, '3px');
+      ctx.font = '700 28px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+      ctx.fillText(sp.label, x, y);
+      setTracking(ctx, '0px');
+
+      const valText = locked ? 'SEALED UNTIL DEBUT' : sp.value;
+      ctx.font = locked ? '800 38px "Barlow Condensed", sans-serif' : '800 54px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = locked ? 'rgba(196, 58, 62, 0.84)' : sp.featured ? '#c8c4d4' : '#f2f0ec';
+      ctx.fillText(valText, x, y + 32);
+
+      const valW = ctx.measureText(valText).width;
+      if (locked && sealIdx < 8) {
+        agencySealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 26, valW + 24, 68));
+      } else if (!locked && sp.featured && featIdx < 4) {
+        agencyFeaturedBoxes[featIdx++].copy(toUvRect(w, h, x - 14, y + 24, valW + 28, 76));
+      }
+    });
+  } else {
+    for (const tr of (tal.traits ?? []).slice(0, 3)) {
+      const locked = activePhase === 'predebut' && tr.revealPhase === 'live';
+      setTracking(ctx, '3px');
+      ctx.font = '700 28px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+      ctx.fillText(tr.label, 40, cursorY);
+      setTracking(ctx, '0px');
+
+      const valText = locked ? 'SEALED UNTIL DEBUT' : tr.value;
+      ctx.font = locked ? '800 38px "Barlow Condensed", sans-serif' : '600 35px "Barlow", "Zen Kaku Gothic New", sans-serif';
+      ctx.fillStyle = locked ? 'rgba(200, 55, 59, 0.78)' : '#f4efe6';
+      cursorY = drawWrappedLines(ctx, valText, 40, cursorY + 34, 1200, 48) + 28;
+    }
+    cursorY += 20;
+    (tal.hashtags ?? []).slice(0, 4).forEach((ht, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = 40 + col * 610;
+      const y = cursorY + row * 120;
+      setTracking(ctx, '3px');
+      ctx.font = '700 28px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+      ctx.fillText(ht.label, x, y);
+      setTracking(ctx, '0px');
+      ctx.font = '800 52px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = '#c8c4d4';
+      ctx.fillText(ht.tag, x, y + 32);
+    });
+  }
+});
+const hubTalentsInfoMat = makeGlyphMaterial(hubTalentsInfoLayer.tex, -1);
+hubTalentsInfoMat.uniforms.uTabHeaderCut.value = 0.805;
+hubTalentsInfoMat.uniforms.uSoftFade.value = 1.0;
+const hubTalentsInfoMesh = new THREE.Mesh(new THREE.PlaneGeometry(1280 / 1180, 1), hubTalentsInfoMat);
+hubUiGroup.add(hubTalentsInfoMesh);
+
+// Unified Left-Side Chamfered Portrait Toolbar for Agency Stage 1 (Same exact card craft as DUO!)
+const agencyRosterBar = document.createElement('div');
+agencyRosterBar.id = 'agency-roster-bar';
+agencyRosterBar.hidden = true;
+document.body.appendChild(agencyRosterBar);
+
+const makeAgencyPagerBtn = (dir: -1 | 1) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'ag-pager-btn';
+  b.setAttribute('aria-label', dir < 0 ? 'Previous talents' : 'Next talents');
+  b.innerHTML =
+    dir < 0
+      ? '<svg viewBox="0 0 18 36"><polyline points="14,3 4,18 14,33"></polyline></svg>'
+      : '<svg viewBox="0 0 18 36"><polyline points="4,3 14,18 4,33"></polyline></svg>';
+  b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const pageSize = getAgencyToolbarPageSize();
+    const total = resolvedTalents.length;
+    if (total <= pageSize) return;
+    const nextStart = agencyPageStart + dir * pageSize;
+    agencyPageStart =
+      nextStart < 0
+        ? Math.max(0, Math.floor((total - 1) / pageSize) * pageSize)
+        : nextStart >= total
+        ? 0
+        : nextStart;
+    hubRosterRedraw();
+  });
+  return b;
+};
+
+const hubRosterRedraw = () => {
+  const show = isHubView();
+  agencyRosterBar.hidden = !show;
+  agencyRosterBar.classList.toggle('is-predebut', activePhase === 'predebut');
+  if (!show) return;
+
+  const pageSize = getAgencyToolbarPageSize();
+  const total = resolvedTalents.length;
+  if (agencyPageStart >= total) agencyPageStart = 0;
+
+  agencyRosterBar.innerHTML = '';
+  const showPagers = total > pageSize;
+  if (showPagers) agencyRosterBar.appendChild(makeAgencyPagerBtn(-1));
+
+  for (let slot = 0; slot < pageSize; slot++) {
+    const talIdx = agencyPageStart + slot;
+    const tal = resolvedTalents[talIdx];
+    if (!tal) continue;
+    agencyRosterBar.appendChild(
+      createChamferedPortraitCard(
+        tal,
+        talIdx === activeTalentIdx,
+        () => {
+          void switchAgencyHubTalent(talIdx);
+        },
+        98,
+        116
+      )
+    );
+  }
+
+  if (showPagers) agencyRosterBar.appendChild(makeAgencyPagerBtn(1));
+};
+
+function rebuildAgencyRosterStrip(): void {
+  hubRosterRedraw();
+}
+
+rebuildAgencyRosterStrip();
+
+let broadcastCategoryFilter: 'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION' = 'ALL';
+
+const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(12);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  setTracking(ctx, '4px');
+  ctx.font = '700 34px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8c4d4';
+  ctx.fillText('NEWSROOM AND CASTING', 54, 34);
+  setTracking(ctx, '0px');
+
+  ctx.font = '800 176px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f2f0ec';
+  ctx.fillText('BROADCAST', 48, 72);
+
+  // Interactive Press Category Filter Tabs
+  const filters: Array<'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION'> = ['ALL', 'SHOWCASE', 'MUSIC', 'AUDITION'];
+  let fx = 54;
+  const fy = 268;
+  ctx.font = '800 36px "Barlow Condensed", sans-serif';
+  for (const f of filters) {
+    const isAct = broadcastCategoryFilter === f;
+    ctx.fillStyle = isAct ? '#f2f0ec' : 'rgba(242, 240, 236, 0.38)';
+    ctx.fillText(f, fx, fy);
+    const fw = ctx.measureText(f).width;
+    addHit(12, `bfilter_${f}`, 'broadcastFilter', w, h, fx - 12, fy - 8, fw + 24, 52);
+    fx += fw + 52;
+  }
+
+  const allNews = SITE_CONFIG.agency.news;
+  const filtered =
+    broadcastCategoryFilter === 'ALL'
+      ? allNews
+      : allNews.filter((n) => n.category.toUpperCase().includes(broadcastCategoryFilter));
+  const list = filtered.length > 0 ? filtered.slice(0, 4) : allNews.slice(0, 4);
+
+  let y = 346;
+  for (const item of list) {
+    ctx.strokeStyle = 'rgba(242, 240, 236, 0.12)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(54, y - 14);
+    ctx.lineTo(1180, y - 14);
+    ctx.stroke();
+
+    setTracking(ctx, '3px');
+    ctx.font = '800 28px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c43a3e';
+    ctx.fillText(item.date, 54, y);
+
+    ctx.fillStyle = '#c8c4d4';
+    ctx.fillText(item.category, 198, y);
+    setTracking(ctx, '0px');
+
+    ctx.font = '700 38px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#f2f0ec';
+    y = drawWrappedLines(ctx, item.headline, 54, y + 34, 1120, 44) + 30;
+  }
+
+  y = Math.max(y + 18, 864);
+  ctx.strokeStyle = 'rgba(200, 196, 212, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(54, y - 18);
+  ctx.lineTo(1180, y - 18);
+  ctx.stroke();
+
+  setTracking(ctx, '4px');
+  ctx.font = '800 40px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f2f0ec';
+  ctx.fillText(SITE_CONFIG.agency.auditionTitle, 54, y);
+  setTracking(ctx, '0px');
+
+  ctx.font = '600 32px "Barlow", "Zen Kaku Gothic New", sans-serif';
+  ctx.fillStyle = 'rgba(242, 240, 236, 0.84)';
+  const endAudY = drawWrappedLines(ctx, SITE_CONFIG.agency.auditionBody, 54, y + 52, 1120, 44);
+
+  setTracking(ctx, '4px');
+  ctx.font = '700 26px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = 'rgba(123, 130, 158, 0.96)';
+  ctx.fillText('VOCALISTS     STORYTELLERS     BILINGUAL CREATORS', 54, endAudY + 20);
+
+  const subCta = 'APPLY VIA OFFICIAL CHANNELS';
+  ctx.font = '800 38px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c43a3e';
+  ctx.fillText(subCta, 54, endAudY + 72);
+  const subW = ctx.measureText(subCta).width;
+  setTracking(ctx, '0px');
+  addHit(12, 'hub_go_official', 'nav', w, h, 40, endAudY + 64, subW + 32, 60, { navTarget: 3 });
+});
+const hubBroadcastMat = makeGlyphMaterial(hubBroadcastLayer.tex, -1);
+hubBroadcastMat.uniforms.uSoftFade.value = 1.0;
+const hubBroadcastMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), hubBroadcastMat);
+hubUiGroup.add(hubBroadcastMesh);
+
+// Right-Column Live Aggregated Agency Schedule & Quick Shortcuts directly beneath the 3D PV Monitor on Stage 2
+function getLocalTzLabel(): string {
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(new Date());
+    const tz = parts.find((p) => p.type === 'timeZoneName')?.value;
+    return tz ? `LOCAL TIME (${tz.toUpperCase()})` : 'LOCAL TIME';
+  } catch {
+    return 'LOCAL TIME';
+  }
+}
+
+const hubBroadcastRightLayer = createCrispTex(1280, 620, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(15);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  setTracking(ctx, '4px');
+  ctx.font = '700 28px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8c4d4';
+  ctx.fillText('AGENCY STREAM SCHEDULE', 20, 14);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(242, 240, 236, 0.46)';
+  ctx.fillText(getLocalTzLabel(), w - 20, 14);
+  setTracking(ctx, '0px');
+
+  ctx.strokeStyle = 'rgba(200, 196, 212, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(20, 58);
+  ctx.lineTo(w - 20, 58);
+  ctx.stroke();
+
+  // Aggregate real schedules across all active agency talents dynamically
+  const combined: Array<{ day: string; utcHour: number; utcMinute: number; talent: string; show: string }> = [];
+  for (const tal of resolvedTalents) {
+    const firstSlot = tal.schedule?.[0];
+    if (firstSlot) {
+      combined.push({
+        day: firstSlot.day,
+        utcHour: firstSlot.utcHour,
+        utcMinute: firstSlot.utcMinute,
+        talent: `${tal.firstName} ${tal.lastName}`,
+        show: firstSlot.show
+      });
+    }
+  }
+  const dayOrder: Record<string, number> = { MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6, SUN: 7 };
+  combined.sort((a, b) => (dayOrder[a.day] ?? 9) - (dayOrder[b.day] ?? 9));
+
+  combined.slice(0, 4).forEach((row, i) => {
+    const y = 84 + i * 94;
+    const localTime = formatLocalScheduleTime(row.utcHour, row.utcMinute);
+
+    ctx.textAlign = 'left';
+    ctx.font = '800 38px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c43a3e';
+    ctx.fillText(row.day, 20, y);
+
+    ctx.fillStyle = '#c8c4d4';
+    ctx.fillText(localTime, 126, y);
+
+    ctx.fillStyle = '#f2f0ec';
+    ctx.fillText(row.talent, 260, y);
+
+    ctx.textAlign = 'right';
+    setTracking(ctx, '2px');
+    ctx.font = '700 34px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(242, 240, 236, 0.72)';
+    ctx.fillText(row.show, w - 20, y + 3);
+    setTracking(ctx, '0px');
+
+    if (i < 3) {
+      ctx.strokeStyle = 'rgba(242, 240, 236, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(20, y + 66);
+      ctx.lineTo(w - 20, y + 66);
+      ctx.stroke();
+    }
+  });
+
+  // Bottom Quick Shortcut Bar (Matches agency utility)
+  const ytLink = SITE_CONFIG.agency.officialLinks.find((l) => l.id === 'youtube')?.url || 'https://youtube.com';
+  const shortcuts = [
+    { id: 'bcast_roster', label: 'TALENT ROSTER', action: 'nav' as const, navTarget: 1, url: undefined, col: '#f2f0ec' },
+    { id: 'bcast_yt', label: 'OFFICIAL YOUTUBE', action: 'link' as const, navTarget: undefined, url: ytLink, col: '#c8c4d4' },
+    { id: 'bcast_official', label: 'ALL CHANNELS', action: 'nav' as const, navTarget: 3, url: undefined, col: 'rgba(242, 240, 236, 0.60)' }
+  ];
+
+  ctx.textAlign = 'left';
+  let sx = 20;
+  const sy = 516;
+  ctx.font = '800 38px "Barlow Condensed", sans-serif';
+  for (const sc of shortcuts) {
+    setTracking(ctx, '4px');
+    ctx.fillStyle = sc.col;
+    ctx.fillText(sc.label, sx, sy);
+    const sw = ctx.measureText(sc.label).width;
+    setTracking(ctx, '0px');
+    addHit(15, sc.id, sc.action, w, h, sx - 12, sy - 10, sw + 24, 58, {
+      navTarget: sc.navTarget,
+      url: sc.url
+    });
+    sx += sw + 66;
+  }
+});
+const hubBroadcastRightMat = makeGlyphMaterial(hubBroadcastRightLayer.tex, 1);
+hubBroadcastRightMat.uniforms.uSoftFade.value = 1.0;
+const hubBroadcastRightMesh = new THREE.Mesh(new THREE.PlaneGeometry(1280 / 620, 1), hubBroadcastRightMat);
+hubUiGroup.add(hubBroadcastRightMesh);
+
+const hubOfficialLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  clearStageHits(13);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+
+  setTracking(ctx, '5px');
+  ctx.font = '700 34px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#c8c4d4';
+  ctx.fillText(SITE_CONFIG.agency.name, 90, 62);
+  setTracking(ctx, '0px');
+
+  ctx.font = '800 184px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#f4efe6';
+  ctx.fillText('OFFICIAL', 84, 102);
+
+  // Left Column: Corporate Desk, Partnerships & Press Guidelines
+  const deskItems = [
+    {
+      k: 'BUSINESS AND PARTNERSHIPS',
+      v: 'Brand collaborations, live concerts, and original music licensing inquiries.'
+    },
+    {
+      k: 'TALENT CASTING',
+      v: 'Second Generation auditions open worldwide for original vocalists and storytellers.'
+    },
+    {
+      k: 'FAN WORKS AND PRESS',
+      v: 'Stream clips, illustrations, and editorial press coverage welcome with official credits.'
+    }
+  ];
+  let dy = 356;
+  for (const item of deskItems) {
+    setTracking(ctx, '3px');
+    ctx.font = '700 28px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c8c4d4';
+    ctx.fillText(item.k, 90, dy);
+    setTracking(ctx, '0px');
+
+    ctx.font = '600 32px "Barlow", "Zen Kaku Gothic New", sans-serif';
+    ctx.fillStyle = 'rgba(244, 239, 230, 0.86)';
+    dy = drawWrappedLines(ctx, item.v, 90, dy + 40, 690, 46) + 52;
+  }
+
+  // Architectural Hairline Separator
+  ctx.strokeStyle = 'rgba(200, 196, 212, 0.18)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(854, 120);
+  ctx.lineTo(854, 980);
+  ctx.stroke();
+
+  // Right Column: Balanced Official Channels Directory (zero orphan rows!)
+  setTracking(ctx, '4px');
+  ctx.font = '700 28px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+  ctx.fillText('OFFICIAL CHANNELS', 930, 128);
+  setTracking(ctx, '0px');
+
+  const links = SITE_CONFIG.agency.officialLinks.slice(0, 8);
+  const useTwoCol = links.length > 6;
+  const startY = 236;
+  const rowStep = useTwoCol ? 156 : Math.min(144, Math.floor(740 / Math.max(1, links.length)));
+  const linkFont = useTwoCol ? 48 : 56;
+
+  links.forEach((lnk, i) => {
+    const col = useTwoCol ? i % 2 : 0;
+    const row = useTwoCol ? Math.floor(i / 2) : i;
+    const x = 964 + col * 360;
+    const y = startY + row * rowStep;
+
+    drawPlatformIcon(ctx, lnk.id, x, y);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${linkFont}px "Barlow Condensed", sans-serif`;
+    ctx.fillStyle = '#f4efe6';
+    ctx.fillText(lnk.label, x + 56, y + 2);
+
+    const tw = ctx.measureText(lnk.label).width;
+    addHit(13, `hub_link_${lnk.id}_${i}`, 'link', w, h, x - 40, y - 46, Math.min(620, tw + 120), 92, {
+      url: lnk.url
+    });
+  });
+});
+const hubOfficialMat = makeGlyphMaterial(hubOfficialLayer.tex, 1);
+hubOfficialMat.uniforms.uSoftFade.value = 1.0;
+const hubOfficialMesh = new THREE.Mesh(new THREE.PlaneGeometry(1680 / 1140, 1), hubOfficialMat);
+hubUiGroup.add(hubOfficialMesh);
+
+let videoRightX = 0.92;
+let videoRightY = -SECTION_STEP_Y - 0.44;
+let videoLeftX = -0.82;
+let videoLeftY = -2 * SECTION_STEP_Y - 0.58;
+let hubVideoX = 0.88;
+let hubVideoY = -2 * SECTION_STEP_Y;
+
+function layoutMargins(): void {
+  const halfH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV * 0.5)) * uiCam.position.z;
+  // Cap editorial content frame cleanly on ultrawide (21:9) while keeping 720p/1080p/2K/4K (16:9) 1:1 identical!
+  const rawHalfW = halfH * uiCam.aspect;
+  const halfW = Math.min(rawHalfW, halfH * 1.88);
+  const portrait = isPortraitViewport();
+  isPortrait = portrait;
+
+  // Talent UI Layout (SOLO, DUO & AGENCY Layer 2)
+  const row0Items = nameWords.filter((c) => c.row === 0);
+  const row1Items = nameWords.filter((c) => c.row === 1);
+  const maxIntroWidthUnits = Math.max(
+    1.8,
+    row0Items.reduce((acc, c) => acc + c.widthRatio * 0.62, 0),
+    row1Items.reduce((acc, c) => acc + c.widthRatio * 0.62, 0)
+  );
+  const isDuoCenterIntro = activeMode === 'duo' || portrait;
+  const introScale = portrait
+    ? Math.min(halfH * 0.28, (halfW * 1.62) / maxIntroWidthUnits)
+    : Math.min(
+        halfH * (isDuoCenterIntro ? 0.50 : 0.56),
+        halfW * (isDuoCenterIntro ? 0.30 : 0.34),
+        (halfW * (isDuoCenterIntro ? 0.84 : 0.72)) / maxIntroWidthUnits
+      );
+  const introRightEdge = -halfW * 0.17;
+
+  const computeRowX = (row: 0 | 1) => {
+    const items = row === 0 ? row0Items : row1Items;
+    const widths = items.map((c) => c.widthRatio * introScale * 0.62);
+    const totalW = widths.reduce((a, b) => a + b, 0);
+    let cursor = isDuoCenterIntro ? -totalW * 0.5 : introRightEdge - totalW;
+    return items.map((_, i) => {
+      const cx = cursor + widths[i] * 0.5;
+      cursor += widths[i];
+      return cx;
+    });
+  };
+  const row0Xs = computeRowX(0);
+  const row1Xs = computeRowX(1);
+
+  morphGlyphs.forEach((mg) => {
+    mg.introScale = introScale;
+    const x = mg.row === 0 ? row0Xs[mg.colIdx] : row1Xs[mg.colIdx];
+    const y = portrait
+      ? (mg.row === 0 ? -halfH * 0.18 + introScale * 0.34 : -halfH * 0.18 - introScale * 0.44)
+      : (mg.row === 0 ? introScale * 0.32 : -introScale * 0.46);
+    mg.introPos.set(x, y, 0);
+  });
+
+  const labelScale = introScale * 0.44;
+  introLabelMesh.scale.set(labelScale, labelScale, 1);
+  if (isDuoCenterIntro) {
+    introLabelMesh.position.set(0, (portrait ? -halfH * 0.18 : 0) + introScale * 0.92, 0);
+  } else {
+    introLabelMesh.position.set(introRightEdge - (1200 / 200) * labelScale * 0.5, introScale * 0.92, 0);
+  }
+
+  // Adaptive vertical hero name scaling — on portrait, frame neatly in upper-left margin beside the model
+  const safeTopY = portrait ? halfH * 0.70 : halfH * 0.68;
+  const safeBotY = portrait ? halfH * 0.08 : -halfH * 0.62;
+  const safeSpanY = safeTopY - safeBotY;
+  const safeCenterY = (safeTopY + safeBotY) * 0.5;
+  const col1X = portrait ? -halfW * 0.85 : -halfW * 0.87;
+  const col2X = portrait ? -halfW * 0.69 : -halfW * 0.68;
+
+  const layoutPairedColumns = (
+    glyphs: MorphGlyph[],
+    words: NameWordSpec[],
+    applyImmediate: boolean,
+    stepRatio = 0.64,
+    maxCapH = 0.41
+  ) => {
+    const c0 = Math.max(1, words.filter((w) => w.row === 0).length);
+    const c1 = Math.max(1, words.filter((w) => w.row === 1).length);
+    const maxC = Math.max(c0, c1);
+    const baseScale = Math.min(
+      halfH * (portrait ? 0.19 : maxCapH),
+      halfW * (portrait ? 0.28 : 0.22),
+      safeSpanY / (stepRatio * maxC + 0.28)
+    );
+
+    let scale0 = baseScale;
+    let scale1 = baseScale;
+    if (c0 >= c1 * 1.45) {
+      const targetScale = (safeSpanY * 0.84) / (stepRatio * c1 + 0.28);
+      scale1 = Math.min(halfH * ((portrait ? 0.22 : maxCapH) + 0.05), halfW * (portrait ? 0.30 : 0.23), baseScale * 1.68, targetScale);
+    } else if (c1 >= c0 * 1.45) {
+      const targetScale = (safeSpanY * 0.84) / (stepRatio * c0 + 0.28);
+      scale0 = Math.min(halfH * ((portrait ? 0.22 : maxCapH) + 0.05), halfW * (portrait ? 0.30 : 0.23), baseScale * 1.68, targetScale);
+    }
+
+    const step0 = scale0 * stepRatio;
+    const step1 = scale1 * stepRatio;
+
+    glyphs.forEach((mg) => {
+      const isRow0 = mg.row === 0;
+      const sc = isRow0 ? scale0 : scale1;
+      const st = isRow0 ? step0 : step1;
+      const count = isRow0 ? c0 : c1;
+      mg.s0Scale = sc;
+      const colTopY = safeCenterY + ((count - 1) * st) * 0.5;
+      const staggerDown = !isRow0 && count < c0 && scale1 === baseScale ? st * 0.16 : 0;
+      mg.s0Pos.set(isRow0 ? col1X : col2X, colTopY - staggerDown - mg.colIdx * st, 0);
+      if (applyImmediate) {
+        mg.mesh.position.copy(mg.s0Pos);
+        mg.mesh.scale.set(sc, sc, 1);
+      }
+    });
+  };
+
+  layoutPairedColumns(morphGlyphs, nameWords, false, 0.64, 0.41);
+  if (duoMemberGlyphs.length > 0) {
+    layoutPairedColumns(duoMemberGlyphs, duoMemberWords, true, 0.64, 0.41);
+  }
+  if (jpGlyphs.length > 0) {
+    layoutPairedColumns(jpGlyphs, jpWords, true, 0.72, 0.46);
+  }
+
+  if (portrait) {
+    // Vertical mobile split: upper ~52% showcases the Live2D model; lower ~48% holds crisp full-width editorial panels
+    const pPanelW = Math.min(halfW * 1.88, halfH * 0.98);
+    const pMetaH = pPanelW * (1260 / 1280);
+    s0MetaMesh.scale.set(pMetaH, pMetaH, 1);
+    s0MetaMesh.position.set(0, -halfH * 0.43, 0);
+
+    const pAffilH = pPanelW * (180 / 1280);
+    affilMesh.scale.set(pAffilH, pAffilH, 1);
+    affilMesh.position.set(0, s0MetaMesh.position.y + pMetaH * 0.5 + pAffilH * 0.42, 0);
+
+    const pStageW = Math.min(halfW * 1.88, halfH * 0.96);
+    laterStagePanels[0].mesh.scale.set(pStageW, pStageW, 1);
+    laterStagePanels[0].mesh.position.set(0, -1 * SECTION_STEP_Y - halfH * 0.36, 0);
+
+    laterStagePanels[1].mesh.scale.set(pStageW, pStageW, 1);
+    laterStagePanels[1].mesh.position.set(0, -2 * SECTION_STEP_Y - halfH * 0.34, 0);
+
+    laterStagePanels[2].mesh.scale.set(pStageW, pStageW, 1);
+    laterStagePanels[2].mesh.position.set(0, -3 * SECTION_STEP_Y - halfH * 0.36, 0);
+
+    videoRightX = 0;
+    videoRightY = -1 * SECTION_STEP_Y - halfH * 0.56;
+    videoLeftX = 0;
+    videoLeftY = -2 * SECTION_STEP_Y - halfH * 0.62;
+
+    // Agency Hub portrait stack (centered, full width)
+    const hubFullH = Math.min(halfH * 0.92, (halfW * 1.90) / (1680 / 1140));
+    hubOverviewMesh.scale.set(hubFullH, hubFullH, 1);
+    hubOverviewMesh.position.set(0, -halfH * 0.06, 0);
+
+    const overviewScaleY = hubFullH / 1140;
+    const agIntroH = overviewScaleY * 620;
+    const overviewTitleCenterY = hubOverviewMesh.position.y + hubFullH * (0.5 - 184 / 1140);
+    agencyIntroSubMesh.scale.set(agIntroH, agIntroH, 1);
+    agencyIntroSubMesh.position.set(0, 0, 0);
+    agencyHeroTitleMesh.scale.set(agIntroH, agIntroH, 1);
+    agencyHeroTitleMesh.position.set(0, overviewTitleCenterY, 0);
+    for (const tr of agencyTitleTrails) {
+      tr.mesh.scale.set(agIntroH, agIntroH, 1);
+      tr.mesh.position.set(0, overviewTitleCenterY, 0);
+    }
+
+    const agInfoW = Math.min(halfW * 1.88, halfH * 0.94 * (1280 / 1180));
+    const agInfoH = agInfoW * (1180 / 1280);
+    hubTalentsInfoMesh.scale.set(agInfoH, agInfoH, 1);
+    hubTalentsInfoMesh.position.set(0, -1 * SECTION_STEP_Y - halfH * 0.38, 0);
+
+    const hubBroadcastSide = Math.min(halfW * 1.86, halfH * 0.88);
+    hubBroadcastMesh.scale.set(hubBroadcastSide, hubBroadcastSide, 1);
+    hubBroadcastMesh.position.set(0, -2 * SECTION_STEP_Y + halfH * 0.24, 0);
+
+    hubVideoX = 0;
+    hubVideoY = -2 * SECTION_STEP_Y - halfH * 0.28;
+
+    const brRightW = Math.min(halfW * 1.84, halfH * 0.90);
+    const brRightH = brRightW * (620 / 1280);
+    hubBroadcastRightMesh.scale.set(brRightH, brRightH, 1);
+    hubBroadcastRightMesh.position.set(0, -2 * SECTION_STEP_Y - halfH * 0.64, 0);
+
+    const hubOffH = Math.min(halfH * 0.94, (halfW * 1.90) / (1680 / 1140));
+    hubOfficialMesh.scale.set(hubOffH, hubOffH, 1);
+    hubOfficialMesh.position.set(0, -3 * SECTION_STEP_Y - halfH * 0.04, 0);
+    return;
+  }
+
+  const availMetaW = halfW * 0.68;
+  const metaW = Math.min(availMetaW, halfH * 1.58 * (1280 / 1260));
+  const metaH = metaW * (1260 / 1280);
+  const metaLeftX = -halfW * 0.56;
+  s0MetaMesh.scale.set(metaH, metaH, 1);
+  s0MetaMesh.position.set(metaLeftX + metaW * 0.5, -halfH * 0.11, 0);
+
+  const affilH = metaW * (180 / 1280);
+  affilMesh.scale.set(affilH, affilH, 1);
+  affilMesh.position.set(metaLeftX + metaW * 0.5, s0MetaMesh.position.y + metaH * 0.5 + affilH * 0.46, 0);
+
+  const sideW = Math.min(halfW * 0.84, halfH * 1.56);
+  const formSideW = Math.min(halfW * 0.86, halfH * 1.66);
+  const formRightX = halfW * 0.135 + formSideW * 0.5;
+  const rightX = halfW * 0.05 + sideW * 0.5;
+  const leftX = -halfW * 0.10 - sideW * 0.5;
+
+  laterStagePanels[0].mesh.scale.set(formSideW, formSideW, 1);
+  laterStagePanels[0].mesh.position.set(formRightX, -1 * SECTION_STEP_Y, 0);
+
+  laterStagePanels[1].mesh.scale.set(sideW, sideW, 1);
+  laterStagePanels[1].mesh.position.set(leftX, -2 * SECTION_STEP_Y + 0.14, 0);
+
+  laterStagePanels[2].mesh.scale.set(sideW, sideW, 1);
+  laterStagePanels[2].mesh.position.set(rightX, -3 * SECTION_STEP_Y, 0);
+
+  const videoHalfW = 0.47;
+  const s1TextLeft = formRightX - formSideW * 0.5 + (60 / 1280) * formSideW;
+  videoRightX = s1TextLeft + videoHalfW;
+  videoRightY = -1 * SECTION_STEP_Y + formSideW * (0.5 - 760 / 1280);
+
+  const s2TextRight = leftX + sideW * (1200 / 1280 - 0.5);
+  videoLeftX = s2TextRight - videoHalfW;
+  videoLeftY = -2 * SECTION_STEP_Y + 0.14 + sideW * (0.5 - 975 / 1280);
+
+  // Agency Layer 1 Company Hub Layout
+  const hubFullH = Math.min(halfH * 1.54, (halfW * 1.72) / (1680 / 1140));
+  hubOverviewMesh.scale.set(hubFullH, hubFullH, 1);
+  hubOverviewMesh.position.set(0, -halfH * 0.04, 0);
+
+  // Match sole Agency Title scale & Y 1:1 with the reserved header slot inside hubOverviewMesh
+  const overviewScaleY = hubFullH / 1140;
+  const agIntroH = overviewScaleY * 620;
+  const overviewTitleCenterY = hubOverviewMesh.position.y + hubFullH * (0.5 - 184 / 1140);
+  agencyIntroSubMesh.scale.set(agIntroH, agIntroH, 1);
+  agencyIntroSubMesh.position.set(0, 0, 0);
+  agencyHeroTitleMesh.scale.set(agIntroH, agIntroH, 1);
+  agencyHeroTitleMesh.position.set(0, overviewTitleCenterY, 0);
+  for (const tr of agencyTitleTrails) {
+    tr.mesh.scale.set(agIntroH, agIntroH, 1);
+    tr.mesh.position.set(0, overviewTitleCenterY, 0);
+  }
+
+  // Larger, commanding live talent panel aligned directly beneath #agency-roster-bar (left: 72px)
+  const agInfoW = Math.min(halfW * 1.06, halfH * 1.44 * (1280 / 1180));
+  const agInfoH = agInfoW * (1180 / 1280);
+  const agLeftMarginX = -halfW + (72 / Math.max(1, window.innerWidth)) * (halfW * 2) - (40 / 1280) * agInfoW;
+  hubTalentsInfoMesh.scale.set(agInfoH, agInfoH, 1);
+  hubTalentsInfoMesh.position.set(agLeftMarginX + agInfoW * 0.5, -1 * SECTION_STEP_Y - halfH * 0.25, 0);
+
+  const hubBroadcastSide = Math.min(halfW * 0.88, halfH * 1.54);
+  hubBroadcastMesh.scale.set(hubBroadcastSide, hubBroadcastSide, 1);
+  hubBroadcastMesh.position.set(-halfW * 0.06 - hubBroadcastSide * 0.5, -2 * SECTION_STEP_Y, 0);
+
+  // Balanced right column on BROADCAST: 3D Showreel Monitor top-right + Live Agency Schedule directly underneath
+  hubVideoX = halfW * 0.47;
+  hubVideoY = -2 * SECTION_STEP_Y + halfH * 0.28;
+
+  const brRightW = Math.min(halfW * 0.82, halfH * 1.44);
+  const brRightH = brRightW * (620 / 1280);
+  hubBroadcastRightMesh.scale.set(brRightH, brRightH, 1);
+  hubBroadcastRightMesh.position.set(hubVideoX, -2 * SECTION_STEP_Y - halfH * 0.42, 0);
+
+  const hubOffH = Math.min(halfH * 1.54, (halfW * 1.72) / (1680 / 1140));
+  hubOfficialMesh.scale.set(hubOffH, hubOffH, 1);
+  hubOfficialMesh.position.set(0, -3 * SECTION_STEP_Y - halfH * 0.04, 0);
+}
+layoutMargins();
+
+// ============================================================================
+// 5. VOICE SAMPLE CUE AUDIO & ANIMATED VIDEO PLAYER MODAL
+// ============================================================================
+let audioCtx: AudioContext | null = null;
+let analyser: AnalyserNode | null = null;
+let activeAudioEl: HTMLAudioElement | null = null;
+let cueTimer = 0;
+let freqBins = new Uint8Array(128);
+
+function stopVoiceCue(): void {
+  if (activeAudioEl) {
+    activeAudioEl.pause();
+    activeAudioEl = null;
+  }
+  activeCueId = '';
+  cueTimer = 0;
+}
+
+function triggerVoiceCue(id: string, audioUrl?: string): void {
+  if (activeAudioEl) {
+    activeAudioEl.pause();
+    activeAudioEl = null;
+  }
+
+  if (activeCueId === id) {
+    activeCueId = '';
+    cueTimer = 0;
+    s2PanelLayer.redraw();
+    return;
+  }
+
+  activeCueId = id;
+  s2PanelLayer.redraw();
+
+  if (audioUrl) {
+    audioCtx = audioCtx || new AudioContext();
+    void audioCtx.resume();
+    const el = new Audio(audioUrl);
+    el.crossOrigin = 'anonymous';
+    const src = audioCtx.createMediaElementSource(el);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    src.connect(analyser);
+    analyser.connect(audioCtx.destination);
+    freqBins = new Uint8Array(analyser.frequencyBinCount);
+    el.onended = () => {
+      activeCueId = '';
+      activeAudioEl = null;
+      s2PanelLayer.redraw();
+    };
+    activeAudioEl = el;
+    void el.play();
+  } else {
+    cueTimer = 2.6;
+  }
+}
+
+const videoModal = document.getElementById('video-modal')!;
+const videoFrame = document.getElementById('video-frame')!;
+const videoTitleEl = document.getElementById('video-title')!;
+let modalCloseTimer: number | null = null;
+
+function openVideoPlayer(): void {
+  if (modalCloseTimer !== null) {
+    window.clearTimeout(modalCloseTimer);
+    modalCloseTimer = null;
+  }
+  const mediaCfg = getActiveMediaConfig();
+  const modalTitle =
+    activePhase === 'predebut'
+      ? mediaCfg.videoTitle
+      : (mediaCfg.liveVideoTitle ?? mediaCfg.videoTitle);
+  videoTitleEl.textContent = modalTitle;
+  videoFrame.innerHTML = '';
+
+  if (mediaCfg.youtubeId) {
+    const iframe = document.createElement('iframe');
+    iframe.src = `https://www.youtube.com/embed/${mediaCfg.youtubeId}?autoplay=1`;
+    iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+    iframe.allowFullscreen = true;
+    videoFrame.appendChild(iframe);
+  } else if (mediaCfg.videoUrl) {
+    const vid = document.createElement('video');
+    vid.src = mediaCfg.videoUrl;
+    vid.crossOrigin = 'anonymous';
+    vid.controls = true;
+    vid.autoplay = true;
+    vid.playsInline = true;
+    try {
+      audioCtx = audioCtx || new AudioContext();
+      void audioCtx.resume();
+      const src = audioCtx.createMediaElementSource(vid);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      freqBins = new Uint8Array(analyser.frequencyBinCount);
+    } catch {
+      // Fallback if browser restricts audio routing
+    }
+    videoFrame.appendChild(vid);
+  } else {
+    const msg = document.createElement('div');
+    msg.className = 'video-placeholder';
+    const titleSpan = document.createElement('div');
+    titleSpan.className = 'video-placeholder-title';
+    titleSpan.textContent = modalTitle;
+    const subSpan = document.createElement('div');
+    subSpan.className = 'video-placeholder-sub';
+    subSpan.textContent = 'COMING SOON';
+    msg.appendChild(titleSpan);
+    msg.appendChild(subSpan);
+    videoFrame.appendChild(msg);
+  }
+  videoModal.hidden = false;
+  requestAnimationFrame(() => {
+    videoModal.classList.add('is-open');
+  });
+}
+
+function closeVideoPlayer(): void {
+  videoModal.classList.remove('is-open');
+  modalCloseTimer = window.setTimeout(() => {
+    videoModal.hidden = true;
+    videoFrame.innerHTML = '';
+    modalCloseTimer = null;
+  }, 340);
+}
+
+document.getElementById('video-close')?.addEventListener('click', closeVideoPlayer);
+videoModal.addEventListener('click', (e) => {
+  if (e.target === videoModal) closeVideoPlayer();
+});
+
+// ============================================================================
+// 6. DUAL-PHASE LIVE2D SHADER, 2ND CLOSEUP RENDER, MANIFEST & MULTI-MODEL LOADER
+// ============================================================================
+Filter.defaultOptions.resolution = 'inherit';
+
+const CHAR_SHOWCASE_FRAG = /* glsl */ `
+in vec2 vTextureCoord;
+out vec4 finalColor;
+
+uniform sampler2D uTexture;
+uniform vec2 uViewport;
+uniform vec4 uUiVeilRect;
+uniform float uUiVeilStrength;
+uniform float uTime;
+uniform float uDissolve;
+uniform float uSilhouette;
+uniform float uTransPulse;
+uniform float uScanPulse;
+uniform vec4 uScanRect;
+uniform vec2 uTexelSize;
+uniform vec3 uRimColor;
+uniform vec3 uAmbientColor;
+uniform vec2 uLightDir;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    v += a * noise(p);
+    p = p * 2.05 + vec2(0.13, -0.27);
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  float localBuild = 1.0;
+  float streaks = 0.0;
+  vec2 teleUv = vTextureCoord;
+
+  if (uDissolve < 0.995) {
+    float silkNoise = fbm(vec2(vTextureCoord.x * 7.5, vTextureCoord.y * 4.0 - uTime * 1.4));
+    streaks = fbm(vec2(vTextureCoord.x * 26.0, vTextureCoord.y * 3.0 - uTime * 2.8));
+
+    float waveFront = (1.0 - vTextureCoord.y) * 0.58 + silkNoise * 0.28 + streaks * 0.14;
+    localBuild = clamp((uDissolve * 1.28 - waveFront) / 0.22, 0.0, 1.0);
+    if (localBuild <= 0.004) {
+      finalColor = vec4(0.0);
+      return;
+    }
+
+    float vaporLift = (1.0 - localBuild) * 0.032;
+    teleUv = clamp(vTextureCoord + vec2((silkNoise - 0.5) * vaporLift * 0.6, vaporLift), vec2(0.0), vec2(1.0));
+  }
+
+  vec4 tex = texture(uTexture, teleUv);
+  if (tex.a < 0.004) {
+    finalColor = vec4(0.0);
+    return;
+  }
+
+  vec3 baseRgb = tex.rgb / max(tex.a, 0.001);
+
+  vec2 stepPx = uTexelSize * 3.8;
+  float aL = texture(uTexture, vTextureCoord - vec2(stepPx.x, 0.0)).a;
+  float aR = texture(uTexture, vTextureCoord + vec2(stepPx.x, 0.0)).a;
+  float aU = texture(uTexture, vTextureCoord + vec2(0.0, stepPx.y)).a;
+  float aD = texture(uTexture, vTextureCoord - vec2(0.0, stepPx.y)).a;
+
+  vec2 edgeNormal = normalize(vec2(aL - aR, aD - aU) + vec2(1e-4));
+  float edgeMask = clamp(1.0 - min(min(aL, aR), min(aU, aD)), 0.0, 1.0);
+  float directionalRim = pow(max(dot(edgeNormal, normalize(uLightDir)), 1e-4), 1.35) * edgeMask;
+  float backRim = pow(max(dot(edgeNormal, -normalize(uLightDir)), 1e-4), 2.1) * edgeMask * 0.45;
+
+  float luma = dot(baseRgb, vec3(0.299, 0.587, 0.114));
+  float shadowWeight = 1.0 - smoothstep(0.08, 0.65, luma);
+  vec3 gradedRgb = mix(baseRgb, baseRgb * 0.87 + uAmbientColor * 0.13, shadowWeight * 0.54);
+
+  vec3 silColor = uAmbientColor * 0.45 + uRimColor * (edgeMask * (0.45 + 0.15 * sin(uTime * 2.0)));
+  gradedRgb = mix(gradedRgb, silColor, uSilhouette);
+
+  float lowerFog = smoothstep(0.76, 1.0, vTextureCoord.y) * 0.20;
+  gradedRgb = mix(gradedRgb, uAmbientColor * 1.45, lowerFog);
+  gradedRgb += uRimColor * (directionalRim * 0.66 + backRim * 0.34);
+
+  if (uTransPulse > 0.001 && uTransPulse < 0.999) {
+    float wave = exp(-abs(vTextureCoord.y - uTransPulse) * 18.0) * sin(uTransPulse * 3.14159);
+    gradedRgb += uRimColor * wave * (0.20 + edgeMask * 0.50);
+  }
+
+  if (uScanPulse > 0.001 && uScanRect.z > uScanRect.x) {
+    vec2 center = (uScanRect.xy + uScanRect.zw) * 0.5;
+    vec2 halfSize = max((uScanRect.zw - uScanRect.xy) * 0.5, vec2(0.02));
+    vec2 normD = (vTextureCoord - center) / halfSize;
+    float boxMask = exp(-dot(normD, normD) * 0.85);
+    float scanY = mix(uScanRect.y - 0.04, uScanRect.w + 0.04, 1.0 - uScanPulse);
+    float beam = exp(-abs(vTextureCoord.y - scanY) * 42.0) * boxMask;
+    float rimFocus = boxMask * (0.35 + edgeMask * 0.95) * sin(uScanPulse * 3.14159265);
+    vec3 scanCol = mix(uRimColor, vec3(1.0, 0.94, 0.82), 0.45);
+    gradedRgb += scanCol * (beam * 0.92 + rimFocus * 0.42);
+  }
+
+  float edgePhase = sin(localBuild * 3.14159265) * (1.0 - smoothstep(0.92, 1.0, uDissolve));
+  vec3 summonTint = mix(uRimColor, vec3(0.98, 0.94, 0.86), 0.35);
+  gradedRgb = mix(gradedRgb, summonTint * (0.68 + 0.65 * pow(max(streaks, 1e-4), 1.6)), edgePhase * 0.72);
+
+  // Soft editorial atmospheric veil ONLY where wide wings/accessories intrude behind the text column
+  float veilFade = 0.0;
+  if (uUiVeilStrength > 0.005) {
+    vec2 screenUv = vec2(
+      gl_FragCoord.x / max(uViewport.x, 1.0),
+      1.0 - gl_FragCoord.y / max(uViewport.y, 1.0)
+    );
+    float inX = smoothstep(uUiVeilRect.x - 0.04, uUiVeilRect.x + 0.06, screenUv.x) *
+                (1.0 - smoothstep(uUiVeilRect.z - 0.07, uUiVeilRect.z + 0.05, screenUv.x));
+    float inY = smoothstep(uUiVeilRect.y - 0.06, uUiVeilRect.y + 0.06, screenUv.y) *
+                (1.0 - smoothstep(uUiVeilRect.w - 0.06, uUiVeilRect.w + 0.06, screenUv.y));
+    veilFade = clamp(inX * inY * uUiVeilStrength, 0.0, 1.0);
+    gradedRgb = mix(gradedRgb, vec3(0.024, 0.024, 0.036) + uAmbientColor * 0.45, veilFade * 0.82);
+  }
+
+  float finalAlpha = tex.a * smoothstep(0.0, 0.75, localBuild) * mix(1.0, 0.34, veilFade);
+  finalColor = vec4(gradedRgb * finalAlpha, finalAlpha);
+}
+`;
+
+const showcaseFilter = Filter.from({
+  gl: { vertex: defaultFilterVert, fragment: CHAR_SHOWCASE_FRAG },
+  resolution: Math.min(dpr, 1.25),
+  antialias: 'on',
+  resources: {
+    charUniforms: {
+      uViewport: { value: new Float32Array([window.innerWidth * dpr, window.innerHeight * dpr]), type: 'vec2<f32>' },
+      uUiVeilRect: { value: new Float32Array([0.0, 0.14, 0.47, 0.88]), type: 'vec4<f32>' },
+      uUiVeilStrength: { value: 0, type: 'f32' },
+      uTime: { value: 0, type: 'f32' },
+      uDissolve: { value: 0, type: 'f32' },
+      uSilhouette: { value: activePhase === 'predebut' ? 1.0 : 0.0, type: 'f32' },
+      uTransPulse: { value: 0, type: 'f32' },
+      uScanPulse: { value: 0, type: 'f32' },
+      uScanRect: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+      uTexelSize: { value: new Float32Array([1 / window.innerWidth, 1 / window.innerHeight]), type: 'vec2<f32>' },
+      uRimColor: { value: new Float32Array([0.78, 0.77, 0.83]), type: 'vec3<f32>' },
+      uAmbientColor: { value: new Float32Array([0.07, 0.07, 0.10]), type: 'vec3<f32>' },
+      uLightDir: { value: new Float32Array([-0.55, -0.60]), type: 'vec2<f32>' }
+    }
+  }
+});
+
+// Dedicated silk-vapor unsummon filter used ONLY for Partner 2's clean intro exit before Partner 1 moves
+const duoP2ExitFilter = Filter.from({
+  gl: { vertex: defaultFilterVert, fragment: CHAR_SHOWCASE_FRAG },
+  resolution: Math.min(dpr, 1.0),
+  antialias: 'on',
+  resources: {
+    charUniforms: {
+      uViewport: { value: new Float32Array([window.innerWidth * dpr, window.innerHeight * dpr]), type: 'vec2<f32>' },
+      uUiVeilRect: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+      uUiVeilStrength: { value: 0, type: 'f32' },
+      uTime: { value: 0, type: 'f32' },
+      uDissolve: { value: 1.0, type: 'f32' },
+      uSilhouette: { value: 0, type: 'f32' },
+      uTransPulse: { value: 0, type: 'f32' },
+      uScanPulse: { value: 0, type: 'f32' },
+      uScanRect: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+      uTexelSize: { value: new Float32Array([1 / window.innerWidth, 1 / window.innerHeight]), type: 'vec2<f32>' },
+      uRimColor: { value: new Float32Array([0.78, 0.77, 0.83]), type: 'vec3<f32>' },
+      uAmbientColor: { value: new Float32Array([0.07, 0.07, 0.10]), type: 'vec3<f32>' },
+      uLightDir: { value: new Float32Array([0.55, -0.60]), type: 'vec2<f32>' }
+    }
+  }
+});
+
+interface RawCubismModel {
+  canvasinfo?: {
+    CanvasWidth?: number;
+    CanvasHeight?: number;
+    PixelsPerUnit?: number;
+    CanvasOriginX?: number;
+    CanvasOriginY?: number;
+    canvasWidth?: number;
+    canvasHeight?: number;
+    pixelsPerUnit?: number;
+    canvasOriginX?: number;
+    canvasOriginY?: number;
+  };
+  drawables?: {
+    count: number;
+    opacities: Float32Array;
+    vertexCounts: Int32Array;
+    vertexPositions: Float32Array[];
+  };
+  parameters: {
+    count: number;
+    ids: string[];
+    values: Float32Array;
+    minimumValues: Float32Array;
+    maximumValues: Float32Array;
+    defaultValues: Float32Array;
+  };
+  parts: {
+    count: number;
+    ids: string[];
+    opacities: Float32Array;
+  };
+  update: () => void;
+}
+
+const CLOSEUP_MODEL_FRAG = /* glsl */ `
+in vec2 vTextureCoord;
+out vec4 finalColor;
+
+uniform sampler2D uTexture;
+uniform vec2 uViewport;
+uniform float uTime;
+uniform float uAlpha;
+uniform float uSummon;
+uniform float uMorphVeil;
+uniform float uCancelWave;
+uniform vec2 uTexelSize;
+uniform vec3 uRimColor;
+uniform vec3 uAccentB;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+void main() {
+  if (uAlpha <= 0.004 || uSummon <= 0.004) {
+    finalColor = vec4(0.0);
+    return;
+  }
+
+  vec2 screenUv = vec2(
+    gl_FragCoord.x / max(uViewport.x, 1.0),
+    1.0 - gl_FragCoord.y / max(uViewport.y, 1.0)
+  );
+  vec2 areaUv = vec2(clamp(screenUv.x / 0.365, 0.0, 1.0), clamp(screenUv.y, 0.0, 1.0));
+  float screenAspect = uViewport.x / max(uViewport.y, 1.0);
+
+  float summonBuild = 1.0;
+  float summonStreak = 0.0;
+  vec2 driftUv = vTextureCoord;
+  if (uSummon < 0.995) {
+    float silk = noise(vec2(areaUv.x * 9.0, areaUv.y * 5.0 - uTime * 2.2));
+    summonStreak = noise(vec2(areaUv.x * 26.0, areaUv.y * 3.5 - uTime * 3.4));
+    float waveFront = (1.0 - areaUv.y) * 0.66 + silk * 0.24 + summonStreak * 0.10;
+    summonBuild = clamp((uSummon * 1.30 - waveFront) / 0.24, 0.0, 1.0);
+    if (summonBuild <= 0.004) {
+      finalColor = vec4(0.0);
+      return;
+    }
+    float lift = (1.0 - summonBuild) * 0.030;
+    driftUv = clamp(driftUv + vec2((silk - 0.5) * lift * 0.7, lift), 0.0, 1.0);
+  }
+
+  if (uMorphVeil > 0.005) {
+    float ripple = sin(areaUv.y * 18.0 - uTime * 3.5) * 0.0018 * uMorphVeil;
+    driftUv.x = clamp(driftUv.x + ripple, 0.0, 1.0);
+  }
+
+  vec4 tex = texture(uTexture, driftUv);
+  if (tex.a <= 0.004) {
+    finalColor = vec4(0.0);
+    return;
+  }
+
+  float rightFeather = 1.0 - smoothstep(0.66, 0.98, areaUv.x);
+  float leftFeather = smoothstep(0.0, 0.08, areaUv.x);
+  float topFeather = smoothstep(0.03, 0.14, areaUv.y);
+  float botFeather = 1.0 - smoothstep(0.78, 0.97, areaUv.y);
+  float mask = rightFeather * leftFeather * topFeather * botFeather * uAlpha * smoothstep(0.0, 0.72, summonBuild);
+  if (mask <= 0.004) {
+    finalColor = vec4(0.0);
+    return;
+  }
+
+  vec3 rgb = tex.rgb / max(tex.a, 0.001);
+
+  vec2 stepPx = uTexelSize * (1.8 + uMorphVeil * 1.4);
+  vec4 sL = texture(uTexture, clamp(driftUv - vec2(stepPx.x, 0.0), 0.0, 1.0));
+  vec4 sR = texture(uTexture, clamp(driftUv + vec2(stepPx.x, 0.0), 0.0, 1.0));
+  vec4 sU = texture(uTexture, clamp(driftUv + vec2(0.0, stepPx.y), 0.0, 1.0));
+  vec4 sD = texture(uTexture, clamp(driftUv - vec2(0.0, stepPx.y), 0.0, 1.0));
+
+  float edgeMask = clamp(1.0 - min(min(sL.a, sR.a), min(sU.a, sD.a)), 0.0, 1.0);
+  vec3 softBloom = (sL.rgb + sR.rgb + sU.rgb + sD.rgb) * 0.25;
+
+  float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+  vec3 lunarTint = vec3(0.557, 0.518, 0.722);
+  vec3 etherealRgb = mix(rgb, mix(rgb * 0.88 + lunarTint * 0.18, softBloom * 1.04, 0.24), 0.44);
+
+  etherealRgb.r = mix(etherealRgb.r, sL.rgb.r / max(sL.a, 0.001), edgeMask * 0.22);
+  etherealRgb.b = mix(etherealRgb.b, sR.rgb.b / max(sR.a, 0.001), edgeMask * 0.22);
+
+  float hiGlow = smoothstep(0.55, 0.95, luma);
+  etherealRgb += mix(uRimColor, vec3(0.96, 0.93, 0.88), 0.45) * (hiGlow * 0.12 + edgeMask * 0.36);
+
+  if (uMorphVeil > 0.005) {
+    float veilPhase = sin(uMorphVeil * 3.14159265);
+    vec2 ringD = (screenUv - vec2(0.175, 0.50)) * vec2(screenAspect, 1.0);
+    float impactRing = exp(-abs(length(ringD) - (1.0 - uMorphVeil) * 0.26) * 26.0);
+    vec3 impactCol = mix(uRimColor, uAccentB, 0.36);
+    etherealRgb += impactCol * (impactRing * 0.78 + edgeMask * 0.72) * veilPhase;
+    etherealRgb += vec3(1.0, 0.96, 0.88) * hiGlow * veilPhase * 0.24;
+  }
+
+  if (uCancelWave > 0.005) {
+    float cancelPhase = sin(uCancelWave * 3.14159265);
+    float washY = mix(0.08, 0.92, 1.0 - uCancelWave);
+    float silkBand = exp(-abs(areaUv.y - washY) * 24.0);
+    float fineMist = noise(vec2(areaUv.x * 16.0, areaUv.y * 8.0 + uTime * 3.0));
+    vec3 dispelCol = mix(lunarTint * 1.35, vec3(0.95, 0.93, 0.98), 0.52);
+    etherealRgb = mix(etherealRgb, etherealRgb * 0.82 + dispelCol * 0.28, silkBand * cancelPhase * 0.65);
+    etherealRgb += dispelCol * (silkBand * (0.55 + 0.35 * fineMist) + edgeMask * 0.48) * cancelPhase;
+  }
+
+  if (uSummon < 0.995) {
+    float edgePhase = sin(summonBuild * 3.14159265) * (1.0 - smoothstep(0.90, 1.0, uSummon));
+    vec3 summonGlow = mix(uRimColor, lunarTint, 0.35) * (0.78 + 0.65 * pow(max(summonStreak, 1e-4), 1.5));
+    etherealRgb = mix(etherealRgb, summonGlow, clamp(edgePhase * 0.78, 0.0, 0.92));
+  }
+
+  float outA = tex.a * mask * 0.92;
+  finalColor = vec4(etherealRgb * outA, outA);
+}
+`;
+
+const closeupFilter = Filter.from({
+  gl: { vertex: defaultFilterVert, fragment: CLOSEUP_MODEL_FRAG },
+  resolution: Math.min(0.85, 840 / Math.max(1, window.innerHeight)),
+  antialias: 'on',
+  resources: {
+    closeupUniforms: {
+      uViewport: { value: new Float32Array([window.innerWidth * dpr, window.innerHeight * dpr]), type: 'vec2<f32>' },
+      uTime: { value: 0, type: 'f32' },
+      uAlpha: { value: 0, type: 'f32' },
+      uSummon: { value: 0, type: 'f32' },
+      uMorphVeil: { value: 0, type: 'f32' },
+      uCancelWave: { value: 0, type: 'f32' },
+      uTexelSize: {
+        value: new Float32Array([1 / Math.max(1, window.innerWidth * 0.365), 1 / Math.max(1, window.innerHeight)]),
+        type: 'vec2<f32>'
+      },
+      uRimColor: { value: new Float32Array([0.78, 0.77, 0.83]), type: 'vec3<f32>' },
+      uAccentB: { value: new Float32Array([0.77, 0.23, 0.24]), type: 'vec3<f32>' }
+    }
+  }
+});
+
+let pixiApp: Application | null = null;
+let mainLayer: Container | null = null;
+let closeupLayer: Container | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let cubismModuleRef: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let closeupModel: any = null;
+let closeupBoundKey = '';
+let closeupInFlightKey = '';
+let closeupLoadToken = 0;
+
+function getCloseupSlotKey(slot: ModelSlot): string {
+  if (!slot.modelUrl) return '';
+  return `${slot === secondarySlot ? 'B' : 'A'}:${slot.modelUrl}:${loadSessionToken}`;
+}
+let modelReady = false;
+let currentMouthOpen = 0;
+let liveWindPush = 0;
+let talentSummonClock = 99;
+let loadSessionToken = 0;
+
+interface WmParam {
+  Id: string;
+  Value: number;
+}
+let wmParams: WmParam[] = [];
+let wmParts: Array<{ id: string }> = [];
+
+function parseTalentHeightCm(talent: TalentProfile): number {
+  const sp = talent.specs.find((s) => /height/i.test(s.label));
+  if (!sp) return 160;
+  const m = sp.value.match(/(\d{2,3}(?:\.\d+)?)/);
+  if (!m) return 160;
+  return THREE.MathUtils.clamp(Number(m[1]), 135, 195);
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) * 0.5;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6;
+  else if (max === gn) h = ((bn - rn) / d + 2) / 6;
+  else h = ((rn - gn) / d + 4) / 6;
+  return [h, s, l];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const col = new THREE.Color().setHSL(((h % 1) + 1) % 1, THREE.MathUtils.clamp(s, 0.22, 0.68), THREE.MathUtils.clamp(l, 0.44, 0.68));
+  return `#${col.getHexString()}`;
+}
+
+async function extractModelSignatureColors(
+  texUrl: string,
+  fallbackA: string,
+  fallbackB: string
+): Promise<[string, string]> {
+  if (!texUrl) return [fallbackA, fallbackB];
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = texUrl;
+    });
+    const sz = 64;
+    const c = document.createElement('canvas');
+    c.width = sz;
+    c.height = sz;
+    const ctx = c.getContext('2d');
+    if (!ctx) return [fallbackA, fallbackB];
+    ctx.drawImage(img, 0, 0, sz, sz);
+    const data = ctx.getImageData(0, 0, sz, sz).data;
+
+    const BINS = 24;
+    const weight = new Float32Array(BINS);
+    const sumH = new Float32Array(BINS);
+    const sumS = new Float32Array(BINS);
+    const sumL = new Float32Array(BINS);
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 140) continue;
+      const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+      if (s < 0.20 || l < 0.16 || l > 0.86) continue;
+      // Gently de-emphasize warm skin tones so hair/outfit signature color wins
+      const isSkin = h > 0.02 && h < 0.11 && l > 0.62 && s < 0.52;
+      const w = (isSkin ? 0.18 : 1.0) * (s * s) * (1.0 - Math.abs(l - 0.54) * 1.15);
+      if (w <= 0) continue;
+      const bin = Math.min(BINS - 1, Math.floor(h * BINS));
+      weight[bin] += w;
+      sumH[bin] += h * w;
+      sumS[bin] += s * w;
+      sumL[bin] += l * w;
+    }
+
+    let bestA = -1;
+    for (let b = 0; b < BINS; b++) {
+      if (weight[b] > 0.25 && (bestA < 0 || weight[b] > weight[bestA])) bestA = b;
+    }
+    if (bestA < 0) return [fallbackA, fallbackB];
+
+    let bestB = -1;
+    for (let b = 0; b < BINS; b++) {
+      const dist = Math.min(Math.abs(b - bestA), BINS - Math.abs(b - bestA));
+      if (dist >= 3 && weight[b] > 0.18 && (bestB < 0 || weight[b] > weight[bestB])) {
+        bestB = b;
+      }
+    }
+
+    const hA = sumH[bestA] / weight[bestA];
+    const sA = Math.min(0.62, Math.max(0.32, sumS[bestA] / weight[bestA] * 0.86));
+    const lA = Math.min(0.66, Math.max(0.50, sumL[bestA] / weight[bestA]));
+    const colA = hslToHex(hA, sA, lA);
+
+    const colB =
+      bestB >= 0
+        ? hslToHex(
+            sumH[bestB] / weight[bestB],
+            Math.min(0.58, Math.max(0.28, (sumS[bestB] / weight[bestB]) * 0.82)),
+            Math.min(0.64, Math.max(0.46, sumL[bestB] / weight[bestB]))
+          )
+        : '#c8c4d4';
+
+    return [colA, colB];
+  } catch {
+    return [fallbackA, fallbackB];
+  }
+}
+
+function measureSlotMetrics(slot: ModelSlot, talent: TalentProfile): void {
+  slot.heightCm = parseTalentHeightCm(talent);
+  if (!slot.model) return;
+  const mh = slot.model.internalModel?.originalHeight || slot.model.height || 2800;
+  const mw = slot.model.internalModel?.originalWidth || slot.model.width || 2000;
+  slot.origWidth = Math.max(300, mw);
+  slot.origHeight = Math.max(300, mh);
+  slot.headTopFrac = 0.08;
+  slot.feetBotFrac = 0.96;
+  slot.widthAspect = THREE.MathUtils.clamp(mw / slot.origHeight, 0.45, 1.5);
+
+  try {
+    const core = slot.model.internalModel?.coreModel;
+    const rawModel = (typeof core?.getModel === 'function' ? core.getModel() : core?._model) as RawCubismModel | undefined;
+    const ci = rawModel?.canvasinfo;
+    const dr = rawModel?.drawables;
+    const cw = ci?.CanvasWidth ?? ci?.canvasWidth ?? 0;
+    const ch = ci?.CanvasHeight ?? ci?.canvasHeight ?? 0;
+    const ox = ci?.CanvasOriginX ?? ci?.canvasOriginX ?? cw * 0.5;
+    const oy = ci?.CanvasOriginY ?? ci?.canvasOriginY ?? ch * 0.5;
+    const ppu = ci?.PixelsPerUnit ?? ci?.pixelsPerUnit ?? 0;
+    if (dr && cw > 0 && ch > 0 && ppu > 0) {
+      let minYFrac = 1.0;
+      let maxYFrac = 0.0;
+      let minXFrac = 1.0;
+      let maxXFrac = 0.0;
+
+      for (let i = 0; i < dr.count; i++) {
+        if ((dr.opacities[i] ?? 0) < 0.05) continue;
+        const vCount = dr.vertexCounts[i] ?? 0;
+        const verts = dr.vertexPositions[i];
+        if (!verts || vCount <= 0) continue;
+        for (let v = 0; v < vCount * 2; v += 2) {
+          const xf = (ox + verts[v] * ppu) / cw;
+          const yf = (oy - verts[v + 1] * ppu) / ch;
+          if (xf < minXFrac) minXFrac = xf;
+          if (xf > maxXFrac) maxXFrac = xf;
+          if (yf < minYFrac) minYFrac = yf;
+          if (yf > maxYFrac) maxYFrac = yf;
+        }
+      }
+
+      if (maxYFrac > minYFrac + 0.25) {
+        slot.headTopFrac = THREE.MathUtils.clamp(minYFrac, 0.01, 0.30);
+        slot.feetBotFrac = THREE.MathUtils.clamp(maxYFrac, 0.72, 1.0);
+        const spanW = Math.max(0.1, (maxXFrac - minXFrac) * cw);
+        const spanH = Math.max(0.1, (maxYFrac - minYFrac) * ch);
+        slot.widthAspect = THREE.MathUtils.clamp(spanW / spanH, 0.45, 1.65);
+      }
+    }
+  } catch {
+    // Keep clean default metrics
+  }
+}
+
+function fitSlotScale(slot: ModelSlot): void {
+  if (!slot.model) return;
+  slot.model.scale.set(1);
+  const mh = slot.model.internalModel?.originalHeight || slot.model.height || 2800;
+  slot.origHeight = Math.max(300, mh);
+  slot.baseScale = window.innerHeight / slot.origHeight;
+}
+
+function fitAllLoadedSlots(): void {
+  fitSlotScale(primarySlot);
+  fitSlotScale(secondarySlot);
+}
+
+function unloadCloseupModel(): void {
+  closeupLoadToken++;
+  closeupInFlightKey = '';
+  closeupBoundKey = '';
+  if (closeupModel) {
+    try {
+      closeupLayer?.removeChild(closeupModel);
+      if (typeof closeupModel.destroy === 'function') closeupModel.destroy();
+    } catch {
+      // Ignore Pixi/Cubism teardown race
+    }
+    closeupModel = null;
+  }
+  if (closeupLayer) closeupLayer.visible = false;
+  closeupVis = 0;
+  closeupSummon = 0;
+  closeupMorphVeil = 0;
+  closeupCancelWave = 0;
+  previewFocusInitialized = false;
+}
+
+function destroyModelSlot(slot: ModelSlot): void {
+  if (slot.model) {
+    try {
+      mainLayer?.removeChild(slot.model);
+      if (typeof slot.model.destroy === 'function') slot.model.destroy();
+    } catch {
+      // Ignore Pixi/Cubism teardown edge cases
+    }
+    slot.model = null;
+  }
+  slot.applyOverridesNow = null;
+  slot.talentId = '';
+  slot.modelUrl = '';
+  slot.resolvedExpressions = [];
+  slot.expressionDefs.clear();
+  slot.expressionWeights.clear();
+  slot.expRegionMap.clear();
+  slot.activeExpSet.clear();
+  slot.lastToggledExpId = '';
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boolean): void {
+  const internal = targetModel.internalModel;
+  const core = internal?.coreModel;
+  const rawModel = (typeof core?.getModel === 'function' ? core.getModel() : core?._model) as RawCubismModel | undefined;
+  if (!rawModel?.parameters || !rawModel?.parts) return;
+
+  const pIds = Array.from(rawModel.parameters.ids, String);
+  const partIds = Array.from(rawModel.parts.ids, String);
+  const findParamIdx = (id: string) => pIds.indexOf(id);
+
+  const restParamValues = new Float32Array(rawModel.parameters.defaultValues);
+  const controlledExpIndices = new Set<number>();
+  for (const params of slot.expressionDefs.values()) {
+    for (const p of params) controlledExpIndices.add(p.idx);
+  }
+
+  const wmTargetNames = new Set<string>(['watermark', ...wmParams.map((w) => w.Id)]);
+  for (const pid of pIds) {
+    if (/water|mark|水印|盗|禁|shui|booth/i.test(pid)) wmTargetNames.add(pid);
+  }
+
+  const wmTargets: Array<{ idx: number; hideVal: number }> = [];
+  for (const name of wmTargetNames) {
+    const idx = findParamIdx(name);
+    if (idx >= 0) {
+      const defV = rawModel.parameters.defaultValues[idx];
+      const minV = rawModel.parameters.minimumValues[idx];
+      const maxV = rawModel.parameters.maximumValues[idx];
+      wmTargets.push({ idx, hideVal: defV === maxV ? minV : maxV });
+    }
+  }
+
+  const hidePartIndices: number[] = [];
+  partIds.forEach((pid, i) => {
+    if (wmParts.some((w) => w.id === pid) || /water|mark|水印|盗|禁|shui|booth|文字|版权/i.test(pid)) {
+      hidePartIndices.push(i);
+    }
+  });
+
+  const breathIdx = findParamIdx('ParamBreath');
+  const angleXIdx = findParamIdx('ParamAngleX');
+  const angleYIdx = findParamIdx('ParamAngleY');
+  const angleZIdx = findParamIdx('ParamAngleZ');
+  const bodyXIdx = findParamIdx('ParamBodyAngleX');
+  const mouthIdx = findParamIdx('ParamMouthOpenY');
+
+  const localWeights = new Map<string, number>();
+  for (const key of slot.expressionDefs.keys()) localWeights.set(key, 0);
+  const phaseOffset = slot === secondarySlot ? 1.35 : 0.0;
+  let lastOverrideTime = performance.now();
+  let updatedInRaw = false;
+
+  const applyOverrides = () => {
+    const nowMs = performance.now();
+    const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastOverrideTime) / 1000));
+    lastOverrideTime = nowMs;
+    const t = nowMs * 0.001 + phaseOffset;
+    const vals = rawModel.parameters.values;
+
+    for (const wt of wmTargets) vals[wt.idx] = wt.hideVal;
+    for (const pIdx of hidePartIndices) rawModel.parts.opacities[pIdx] = 0;
+
+    for (const idx of controlledExpIndices) {
+      vals[idx] = restParamValues[idx];
+    }
+
+    const blendRate = isMainModel ? 7.0 : 6.8;
+    for (const [expId, params] of slot.expressionDefs.entries()) {
+      const targetW = slot.activeExpSet.has(expId) ? 1.0 : 0.0;
+      const prevW = localWeights.get(expId) ?? 0;
+      const w = prevW + (targetW - prevW) * (1 - Math.exp(-dtSec * blendRate));
+      localWeights.set(expId, w);
+      if (isMainModel) slot.expressionWeights.set(expId, w);
+
+      if (w > 0.002) {
+        for (const p of params) {
+          if (p.blend === 'Multiply') {
+            vals[p.idx] *= 1 + (p.value - 1) * w;
+          } else if (p.blend === 'Overwrite') {
+            vals[p.idx] = vals[p.idx] + (p.value - vals[p.idx]) * w;
+          } else {
+            vals[p.idx] += p.value * w;
+          }
+        }
+      }
+    }
+
+    if (breathIdx >= 0) vals[breathIdx] = Math.sin(t * 2.1) * 0.5 + 0.5;
+    if (angleXIdx >= 0) vals[angleXIdx] = Math.sin(t * 1.1) * 4.0;
+    if (angleYIdx >= 0) vals[angleYIdx] = Math.cos(t * 0.9) * 3.0 + (isMainModel ? liveWindPush * 5.0 : 0);
+    if (angleZIdx >= 0) vals[angleZIdx] = Math.sin(t * 0.75) * 2.2 + (isMainModel ? liveWindPush * 2.5 : 0);
+    if (bodyXIdx >= 0) vals[bodyXIdx] = Math.sin(t * 1.1 - 0.4) * 2.0;
+    if (mouthIdx >= 0 && currentMouthOpen > 0.01) {
+      vals[mouthIdx] = currentMouthOpen;
+    }
+  };
+
+  const origRawUpdate = rawModel.update.bind(rawModel);
+  rawModel.update = () => {
+    updatedInRaw = true;
+    applyOverrides();
+    origRawUpdate();
+  };
+
+  if (internal && typeof internal.update === 'function') {
+    const origInternalUpdate = internal.update.bind(internal);
+    internal.update = (dtMs: number, nowMs: number) => {
+      if (!targetModel.visible) return;
+      updatedInRaw = false;
+      origInternalUpdate(dtMs, nowMs);
+      if (!updatedInRaw) {
+        applyOverrides();
+        origRawUpdate();
+      }
+    };
+  }
+
+  if (isMainModel) {
+    slot.applyOverridesNow = () => {
+      applyOverrides();
+      origRawUpdate();
+    };
+  }
+  applyOverrides();
+  origRawUpdate();
+}
+
+async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: number): Promise<void> {
+  if (!pixiApp || !cubismModuleRef) return;
+
+  destroyModelSlot(slot);
+
+  const safeUrl = encodeAssetPath(talent.modelUrl);
+  const baseDir = safeUrl.slice(0, safeUrl.lastIndexOf('/') + 1);
+  const overrideMap = new Map(talent.expressions.map((e) => [e.id.toLowerCase(), e]));
+
+  let expList: ResolvedExpression[] = talent.expressions
+    .filter((e) => e.category !== 'hidden')
+    .map((e, i) => ({
+      id: e.id,
+      label: e.label ? e.label.toUpperCase() : resolveCleanExpressionLabel(e.id, talent.expressions, i),
+      fileUrl: e.file || `expressions/${e.id}.exp3.json`,
+      category: e.category
+    }));
+
+  let primaryTexUrl = '';
+  try {
+    const m3Res = await fetch(safeUrl);
+    if (m3Res.ok) {
+      const m3Json = (await m3Res.json()) as {
+        FileReferences?: {
+          Textures?: string[];
+          Expressions?: Array<{ Name: string; File: string }>;
+        };
+      };
+      const firstTex = m3Json.FileReferences?.Textures?.[0];
+      if (firstTex) {
+        const cleanTex = firstTex.replace(/\\/g, '/');
+        primaryTexUrl =
+          cleanTex.startsWith('http') || cleanTex.startsWith('/')
+            ? encodeAssetPath(cleanTex)
+            : `${baseDir}${encodeAssetPath(cleanTex)}`;
+      }
+      const m3Exps = m3Json.FileReferences?.Expressions ?? [];
+      if (m3Exps.length > 0) {
+        const merged = new Map<string, ResolvedExpression>();
+        m3Exps.forEach((entry, idx) => {
+          const cleanId = entry.Name.replace(/\.exp3\.json$/i, '');
+          const ov = overrideMap.get(cleanId.toLowerCase());
+          if (ov?.category === 'hidden') return;
+          merged.set(cleanId.toLowerCase(), {
+            id: cleanId,
+            label: ov?.label
+              ? ov.label.toUpperCase()
+              : resolveCleanExpressionLabel(cleanId, talent.expressions, idx),
+            fileUrl: entry.File.replace(/\\/g, '/'),
+            category: ov?.category
+          });
+        });
+        for (const extra of expList) {
+          if (!merged.has(extra.id.toLowerCase()) && extra.fileUrl) {
+            merged.set(extra.id.toLowerCase(), extra);
+          }
+        }
+        expList = Array.from(merged.values());
+      }
+    }
+  } catch {
+    // Fallback to manifest/configured expressions
+  }
+
+  if (token !== loadSessionToken) return;
+
+  const model = await cubismModuleRef.Live2DModel.from(safeUrl, {
+    autoFocus: false,
+    autoHitTest: false,
+    textureOptions: { lod: 'single-auto' }
+  });
+
+  if (token !== loadSessionToken) {
+    if (typeof model.destroy === 'function') model.destroy();
+    return;
+  }
+
+  model.visible = false;
+  model.anchor.set(0.5, 0.20);
+  model.filters = [];
+  (mainLayer ?? pixiApp.stage).addChild(model);
+
+  slot.talentId = talent.id;
+  slot.modelUrl = safeUrl;
+  slot.model = model;
+  slot.resolvedExpressions = expList;
+
+  try {
+    void model.motion('Idle', 0);
+  } catch {
+    // Procedural idle motion handles breathing & sway
+  }
+
+  const internalMain = model.internalModel;
+  const coreMain = internalMain?.coreModel;
+  const rawMain = (typeof coreMain?.getModel === 'function' ? coreMain.getModel() : coreMain?._model) as RawCubismModel | undefined;
+
+  if (rawMain?.parameters) {
+    const pIds = Array.from(rawMain.parameters.ids, String);
+    await Promise.all(
+      expList.map(async (exp) => {
+        slot.expressionWeights.set(exp.id, 0);
+        try {
+          const expPath =
+            exp.fileUrl.startsWith('http') || exp.fileUrl.startsWith('/')
+              ? encodeAssetPath(exp.fileUrl)
+              : `${baseDir}${encodeAssetPath(exp.fileUrl)}`;
+          const er = await fetch(expPath);
+          if (!er.ok) return;
+          const ej = (await er.json()) as { Parameters?: Array<{ Id: string; Value: number; Blend?: string }> };
+          const list: ParsedExpParam[] = [];
+          for (const p of ej.Parameters ?? []) {
+            const idx = pIds.indexOf(p.Id);
+            if (idx >= 0) {
+              list.push({ idx, value: p.Value, blend: p.Blend ?? 'Add' });
+            }
+          }
+          slot.expressionDefs.set(exp.id, list);
+        } catch {
+          // Ignore missing exp file
+        }
+      })
+    );
+  }
+
+  if (token !== loadSessionToken) return;
+
+  const [autoA, autoB] = await extractModelSignatureColors(
+    primaryTexUrl || encodeAssetPath(talent.iconUrl),
+    talent.accentA,
+    talent.accentB
+  );
+  if (token !== loadSessionToken) return;
+  slot.autoAccentA = autoA;
+  slot.autoAccentB = autoB;
+
+  // Measure EXACT per-expression drawable changes BEFORE wrapping rawMain.update()
+  // so test parameters evaluate directly inside native Cubism Core at full 1.0 weight!
+  measureSlotMetrics(slot, talent);
+  const mw = slot.origWidth;
+  const mh = slot.origHeight;
+  const faceFallbackCy = (slot.headTopFrac + 0.14 - 0.20) * mh;
+  const minSafeCy = (slot.headTopFrac - 0.02 - 0.20) * mh;
+  const maxSafeCy = (Math.min(slot.feetBotFrac, 0.88) - 0.20) * mh;
+
+  const ci = rawMain?.canvasinfo;
+  const dr = rawMain?.drawables;
+  const cw = ci?.CanvasWidth ?? ci?.canvasWidth ?? 0;
+  const ch = ci?.CanvasHeight ?? ci?.canvasHeight ?? 0;
+  const ox = ci?.CanvasOriginX ?? ci?.canvasOriginX ?? cw * 0.5;
+  const oy = ci?.CanvasOriginY ?? ci?.canvasOriginY ?? ch * 0.5;
+  const ppu = ci?.PixelsPerUnit ?? ci?.pixelsPerUnit ?? 0;
+
+  if (rawMain && dr && cw > 0 && ch > 0 && ppu > 0) {
+    const restVals = new Float32Array(rawMain.parameters.defaultValues);
+    const scaleX = mw / cw;
+    const scaleY = mh / ch;
+
+    rawMain.parameters.values.set(restVals);
+    rawMain.update();
+
+    const getDrawableSummary = () => {
+      const ops = new Float32Array(dr.count);
+      const x0 = new Float32Array(dr.count);
+      const x1 = new Float32Array(dr.count);
+      const y0 = new Float32Array(dr.count);
+      const y1 = new Float32Array(dr.count);
+      for (let i = 0; i < dr.count; i++) {
+        ops[i] = dr.opacities[i] ?? 0;
+        const vc = dr.vertexCounts[i] ?? 0;
+        const vp = dr.vertexPositions[i];
+        if (!vp || vc <= 0) continue;
+        let lxMin = 1e9;
+        let lxMax = -1e9;
+        let lyMin = 1e9;
+        let lyMax = -1e9;
+        for (let v = 0; v < vc * 2; v += 2) {
+          const px = (ox + vp[v] * ppu) * scaleX - mw * 0.5;
+          const py = (oy - vp[v + 1] * ppu) * scaleY - mh * 0.20;
+          if (px < lxMin) lxMin = px;
+          if (px > lxMax) lxMax = px;
+          if (py < lyMin) lyMin = py;
+          if (py > lyMax) lyMax = py;
+        }
+        x0[i] = lxMin;
+        x1[i] = lxMax;
+        y0[i] = lyMin;
+        y1[i] = lyMax;
+      }
+      return { ops, x0, x1, y0, y1 };
+    };
+
+    const rest = getDrawableSummary();
+    const minVals = rawMain.parameters.minimumValues;
+    const maxVals = rawMain.parameters.maximumValues;
+
+    for (const exp of expList) {
+      const params = slot.expressionDefs.get(exp.id);
+      if (params && params.length > 0) {
+        rawMain.parameters.values.set(restVals);
+        for (const p of params) {
+          let nextVal = rawMain.parameters.values[p.idx];
+          if (p.blend === 'Multiply') nextVal *= p.value;
+          else if (p.blend === 'Overwrite') nextVal = p.value;
+          else nextVal += p.value;
+          rawMain.parameters.values[p.idx] = THREE.MathUtils.clamp(
+            nextVal,
+            minVals[p.idx] ?? -1e6,
+            maxVals[p.idx] ?? 1e6
+          );
+        }
+        rawMain.update();
+        const after = getDrawableSummary();
+
+        // Pass 1: prioritize pieces that visibly appeared or disappeared (opacity delta > 0.05)
+        // Pass 2: if pure facial/mouth/brow deformation, use bounding-box edge displacement
+        const collectRegion = (opacityOnly: boolean) => {
+          let wSum = 0;
+          let wCx = 0;
+          let wCy = 0;
+          let bMinX = 1e9;
+          let bMaxX = -1e9;
+          let bMinY = 1e9;
+          let bMaxY = -1e9;
+
+          for (let i = 0; i < dr.count; i++) {
+            const opDiff = Math.abs(after.ops[i] - rest.ops[i]);
+            const visibleEither = Math.max(after.ops[i], rest.ops[i]) > 0.08;
+            const boxDelta = visibleEither
+              ? (Math.abs(after.x0[i] - rest.x0[i]) +
+                  Math.abs(after.x1[i] - rest.x1[i]) +
+                  Math.abs(after.y0[i] - rest.y0[i]) +
+                  Math.abs(after.y1[i] - rest.y1[i])) /
+                mh
+              : 0;
+
+            const hit = opacityOnly ? opDiff > 0.05 : boxDelta > 0.0035;
+            if (!hit) continue;
+
+            const useAfter = after.ops[i] >= rest.ops[i];
+            const dX0 = useAfter ? after.x0[i] : rest.x0[i];
+            const dX1 = useAfter ? after.x1[i] : rest.x1[i];
+            const dY0 = useAfter ? after.y0[i] : rest.y0[i];
+            const dY1 = useAfter ? after.y1[i] : rest.y1[i];
+            const dW = Math.max(1, dX1 - dX0);
+            const dH = Math.max(1, dY1 - dY0);
+            if (dW > mw * 0.90 && dH > mh * 0.90) continue;
+
+            const wt = opacityOnly ? opDiff * (0.4 + Math.min(2.0, (dW * dH) / (mw * mh * 0.04))) : boxDelta * 25.0;
+            wSum += wt;
+            wCx += ((dX0 + dX1) * 0.5) * wt;
+            wCy += ((dY0 + dY1) * 0.5) * wt;
+            if (dX0 < bMinX) bMinX = dX0;
+            if (dX1 > bMaxX) bMaxX = dX1;
+            if (dY0 < bMinY) bMinY = dY0;
+            if (dY1 > bMaxY) bMaxY = dY1;
+          }
+          return { wSum, wCx, wCy, bMinX, bMaxX, bMinY, bMaxY };
+        };
+
+        let found = collectRegion(true);
+        if (found.wSum <= 0.01) found = collectRegion(false);
+
+        if (found.wSum > 0.01 && found.bMaxY > found.bMinY) {
+          const rawCx = THREE.MathUtils.clamp(found.wCx / found.wSum, -mw * 0.24, mw * 0.24);
+          const rawCy = THREE.MathUtils.clamp(found.wCy / found.wSum, minSafeCy, maxSafeCy);
+          const span = THREE.MathUtils.clamp(
+            Math.max(found.bMaxX - found.bMinX, found.bMaxY - found.bMinY) * 1.38,
+            mh * 0.21,
+            mh * 0.46
+          );
+          slot.expRegionMap.set(exp.id, {
+            lx0: rawCx - span * 0.5,
+            ly0: rawCy - span * 0.5,
+            lx1: rawCx + span * 0.5,
+            ly1: rawCy + span * 0.5,
+            cxLocal: rawCx,
+            cyLocal: rawCy,
+            spanLocal: span,
+            area: span * span
+          });
+          continue;
+        }
+      }
+
+      const span = mh * 0.25;
+      slot.expRegionMap.set(exp.id, {
+        lx0: -span * 0.5,
+        ly0: faceFallbackCy - span * 0.5,
+        lx1: span * 0.5,
+        ly1: faceFallbackCy + span * 0.5,
+        cxLocal: 0,
+        cyLocal: faceFallbackCy,
+        spanLocal: span,
+        area: span * span
+      });
+    }
+
+    rawMain.parameters.values.set(restVals);
+    rawMain.update();
+  }
+
+  attachCubismHooks(model, slot, true);
+  measureSlotMetrics(slot, talent);
+  fitSlotScale(slot);
+}
+
+async function mountModelsForCurrentMode(): Promise<void> {
+  if (!pixiApp || !cubismModuleRef) return;
+  const token = ++loadSessionToken;
+
+  unloadCloseupModel();
+  live2dCanvas.style.opacity = '0';
+
+  if (isHubView()) {
+    // Preload the active Agency roster talent quietly; start uDissolve = 0 so zero 1-frame static flash occurs
+    destroyModelSlot(secondarySlot);
+    if (activeTalent) {
+      if (primarySlot.talentId !== activeTalent.id || !primarySlot.model) {
+        await loadSlotModel(primarySlot, activeTalent, token);
+      }
+    }
+    if (token !== loadSessionToken) return;
+    const cuHub = showcaseFilter.resources.charUniforms.uniforms as { uDissolve: number };
+    cuHub.uDissolve = 0.0;
+    const onHubTalentStage = targetStage === 1;
+    if (primarySlot.model) {
+      primarySlot.applyOverridesNow?.();
+      primarySlot.model.visible = onHubTalentStage;
+    }
+    if (mainLayer) mainLayer.visible = onHubTalentStage;
+    live2dCanvas.style.display = onHubTalentStage ? 'block' : 'none';
+    live2dCanvas.style.opacity = onHubTalentStage ? '1' : '0';
+    syncStageZeroAccent();
+    talentSummonClock = 0;
+    fitAllLoadedSlots();
+    if (onHubTalentStage) pixiApp.render();
+    return;
+  }
+
+  live2dCanvas.style.display = 'block';
+  if (mainLayer) mainLayer.visible = true;
+
+  if (activeMode === 'duo') {
+    const [pA, pB] = getDuoPartners();
+    await Promise.all([loadSlotModel(primarySlot, pA, token), loadSlotModel(secondarySlot, pB, token)]);
+  } else {
+    destroyModelSlot(secondarySlot);
+    if (primarySlot.talentId !== activeTalent.id || !primarySlot.model) {
+      await loadSlotModel(primarySlot, activeTalent, token);
+    }
+  }
+
+  if (token !== loadSessionToken) return;
+
+  if (activeMode === 'duo') {
+    // Both partners start visible for the twin-flank cinematic Duo intro
+    if (primarySlot.model) {
+      primarySlot.model.visible = true;
+      primarySlot.model.alpha = 1;
+    }
+    if (secondarySlot.model) {
+      secondarySlot.model.visible = true;
+      secondarySlot.model.alpha = 1;
+    }
+  } else {
+    if (primarySlot.model) {
+      primarySlot.model.visible = true;
+      primarySlot.model.alpha = 1;
+    }
+    if (secondarySlot.model) secondarySlot.model.visible = false;
+  }
+
+  syncStageZeroAccent();
+  const cuBoot = showcaseFilter.resources.charUniforms.uniforms as { uDissolve: number };
+  cuBoot.uDissolve = 0.0;
+  talentSummonClock = 0;
+  heroCycleClock = 0;
+  fitAllLoadedSlots();
+  pixiApp.render();
+  live2dCanvas.style.opacity = '1';
+  s1PanelLayer.redraw();
+}
+
+async function ensureCloseupModelLoaded(slot: ModelSlot): Promise<void> {
+  if (!pixiApp || !cubismModuleRef || !slot.modelUrl) return;
+  const desiredKey = getCloseupSlotKey(slot);
+  if (!desiredKey) return;
+  if (closeupModel && closeupBoundKey === desiredKey) return;
+  if (closeupInFlightKey === desiredKey) return;
+
+  const myToken = ++closeupLoadToken;
+  closeupInFlightKey = desiredKey;
+  const targetUrl = slot.modelUrl;
+
+  try {
+    const model2 = await cubismModuleRef.Live2DModel.from(targetUrl, {
+      autoFocus: false,
+      autoHitTest: false,
+      textureOptions: { lod: 'single-auto' }
+    });
+
+    const currentKey = getCloseupSlotKey(getActiveFormSlot());
+    if (
+      myToken !== closeupLoadToken ||
+      currentKey !== desiredKey ||
+      !pixiApp ||
+      targetStage !== 1 ||
+      activePhase !== 'live' ||
+      isHubView()
+    ) {
+      try {
+        if (typeof model2.destroy === 'function') model2.destroy();
+      } catch {
+        // Ignore cancelled load cleanup
+      }
+      return;
+    }
+
+    if (closeupModel) {
+      try {
+        closeupLayer?.removeChild(closeupModel);
+        if (typeof closeupModel.destroy === 'function') closeupModel.destroy();
+      } catch {
+        // Ignore old closeup teardown
+      }
+      closeupModel = null;
+    }
+
+    model2.visible = false;
+    model2.anchor.set(0.5, 0.20);
+    model2.filters = [];
+    try {
+      void model2.motion('Idle', 0);
+    } catch {
+      // Procedural breathing handles idle
+    }
+    attachCubismHooks(model2, slot, false);
+    (closeupLayer ?? pixiApp.stage).addChild(model2);
+    closeupModel = model2;
+    closeupBoundKey = desiredKey;
+    previewFocusInitialized = false;
+
+    if (slot.activeExpSet.size > 0) {
+      closeupSummon = Math.max(closeupSummon, 0.08);
+      closeupMorphVeil = 1.0;
+    }
+  } finally {
+    if (closeupInFlightKey === desiredKey) {
+      closeupInFlightKey = '';
+    }
+  }
+}
+
+function buildSynthesizedTalent(entry: ManifestModelEntry, idx: number): TalentProfile {
+  const base = SITE_CONFIG.agency.talents[idx % SITE_CONFIG.agency.talents.length];
+  const rawName = (entry.name || entry.folder || entry.id || `TALENT ${idx + 1}`).trim();
+  const cleanTokens = rawName.replace(/[^A-Za-z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const firstName = (cleanTokens[0] || `TALENT`).toUpperCase();
+  const lastName = (cleanTokens[1] || String.fromCharCode(65 + (idx % 26))).toUpperCase();
+  const modelUrl = encodeAssetPath(entry.modelUrl || entry.model3Url || base.modelUrl);
+  const iconUrl = encodeAssetPath(entry.iconUrl || '');
+
+  return {
+    ...base,
+    id: (entry.id || rawName).toLowerCase().replace(/\s+/g, '-'),
+    folderMatch: (entry.folder || entry.name || '').toLowerCase(),
+    modelUrl,
+    iconUrl,
+    firstName,
+    lastName,
+    expressions: (entry.expressions ?? []).map((exp, eIdx) => {
+      const rawId = typeof exp === 'string' ? exp : exp.id || exp.name || exp.Name || `expr_${eIdx}`;
+      const cleanId = rawId.replace(/\.exp3\.json$/i, '');
+      return { id: cleanId, label: resolveCleanExpressionLabel(cleanId, undefined, eIdx) };
+    })
+  };
+}
+
+async function syncModelsFromManifest(): Promise<void> {
+  try {
+    const res = await fetch('/models-manifest.json');
+    if (!res.ok) return;
+    const raw = (await res.json()) as ManifestModelEntry[] | { models?: ManifestModelEntry[] };
+    const entries = Array.isArray(raw) ? raw : Array.isArray(raw.models) ? raw.models : [];
+    if (entries.length === 0) return;
+
+    const templates = SITE_CONFIG.agency.talents.map((t) => ({ ...t }));
+    const usedEntryIdx = new Set<number>();
+    const merged: TalentProfile[] = [];
+
+    // Respect the exact order configured in SITE_CONFIG / site-data.json first
+    templates.forEach((tpl) => {
+      const entryIdx = entries.findIndex((entry, idx) => {
+        if (usedEntryIdx.has(idx)) return false;
+        const haystack = `${entry.id ?? ''} ${entry.folder ?? ''} ${entry.name ?? ''} ${entry.modelUrl ?? ''} ${entry.model3Url ?? ''}`.toLowerCase();
+        if (entry.id && entry.id.toLowerCase() === tpl.id.toLowerCase()) return true;
+        if (tpl.folderMatch && haystack.includes(tpl.folderMatch.toLowerCase())) return true;
+        return false;
+      });
+      if (entryIdx < 0) return;
+      usedEntryIdx.add(entryIdx);
+      const entry = entries[entryIdx];
+      const rawModelUrl = entry.modelUrl || entry.model3Url || '';
+      const rawIconUrl = typeof entry.iconUrl === 'string' ? entry.iconUrl : '';
+      const ovById = new Map(tpl.expressions.map((o) => [o.id.toLowerCase(), o]));
+      const manifestExps =
+        Array.isArray(entry.expressions) && entry.expressions.length > 0
+          ? entry.expressions.map((ex, i) => {
+              const rId = typeof ex === 'string' ? ex : ex.id || ex.name || ex.Name || `expr_${i}`;
+              const cleanId = rId.replace(/\.exp3\.json$/i, '');
+              const rFile = typeof ex === 'string' ? undefined : ex.file || ex.File;
+              const ov = ovById.get(cleanId.toLowerCase());
+              return {
+                id: cleanId,
+                label: ov?.label
+                  ? ov.label.toUpperCase()
+                  : resolveCleanExpressionLabel(cleanId, tpl.expressions, i),
+                category: ov?.category,
+                file: rFile || ov?.file
+              };
+            })
+          : tpl.expressions;
+
+      merged.push({
+        ...tpl,
+        modelUrl: encodeAssetPath(rawModelUrl || tpl.modelUrl),
+        iconUrl: encodeAssetPath(rawIconUrl),
+        expressions: manifestExps
+      });
+    });
+
+    // Append any newly dropped folders not yet listed in config
+    entries.forEach((entry, eIdx) => {
+      if (usedEntryIdx.has(eIdx)) return;
+      merged.push(buildSynthesizedTalent(entry, merged.length));
+    });
+
+    const hiddenSet = new Set(SITE_CONFIG.agency.hiddenModelIds ?? []);
+    const visibleMerged = merged.filter((t) => !hiddenSet.has(t.id));
+    const finalRoster = visibleMerged.length > 0 ? visibleMerged : merged;
+
+    if (finalRoster.length > 0) {
+      resolvedTalents = finalRoster;
+      activeTalentIdx = 0;
+      activeTalent = resolvedTalents[0];
+      loadedSchedule = [...activeTalent.schedule];
+      rebuildAgencyRosterStrip();
+      rebuildDuoSwitcher();
+      hubOverviewLayer.redraw();
+      hubTalentsInfoLayer.redraw();
+      layoutMargins();
+    }
+  } catch {
+    // Fallback gracefully to SITE_CONFIG defaults
+  }
+}
+
+async function loadRuntimeSiteData(): Promise<void> {
+  try {
+    const res = await fetch('/site-data.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const ext = (await res.json()) as Partial<SiteConfig>;
+
+    if (ext.mode) SITE_CONFIG.mode = ext.mode;
+    if (typeof ext.showModePreviewToggle === 'boolean') {
+      SITE_CONFIG.showModePreviewToggle = ext.showModePreviewToggle;
+    }
+    if (ext.phase) SITE_CONFIG.phase = ext.phase;
+    if (typeof ext.showPhasePreviewToggle === 'boolean') {
+      SITE_CONFIG.showPhasePreviewToggle = ext.showPhasePreviewToggle;
+    }
+    if (ext.debutTimestamp) SITE_CONFIG.debutTimestamp = ext.debutTimestamp;
+    if (ext.materialTheme) SITE_CONFIG.materialTheme = ext.materialTheme;
+    if (ext.customColors) SITE_CONFIG.customColors = { ...SITE_CONFIG.customColors, ...ext.customColors };
+    if (ext.talent) {
+      SITE_CONFIG.talent = {
+        ...SITE_CONFIG.talent,
+        ...ext.talent,
+        affiliation: {
+          ...SITE_CONFIG.talent.affiliation,
+          ...(ext.talent.affiliation ?? {})
+        }
+      };
+    }
+    if (ext.creator) {
+      SITE_CONFIG.creator = { ...SITE_CONFIG.creator, ...ext.creator };
+      if (/^HIRE ON CONTRA$/i.test(SITE_CONFIG.creator.commissionLabel || '')) {
+        SITE_CONFIG.creator.commissionLabel = 'COMMISSION ON CONTRA';
+      }
+    }
+    if (ext.duo) {
+      SITE_CONFIG.duo = { ...SITE_CONFIG.duo, ...ext.duo };
+      if (/SYNCHRONIZED STAGE|SPOTLIGHT STAGE/i.test(SITE_CONFIG.duo.unitTitle || '')) {
+        SITE_CONFIG.duo.unitTitle = 'OFFICIAL DUO';
+      }
+    }
+    if (ext.agency) {
+      SITE_CONFIG.agency = {
+        ...SITE_CONFIG.agency,
+        ...ext.agency,
+        introSummary:
+          Array.isArray(ext.agency.introSummary) && ext.agency.introSummary.length > 0
+            ? ext.agency.introSummary
+            : SITE_CONFIG.agency.introSummary,
+        overviewSpecs:
+          Array.isArray(ext.agency.overviewSpecs) && ext.agency.overviewSpecs.length > 0
+            ? ext.agency.overviewSpecs
+            : SITE_CONFIG.agency.overviewSpecs,
+        news:
+          Array.isArray(ext.agency.news) && ext.agency.news.length > 0
+            ? ext.agency.news
+            : SITE_CONFIG.agency.news,
+        officialLinks:
+          Array.isArray(ext.agency.officialLinks) && ext.agency.officialLinks.length > 0
+            ? ext.agency.officialLinks
+            : SITE_CONFIG.agency.officialLinks,
+        talents:
+          Array.isArray(ext.agency.talents) && ext.agency.talents.length > 0
+            ? ext.agency.talents
+            : SITE_CONFIG.agency.talents
+      };
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const qMode = urlParams.get('mode');
+    if (
+      SITE_CONFIG.showModePreviewToggle &&
+      (qMode === 'solo' || qMode === 'duo' || qMode === 'agency')
+    ) {
+      SITE_CONFIG.mode = qMode;
+    }
+    const qPhase = urlParams.get('phase');
+    if (
+      SITE_CONFIG.showPhasePreviewToggle &&
+      (qPhase === 'live' || qPhase === 'predebut')
+    ) {
+      SITE_CONFIG.phase = qPhase;
+    }
+
+    activeMode = SITE_CONFIG.mode;
+    activePhase = resolveInitialPhase();
+    agencyLayer = activeMode === 'agency' ? 'hub' : 'talent';
+    smoothSilhouette = activePhase === 'predebut' ? 1.0 : 0.0;
+
+    if (SITE_CONFIG.customColors?.obsidian) {
+      document.body.style.backgroundColor = SITE_CONFIG.customColors.obsidian;
+    }
+    if (SITE_CONFIG.customColors?.gold && !/^#d6b26b$/i.test(SITE_CONFIG.customColors.gold)) {
+      STAGE_THEMES[3].a.set(SITE_CONFIG.customColors.gold);
+      STAGE_THEMES[1].b.set(SITE_CONFIG.customColors.gold);
+      STAGE_THEMES[2].b.set(SITE_CONFIG.customColors.gold);
+    }
+    if (SITE_CONFIG.customColors?.cinnabar) {
+      STAGE_THEMES[2].a.set(SITE_CONFIG.customColors.cinnabar);
+    }
+    if (SITE_CONFIG.customColors?.wisteria) {
+      STAGE_THEMES[1].a.set(SITE_CONFIG.customColors.wisteria);
+      STAGE_THEMES[3].b.set(SITE_CONFIG.customColors.wisteria);
+    }
+
+    if (phaseToggleBtn) phaseToggleBtn.hidden = !SITE_CONFIG.showPhasePreviewToggle;
+    modeToggleBtn.hidden = !SITE_CONFIG.showModePreviewToggle;
+    topLeftDock.hidden = !SITE_CONFIG.showPhasePreviewToggle && !SITE_CONFIG.showModePreviewToggle;
+    creatorNotch.hidden = SITE_CONFIG.creator.showCreatorNotch === false;
+
+    const unifiedLink = creatorNotch.querySelector('.cn-inline') as HTMLAnchorElement | undefined;
+    if (unifiedLink) {
+      unifiedLink.href = SITE_CONFIG.creator.commissionUrl || SITE_CONFIG.creator.portfolioUrl;
+      const pEl = unifiedLink.querySelector('.cm-prefix');
+      const fEl = unifiedLink.querySelector('.cm-first');
+      const lEl = unifiedLink.querySelector('.cm-last');
+      const lbEl = unifiedLink.querySelector('.cn-cta-label');
+      if (pEl) pEl.textContent = SITE_CONFIG.creator.creditPrefix;
+      if (fEl) fEl.textContent = SITE_CONFIG.creator.nameFirst;
+      if (lEl) lEl.textContent = SITE_CONFIG.creator.nameLast;
+      if (lbEl) lbEl.textContent = SITE_CONFIG.creator.commissionLabel;
+    }
+    const demoNoteEl = creatorNotch.querySelector('.cn-demo-note') as HTMLElement | null;
+    if (demoNoteEl) {
+      demoNoteEl.hidden = !SITE_CONFIG.showModePreviewToggle && !SITE_CONFIG.showPhasePreviewToggle;
+    }
+    syncDockLabels();
+  } catch {
+    // Use built-in SITE_CONFIG defaults
+  }
+}
+
+async function bootLive2D(): Promise<void> {
+  pixiApp = new Application();
+
+  // Parallelize config JSONs, Pixi WebGL init, and Cubism module import so zero sequential waterfall!
+  const pixiInitPromise = pixiApp.init({
+    canvas: live2dCanvas,
+    resizeTo: window,
+    preference: 'webgl',
+    backgroundAlpha: 0,
+    autoDensity: true,
+    resolution: dpr,
+    antialias: !isLowPowerDevice,
+    preserveDrawingBuffer: false
+  });
+  const cubismImportPromise = import('untitled-pixi-live2d-engine/cubism');
+  const fontsReadyPromise = Promise.all([
+    document.fonts.load('700 42px "Barlow Condensed"').catch(() => undefined),
+    document.fonts.load('600 35px "Barlow"').catch(() => undefined),
+    document.fonts.load('800 64px "M PLUS 1"').catch(() => undefined),
+    document.fonts.load('700 64px "Zen Kaku Gothic New"').catch(() => undefined)
+  ]);
+
+  // Fetch site-data.json first, then manifest + optional overrides in parallel
+  await loadRuntimeSiteData();
+  await Promise.all([
+    syncModelsFromManifest(),
+    fetch('/model-path.json')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg) => {
+        if (cfg && Array.isArray(cfg.wmParams)) wmParams = cfg.wmParams;
+        if (cfg && Array.isArray(cfg.wmParts)) wmParts = cfg.wmParts;
+      })
+      .catch(() => undefined),
+    loadedSchedule.length === 0
+      ? fetch('/schedule.json')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((parsed) => {
+            if (Array.isArray(parsed) && parsed.length > 0) loadedSchedule = parsed as ScheduleItem[];
+          })
+          .catch(() => undefined)
+      : Promise.resolve()
+  ]);
+  syncStageZeroAccent();
+
+  const [, cubismPkg] = await Promise.all([pixiInitPromise, cubismImportPromise]);
+  cubismModuleRef = cubismPkg;
+
+  pixiApp.ticker.stop();
+  Ticker.shared.maxFPS = isLowPowerDevice ? 60 : 100;
+
+  closeupLayer = new Container();
+  closeupLayer.visible = false;
+  closeupLayer.filters = [closeupFilter];
+  closeupLayer.filterArea = new Rectangle(0, 0, Math.max(64, Math.round(window.innerWidth * 0.365)), window.innerHeight);
+
+  mainLayer = new Container();
+  mainLayer.filters = [showcaseFilter];
+  mainLayer.filterArea = new Rectangle(0, 0, window.innerWidth, window.innerHeight);
+
+  pixiApp.stage.addChild(closeupLayer);
+  pixiApp.stage.addChild(mainLayer);
+
+  extensions.add(cubismPkg.Live2DPlugin);
+  cubismPkg.configureCubismSDK({ memorySizeMB: isLowPowerDevice || isPortrait ? 84 : 192 });
+
+  // Kick off Live2D model + texture download IMMEDIATELY while fonts & UI textures prepare!
+  const modelMountPromise = mountModelsForCurrentMode();
+
+  // Wait up to 650ms for fonts so 4G font downloads never stall first paint; re-redraw cleanly if they arrive later
+  let fontsResolved = false;
+  await Promise.race([
+    fontsReadyPromise.then(() => {
+      fontsResolved = true;
+    }),
+    new Promise((resolve) => setTimeout(resolve, 650))
+  ]);
+
+  const redrawVisibleUi = () => {
+    for (const mg of morphGlyphs) mg.redraw();
+    for (const dm of duoMemberGlyphs) dm.redraw();
+    for (const jg of jpGlyphs) jg.redraw();
+    affilLayer.redraw();
+    bgTimerLayer.redraw();
+    navLayer.redraw();
+    introLabelLayer.redraw();
+    s0MetaLayer.redraw();
+    if (activeMode === 'agency') {
+      agencyIntroSubLayer.redraw();
+      agencyIntroLayer.redraw();
+      hubOverviewLayer.redraw();
+      hubTalentsInfoLayer.redraw();
+      hubBroadcastLayer.redraw();
+      hubBroadcastRightLayer.redraw();
+      hubOfficialLayer.redraw();
+      hubRosterRedraw?.();
+    }
+  };
+
+  const heroNames = getHeroDisplayNames();
+  rebuildHeroNameMeshes(heroNames.first, heroNames.last);
+  layoutMargins();
+  redrawVisibleUi();
+
+  // Compile ONLY currently active scenes on boot to eliminate the 1.5s main-thread freeze
+  for (const t of wallTexturesToPrewarm) {
+    renderer.initTexture(t);
+  }
+  talentUiGroup.visible = !isHubView();
+  hubUiGroup.visible = isHubView();
+  pbrVideoBox.visible = false;
+  pbrSlabMaterial.opacity = 0;
+  videoShaderMat.uniforms.uOpacity.value = 0;
+  wallMat.uniforms.uBgTimerAlpha.value = 0;
+  introLabelMat.uniforms.uVis.value = 0;
+  affilMat.uniforms.uVis.value = 0;
+  s0MetaMat.uniforms.uVis.value = 0;
+  for (const jg of jpGlyphs) jg.mat.uniforms.uVis.value = 0;
+  agencyIntroSubMesh.visible = false;
+  agencyIntroSubMat.uniforms.uVis.value = 0;
+  agencyHeroTitleMesh.visible = false;
+  agencyHeroTitleMat.uniforms.uVis.value = 0;
+  for (const tr of agencyTitleTrails) {
+    tr.mesh.visible = false;
+    tr.mat.uniforms.uVis.value = 0;
+  }
+  agencyFxMesh.visible = false;
+  agencyFxMat.uniforms.uWarp.value = 0;
+  agencyFxMat.uniforms.uImpact.value = 0;
+  hubOverviewMat.uniforms.uVis.value = 0;
+  hubTalentsInfoMat.uniforms.uVis.value = 0;
+  hubBroadcastMat.uniforms.uVis.value = 0;
+  hubBroadcastRightMat.uniforms.uVis.value = 0;
+  hubOfficialMat.uniforms.uVis.value = 0;
+  for (const mg of morphGlyphs) mg.mat.uniforms.uVis.value = 0;
+  for (const p of laterStagePanels) p.mat.uniforms.uVis.value = 0;
+
+  renderer.compile(wallScene, orthoCam);
+  renderer.compile(bgSmokeScene, bgSmokeCam);
+  if (activeMode === 'duo') renderer.compile(duoSplineScene, orthoCam);
+  if (activeMode === 'agency') renderer.compile(agencyArchScene, agencyArchCam);
+  fxRenderer.compile(uiScene, uiCam);
+  fxRenderer.compile(fxScene, fxCam);
+
+  await modelMountPromise;
+  modelReady = true;
+
+  // Defer off-stage panels & PBR video box prewarming to idle frames AFTER first interactive paint
+  const warmDeferred = () => {
+    videoFaceLayer.redraw();
+    s1PanelLayer.redraw();
+    s2PanelLayer.redraw();
+    s3PanelLayer.redraw();
+    if (activeMode !== 'agency') {
+      agencyIntroSubLayer.redraw();
+      agencyIntroLayer.redraw();
+      hubOverviewLayer.redraw();
+      hubTalentsInfoLayer.redraw();
+      hubBroadcastLayer.redraw();
+      hubBroadcastRightLayer.redraw();
+      hubOfficialLayer.redraw();
+      hubRosterRedraw?.();
+    }
+    for (const t of allTexturesToPrewarm) {
+      fxRenderer.initTexture(t);
+    }
+    fxRenderer.compile(pbrScene, uiCam);
+  };
+  const winIdle = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
+  if (typeof winIdle.requestIdleCallback === 'function') {
+    winIdle.requestIdleCallback(warmDeferred, { timeout: 1400 });
+  } else {
+    setTimeout(warmDeferred, 320);
+  }
+
+  if (!fontsResolved) {
+    void fontsReadyPromise.then(() => {
+      redrawVisibleUi();
+      videoFaceLayer.redraw();
+      s1PanelLayer.redraw();
+      s2PanelLayer.redraw();
+      s3PanelLayer.redraw();
+    });
+  }
+}
+
+void bootLive2D();
+
+// ============================================================================
+// 7. MODE SWITCHING (SOLO / DUO / AGENCY), NAVIGATION, DOCK & INTERACTION
+// ============================================================================
+let smoothStage = 0;
+let transPulse = 1.0;
+let smoothSilhouette = activePhase === 'predebut' ? 1.0 : 0.0;
+
+const STAGE_THEMES = [
+  { a: new THREE.Color('#c8c4d4'), b: new THREE.Color('#7b829e'), amb: [0.07, 0.07, 0.10] as const, dir: [-0.55, -0.60] as const },
+  { a: new THREE.Color('#7b829e'), b: new THREE.Color('#c8c4d4'), amb: [0.07, 0.08, 0.12] as const, dir: [0.55, -0.55] as const },
+  { a: new THREE.Color('#c43a3e'), b: new THREE.Color('#c8c4d4'), amb: [0.11, 0.05, 0.07] as const, dir: [-0.60, -0.50] as const },
+  { a: new THREE.Color('#c8c4d4'), b: new THREE.Color('#7b829e'), amb: [0.07, 0.08, 0.11] as const, dir: [0.50, -0.70] as const }
+];
+
+const curAccentA = STAGE_THEMES[0].a.clone();
+const curAccentB = STAGE_THEMES[0].b.clone();
+
+function syncStageZeroAccent(): void {
+  if (isHubView()) {
+    // Editorial Sumi-Ink, Moonlit Silver & Hanko Vermilion Agency Palette
+    const talA = primarySlot.autoAccentA || activeTalent?.accentA || '#c8c4d4';
+    const talB = primarySlot.autoAccentB || activeTalent?.accentB || '#7b829e';
+    STAGE_THEMES[0].a.set('#c8c4d4');
+    STAGE_THEMES[0].b.set('#7b829e');
+    STAGE_THEMES[1].a.set(talA);
+    STAGE_THEMES[1].b.set(talB);
+    STAGE_THEMES[2].a.set('#c43a3e');
+    STAGE_THEMES[2].b.set('#c8c4d4');
+    STAGE_THEMES[3].a.set('#7b829e');
+    STAGE_THEMES[3].b.set('#c8c4d4');
+    return;
+  }
+
+  const activeSlot =
+    activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model ? secondarySlot : primarySlot;
+
+  const autoA = activeSlot.autoAccentA || activeTalent.accentA;
+  const autoB = activeSlot.autoAccentB || activeTalent.accentB;
+
+  // Harmonize all 4 stage backgrounds softly with the active model's auto-detected theme palette
+  STAGE_THEMES[0].a.set(autoA);
+  STAGE_THEMES[0].b.set(autoB);
+  STAGE_THEMES[1].a.set(autoB).lerp(new THREE.Color('#8e84b8'), 0.45);
+  STAGE_THEMES[1].b.set(autoA);
+  STAGE_THEMES[2].a.set(autoA).lerp(new THREE.Color('#c8373b'), 0.35);
+  STAGE_THEMES[2].b.set(autoB);
+  STAGE_THEMES[3].a.set(autoA);
+  STAGE_THEMES[3].b.set(autoB).lerp(new THREE.Color('#8e84b8'), 0.40);
+}
+
+function redrawAllTalentPanels(): void {
+  const heroNames = getHeroDisplayNames();
+  rebuildHeroNameMeshes(heroNames.first, heroNames.last);
+  layoutMargins();
+  introLabelLayer.redraw();
+  affilLayer.redraw();
+  videoFaceLayer.redraw();
+  s0MetaLayer.redraw();
+  s1PanelLayer.redraw();
+  s2PanelLayer.redraw();
+  s3PanelLayer.redraw();
+  navLayer.redraw();
+}
+
+function resetFormExpressionsImmediate(): void {
+  for (let i = activeSpellBolts.length - 1; i >= 0; i--) {
+    const b = activeSpellBolts[i];
+    fxScene.remove(b.mesh);
+    b.mesh.geometry.dispose();
+    b.mat.dispose();
+  }
+  activeSpellBolts.length = 0;
+  primarySlot.activeExpSet.clear();
+  primarySlot.lastToggledExpId = '';
+  secondarySlot.activeExpSet.clear();
+  secondarySlot.lastToggledExpId = '';
+  unloadCloseupModel();
+  s1PanelLayer.redraw();
+}
+
+
+
+function switchDuoStagePartner(nextIdx: 0 | 1, openMemberProfile = false): void {
+  if (activeMode !== 'duo' || duoSwapPhase !== 'idle') return;
+  if (nextIdx === duoActiveIdx) {
+    if (openMemberProfile && duoProfileView !== 'member') {
+      duoProfileView = 'member';
+      syncStageZeroAccent();
+      redrawAllTalentPanels();
+    }
+    return;
+  }
+  stopVoiceCue();
+  resetFormExpressionsImmediate();
+  duoPendingIdx = nextIdx;
+  duoSwapPhase = 'out';
+  duoSwapTimer = 0;
+  transPulse = 0.001;
+  if (openMemberProfile) {
+    duoProfileView = 'member';
+  }
+}
+
+let agencyHubSwapBusy = false;
+
+async function switchAgencyHubTalent(idx: number): Promise<void> {
+  if (idx < 0 || idx >= resolvedTalents.length || agencyHubSwapBusy) return;
+  if (idx === activeTalentIdx) return;
+  agencyHubSwapBusy = true;
+  try {
+    // Smooth silk-vapor dissolve-out of previous model before loading the newly clicked talent
+    const startMs = performance.now();
+    await new Promise<void>((resolve) => {
+      const stepOut = (now: number) => {
+        const p = Math.min(1, (now - startMs) / 210);
+        agencySwapDissolve = 1.0 - easeInOutCubic(p);
+        if (p < 1) requestAnimationFrame(stepOut);
+        else resolve();
+      };
+      requestAnimationFrame(stepOut);
+    });
+
+    activeTalentIdx = idx;
+    activeTalent = resolvedTalents[idx];
+    loadedSchedule = [...(activeTalent.schedule ?? [])];
+    agencyHubSubTab = 'identity';
+    pendingAgencyTab = null;
+    agencyTabPhase = 'idle';
+    bgTimerLayer.redraw();
+    hubTalentsInfoLayer.redraw();
+    hubRosterRedraw();
+    transPulse = 0.001;
+    await mountModelsForCurrentMode();
+    agencySwapDissolve = 1.0;
+    syncStageZeroAccent();
+  } finally {
+    agencyHubSwapBusy = false;
+  }
+}
+
+async function enterAgencyTalent(idx: number): Promise<void> {
+  if (idx < 0 || idx >= resolvedTalents.length) return;
+  stopVoiceCue();
+  resetFormExpressionsImmediate();
+
+  activeTalentIdx = idx;
+  activeTalent = resolvedTalents[idx];
+  loadedSchedule = [...(activeTalent.schedule ?? [])];
+  agencyLayer = 'talent';
+  profileSubTab = 'identity';
+  pendingProfileTab = null;
+  targetStage = 0;
+  smoothStage = 0;
+  transPulse = 0.001;
+  heroCycleClock = 0;
+
+  talentUiGroup.visible = true;
+  hubUiGroup.visible = false;
+  syncStageZeroAccent();
+  bgTimerLayer.redraw();
+  redrawAllTalentPanels();
+
+  await mountModelsForCurrentMode();
+}
+
+async function returnToAgencyRoster(): Promise<void> {
+  if (activeMode !== 'agency') return;
+  stopVoiceCue();
+  resetFormExpressionsImmediate();
+
+  agencyLayer = 'hub';
+  targetStage = 1;
+  smoothStage = 1;
+  transPulse = 0.001;
+
+  talentUiGroup.visible = false;
+  hubUiGroup.visible = true;
+  syncStageZeroAccent();
+  hubTalentsInfoLayer.redraw();
+  hubRosterRedraw?.();
+  videoFaceLayer.redraw();
+  navLayer.redraw();
+
+  await mountModelsForCurrentMode();
+}
+
+const phaseToggleBtn = document.getElementById('phase-toggle') as HTMLButtonElement;
+
+const topLeftDock = document.createElement('div');
+topLeftDock.id = 'top-left-dock';
+document.body.appendChild(topLeftDock);
+if (phaseToggleBtn) {
+  topLeftDock.appendChild(phaseToggleBtn);
+}
+
+const modeToggleBtn = document.createElement('button');
+modeToggleBtn.id = 'mode-toggle';
+modeToggleBtn.type = 'button';
+if (SITE_CONFIG.showModePreviewToggle) {
+  topLeftDock.appendChild(modeToggleBtn);
+}
+
+const creatorNotch = document.createElement('div');
+creatorNotch.id = 'creator-notch';
+creatorNotch.innerHTML = `<a class="cn-inline" href="${SITE_CONFIG.creator.commissionUrl || SITE_CONFIG.creator.portfolioUrl}" target="_blank" rel="noopener noreferrer"><span class="cm-prefix">${SITE_CONFIG.creator.creditPrefix}</span><span class="cm-first">${SITE_CONFIG.creator.nameFirst}</span><span class="cm-last">${SITE_CONFIG.creator.nameLast}</span><span class="cn-cta-label">${SITE_CONFIG.creator.commissionLabel}</span></a><span class="cn-demo-note">Live demo preview &nbsp;&nbsp; All Live2D model rights belong to their original owners</span>`;
+document.body.appendChild(creatorNotch);
+
+function syncDockLabels(): void {
+  if (phaseToggleBtn) {
+    phaseToggleBtn.textContent = `Phase: ${activePhase === 'predebut' ? 'Pre-Debut' : 'Live'}`;
+  }
+  const modeLabel = activeMode === 'solo' ? 'Solo' : activeMode === 'duo' ? 'Duo' : 'Agency';
+  modeToggleBtn.textContent = `Mode: ${modeLabel}`;
+}
+
+function syncPhaseUI(): void {
+  syncDockLabels();
+  if (activePhase === 'predebut') {
+    resetFormExpressionsImmediate();
+  }
+  duoSwitcherRedraw();
+  navLayer.redraw();
+  affilLayer.redraw();
+  videoFaceLayer.redraw();
+  s0MetaLayer.redraw();
+  s1PanelLayer.redraw();
+  s2PanelLayer.redraw();
+}
+
+const modeFadeVeil = document.createElement('div');
+modeFadeVeil.id = 'mode-fade-veil';
+document.body.appendChild(modeFadeVeil);
+
+function reloadWithPreviewState(nextMode: SiteMode, nextPhase: ResolvedPhase): void {
+  modeFadeVeil.classList.add('is-active');
+  const nextUrl = new URL(window.location.href);
+  nextUrl.searchParams.set('mode', nextMode);
+  nextUrl.searchParams.set('phase', nextPhase);
+  window.setTimeout(() => {
+    window.location.href = nextUrl.toString();
+  }, 220);
+}
+
+if (phaseToggleBtn) {
+  phaseToggleBtn.hidden = !SITE_CONFIG.showPhasePreviewToggle;
+  phaseToggleBtn.addEventListener('click', () => {
+    const nextPhase: ResolvedPhase = activePhase === 'predebut' ? 'live' : 'predebut';
+    reloadWithPreviewState(activeMode, nextPhase);
+  });
+}
+
+modeToggleBtn.hidden = !SITE_CONFIG.showModePreviewToggle;
+modeToggleBtn.addEventListener('click', () => {
+  const order: SiteMode[] = ['solo', 'duo', 'agency'];
+  const nextMode = order[(order.indexOf(activeMode) + 1) % order.length];
+  reloadWithPreviewState(nextMode, activePhase);
+});
+
+topLeftDock.hidden = !SITE_CONFIG.showPhasePreviewToggle && !SITE_CONFIG.showModePreviewToggle;
+creatorNotch.hidden = SITE_CONFIG.creator.showCreatorNotch === false;
+syncDockLabels();
+
+function goToStage(idx: number): void {
+  const clamped = Math.max(0, Math.min(3, idx));
+  if (clamped === targetStage) return;
+  if (!isHubView() && targetStage === 1 && clamped !== 1) {
+    resetFormExpressionsImmediate();
+  }
+  targetStage = clamped;
+  transPulse = 0.001;
+  if (!isHubView() && clamped === 1 && activePhase === 'live') {
+    void ensureCloseupModelLoaded(getActiveFormSlot());
+  }
+  navLayer.redraw();
+}
+
+let wheelCooldown = 0;
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (!videoModal.hidden) return;
+    const now = performance.now();
+    if (now - wheelCooldown < 520 || Math.abs(e.deltaY) < 12) return;
+    wheelCooldown = now;
+    goToStage(targetStage + (e.deltaY > 0 ? 1 : -1));
+  },
+  { passive: true }
+);
+
+let touchStartY = 0;
+let touchStartX = 0;
+window.addEventListener(
+  'touchstart',
+  (e) => {
+    if (!videoModal.hidden || e.touches.length !== 1) return;
+    touchStartY = e.touches[0].clientY;
+    touchStartX = e.touches[0].clientX;
+  },
+  { passive: true }
+);
+window.addEventListener(
+  'touchend',
+  (e) => {
+    if (!videoModal.hidden || e.changedTouches.length !== 1) return;
+    const dy = touchStartY - e.changedTouches[0].clientY;
+    const dx = Math.abs(touchStartX - e.changedTouches[0].clientX);
+    if (Math.abs(dy) > 46 && Math.abs(dy) > dx * 1.2) {
+      const now = performance.now();
+      if (now - wheelCooldown < 420) return;
+      wheelCooldown = now;
+      goToStage(targetStage + (dy > 0 ? 1 : -1));
+    }
+  },
+  { passive: true }
+);
+
+window.addEventListener('keydown', (e) => {
+  if (!videoModal.hidden) return;
+  if (e.key === 'Escape' && activeMode === 'agency' && agencyLayer === 'talent') {
+    void returnToAgencyRoster();
+    return;
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') goToStage(targetStage + 1);
+  if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') goToStage(targetStage - 1);
+});
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2(-10, -10);
+let hoveredZone: HitZone | null = null;
+let videoBoxHovered = false;
+const stageVis = [0, 0, 0];
+const hubStageVis = [0, 0, 0, 0];
+
+function activateExpressionWithLimit(slot: ModelSlot, expId: string): void {
+  if (!slot.activeExpSet.has(expId) && slot.activeExpSet.size >= MAX_ACTIVE_EXPRESSIONS) {
+    const oldest = slot.activeExpSet.values().next().value;
+    if (oldest) slot.activeExpSet.delete(oldest);
+  }
+  slot.activeExpSet.add(expId);
+  slot.lastToggledExpId = expId;
+  closeupMorphVeil = 1.0;
+}
+
+function launchExpressionProjectile(slot: ModelSlot, expId: string): void {
+  if (activeSpellBolts.some((b) => b.expId === expId && b.slot === slot)) return;
+
+  const panel = laterStagePanels[0].mesh;
+  const btnUv = expButtonUvMap.get(expId) ?? [0.5, 0.5];
+  const worldOrigin = new THREE.Vector3(
+    panel.position.x + (btnUv[0] - 0.5) * panel.scale.x,
+    panel.position.y + (btnUv[1] - 0.5) * panel.scale.y,
+    0
+  );
+  uiCam.updateMatrixWorld();
+  const ndcOrigin = worldOrigin.project(uiCam);
+
+  const boltZ = 0.2;
+  const fxDist = fxCam.position.z - boltZ;
+  const fxHalfH = Math.tan(THREE.MathUtils.degToRad(fxCam.fov * 0.5)) * fxDist;
+  const fxHalfW = fxHalfH * fxCam.aspect;
+
+  const startX = ndcOrigin.x * fxHalfW;
+  const startY = ndcOrigin.y * fxHalfH;
+  // On vertical/mobile screens, aim directly at the main Live2D mesh in the upper half (no 2nd render)
+  let endX = isPortrait ? 0.0 : (0.175 * 2 - 1) * fxHalfW;
+  let endY = isPortrait ? fxHalfH * 0.42 : 0.0;
+  if (isPortrait && slot.model) {
+    const reg = slot.expRegionMap.get(expId);
+    if (reg) {
+      const targetPxX = slot.model.position.x + reg.cxLocal * slot.model.scale.x;
+      const targetPxY = slot.model.position.y + reg.cyLocal * slot.model.scale.y;
+      const uTarget = THREE.MathUtils.clamp(targetPxX / Math.max(1, window.innerWidth), 0.15, 0.85);
+      const vTarget = THREE.MathUtils.clamp(targetPxY / Math.max(1, window.innerHeight), 0.12, 0.58);
+      endX = (uTarget * 2 - 1) * fxHalfW;
+      endY = (1 - vTarget * 2) * fxHalfH;
+    }
+  }
+
+  const mat = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: SPELL_BOLT_VERT,
+    fragmentShader: SPELL_BOLT_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: elapsed },
+      uProgress: { value: 0 },
+      uAccentA: { value: curAccentA.clone() },
+      uAccentB: { value: curAccentB.clone() }
+    }
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.20), mat);
+  mesh.position.set(startX, startY, 0.2);
+  fxScene.add(mesh);
+
+  slot.lastToggledExpId = expId;
+  activeSpellBolts.push({
+    slot,
+    expId,
+    mesh,
+    mat,
+    startX,
+    startY,
+    endX,
+    endY,
+    arcH: 0.24 + Math.random() * 0.20,
+    progress: 0
+  });
+}
+
+function findHitInMesh(mesh: THREE.Mesh, stageIdx: number): HitZone | null {
+  const hits = raycaster.intersectObject(mesh, false);
+  if (hits.length > 0 && hits[0].uv) {
+    const { x: u, y: v } = hits[0].uv;
+    for (const z of hitZones) {
+      if (z.stageIdx === stageIdx && u >= z.uvBox[0] && u <= z.uvBox[2] && v >= z.uvBox[1] && v <= z.uvBox[3]) {
+        return z;
+      }
+    }
+  }
+  return null;
+}
+
+function updateHover(): void {
+  if (!videoModal.hidden) {
+    document.body.style.cursor = 'default';
+    return;
+  }
+  raycaster.setFromCamera(pointerNDC, uiCam);
+  hoveredZone = null;
+  videoBoxHovered = false;
+
+  if (!hoveredZone && pbrVideoBox.visible && videoShaderMat.uniforms.uOpacity.value > 0.35) {
+    const vHits = raycaster.intersectObject(pbrVideoBox, false);
+    if (vHits.length > 0) videoBoxHovered = true;
+  }
+
+  if (!hoveredZone && !videoBoxHovered) {
+    if (isHubView()) {
+      if (hubStageVis[0] > 0.45) {
+        hoveredZone = findHitInMesh(hubOverviewMesh, 10);
+      } else if (hubStageVis[1] > 0.45) {
+        hoveredZone = findHitInMesh(hubTalentsInfoMesh, 14);
+      } else if (hubStageVis[2] > 0.45) {
+        hoveredZone = findHitInMesh(hubBroadcastMesh, 12) ?? findHitInMesh(hubBroadcastRightMesh, 15);
+      } else if (hubStageVis[3] > 0.45) {
+        hoveredZone = findHitInMesh(hubOfficialMesh, 13);
+      }
+    } else {
+      if (targetStage === 0 && s0MetaMat.uniforms.uVis.value > 0.45) {
+        hoveredZone = findHitInMesh(s0MetaMesh, 0);
+      } else {
+        for (let idx = 0; idx < laterStagePanels.length; idx++) {
+          if (stageVis[idx] < 0.45) continue;
+          hoveredZone = findHitInMesh(laterStagePanels[idx].mesh, idx + 1);
+          if (hoveredZone) break;
+        }
+      }
+    }
+  }
+
+
+
+  const setBox = (mat: THREE.ShaderMaterial, expectedStage: number) => {
+    const box = mat.uniforms.uHoverBox.value as THREE.Vector4;
+    if (hoveredZone && hoveredZone.stageIdx === expectedStage) {
+      box.set(...hoveredZone.uvBox);
+    } else {
+      box.set(-1, -1, -1, -1);
+    }
+  };
+
+  setBox(s0MetaMat, 0);
+  setBox(laterStagePanels[0].mat, 1);
+  setBox(laterStagePanels[1].mat, 2);
+  setBox(laterStagePanels[2].mat, 3);
+  setBox(hubOverviewMat, 10);
+  setBox(hubTalentsInfoMat, 14);
+  setBox(hubBroadcastMat, 12);
+  setBox(hubBroadcastRightMat, 15);
+  setBox(hubOfficialMat, 13);
+
+  document.body.style.cursor = videoBoxHovered || hoveredZone ? 'pointer' : 'default';
+}
+
+window.addEventListener('pointermove', (e) => {
+  pointerNDC.set(
+    (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
+    -((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1)
+  );
+  updateHover();
+});
+
+window.addEventListener('click', (e) => {
+  const tgt = e.target as HTMLElement;
+  if (
+    tgt?.closest('#phase-toggle') ||
+    tgt?.closest('#mode-toggle') ||
+    tgt?.closest('#video-modal') ||
+    tgt?.closest('#top-left-dock') ||
+    tgt?.closest('#top-right-nav') ||
+    tgt?.closest('#duo-notch') ||
+    tgt?.closest('#agency-roster-bar') ||
+    tgt?.closest('#creator-notch')
+  ) {
+    return;
+  }
+  pointerNDC.set(
+    (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
+    -((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1)
+  );
+  updateHover();
+
+  if (videoBoxHovered) {
+    openVideoPlayer();
+    return;
+  }
+
+  if (!hoveredZone) return;
+
+  if (hoveredZone.action === 'nav' && hoveredZone.navTarget !== undefined) {
+    goToStage(hoveredZone.navTarget);
+  } else if (hoveredZone.action === 'backToRoster') {
+    void returnToAgencyRoster();
+  } else if (hoveredZone.action === 'agencyTab') {
+    const nextT = hoveredZone.id === 'ag_notes' ? 'notes' : 'identity';
+    const curEff = pendingAgencyTab ?? agencyHubSubTab;
+    if (nextT !== curEff) {
+      pendingAgencyTab = nextT;
+      agencyTabPhase = 'out';
+      agencyTabTimer = 0;
+    }
+  } else if (hoveredZone.action === 'enterTalentShowcase') {
+    void enterAgencyTalent(activeTalentIdx);
+  } else if (hoveredZone.action === 'openVideo') {
+    openVideoPlayer();
+  } else if (hoveredZone.action === 'broadcastFilter') {
+    const nextF = hoveredZone.id.replace('bfilter_', '') as 'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION';
+    if (nextF !== broadcastCategoryFilter) {
+      broadcastCategoryFilter = nextF;
+      hubBroadcastLayer.redraw();
+      updateHover();
+    }
+  } else if (hoveredZone.action === 'profileTab') {
+    const nextTab = hoveredZone.id === 'tab_notes' ? 'notes' : 'identity';
+    const currentEffective = pendingProfileTab ?? profileSubTab;
+    if (nextTab !== currentEffective) {
+      pendingProfileTab = nextTab;
+      pendingProfileTab = nextTab;
+      profileTabPhase = 'out';
+      profileTabTimer = 0;
+    }
+  } else if (hoveredZone.action === 'duoProfile') {
+    const nextView: DuoProfileView = hoveredZone.id === 'duo_member' ? 'member' : 'shared';
+    const needsTabSwitch = (pendingProfileTab ?? profileSubTab) !== 'identity';
+    if (nextView !== duoProfileView || needsTabSwitch) {
+      duoProfileView = nextView;
+      pendingProfileTab = 'identity';
+      profileTabPhase = 'out';
+      profileTabTimer = 0;
+      syncStageZeroAccent();
+    }
+  } else if (hoveredZone.action === 'exp') {
+    const nowClick = performance.now();
+    if (nowClick - lastExpClickMs < EXP_CLICK_COOLDOWN_MS) return;
+    lastExpClickMs = nowClick;
+
+    const formSlot = getActiveFormSlot();
+    const slot = formSlot;
+    if (formSlot.activeExpSet.has(hoveredZone.id)) {
+      formSlot.lastToggledExpId = hoveredZone.id;
+      formSlot.activeExpSet.delete(hoveredZone.id);
+      closeupCancelWave = 1.0;
+      s1PanelLayer.redraw();
+    } else {
+      launchExpressionProjectile(slot, hoveredZone.id);
+    }
+  } else if (hoveredZone.action === 'voiceCue') {
+    triggerVoiceCue(hoveredZone.id, hoveredZone.audioUrl);
+  } else if (hoveredZone.action === 'link' && hoveredZone.url) {
+    window.open(hoveredZone.url, '_blank', 'noopener,noreferrer');
+  }
+});
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const nextPortrait = isPortraitViewport();
+  if (nextPortrait && !isPortrait) {
+    unloadCloseupModel();
+  }
+  isPortrait = nextPortrait;
+  if (isPortrait) {
+    adaptiveQuality = 0.0;
+    wallMat.uniforms.uQuality.value = 0.0;
+  }
+  const nextScales = computeViewportScales();
+  bgDpr = nextScales.bgScale;
+  dpr = nextScales.l2dScale;
+  uiDpr = nextScales.uiScale;
+  renderer.setPixelRatio(bgDpr);
+  fxRenderer.setPixelRatio(uiDpr);
+  renderer.setSize(w, h);
+  fxRenderer.setSize(w, h);
+  (wallMat.uniforms.uResolution.value as THREE.Vector2).set(w * bgDpr, h * bgDpr);
+  (duoSplineMat.uniforms.uResolution.value as THREE.Vector2).set(w * bgDpr, h * bgDpr);
+  (agencyFxMat.uniforms.uResolution.value as THREE.Vector2).set(w * uiDpr, h * uiDpr);
+  uiCam.aspect = w / Math.max(1, h);
+  uiCam.updateProjectionMatrix();
+  agencyArchCam.aspect = w / Math.max(1, h);
+  agencyArchCam.updateProjectionMatrix();
+  bgSmokeCam.aspect = w / Math.max(1, h);
+  bgSmokeCam.updateProjectionMatrix();
+  fxCam.aspect = w / Math.max(1, h);
+  fxCam.updateProjectionMatrix();
+  layoutMargins();
+  fitAllLoadedSlots();
+  if (mainLayer) {
+    mainLayer.filterArea = new Rectangle(0, 0, w, h);
+  }
+  if (closeupLayer) {
+    closeupLayer.filterArea = new Rectangle(0, 0, Math.max(64, Math.round(w * 0.365)), h);
+  }
+  closeupFilter.resolution = Math.min(0.85, 840 / Math.max(1, h));
+  const cfuTex = closeupFilter.resources.closeupUniforms.uniforms as {
+    uViewport: Float32Array;
+    uTexelSize: Float32Array;
+  };
+  cfuTex.uViewport[0] = w * dpr;
+  cfuTex.uViewport[1] = h * dpr;
+  cfuTex.uTexelSize[0] = 1 / Math.max(1, w * 0.365);
+  cfuTex.uTexelSize[1] = 1 / Math.max(1, h);
+  const cu = showcaseFilter.resources.charUniforms.uniforms as {
+    uViewport: Float32Array;
+    uTexelSize: Float32Array;
+  };
+  cu.uViewport[0] = w * dpr;
+  cu.uViewport[1] = h * dpr;
+  cu.uTexelSize[0] = 1 / Math.max(1, w);
+  cu.uTexelSize[1] = 1 / Math.max(1, h);
+});
+
+// ============================================================================
+// 8. MAIN CHOREOGRAPHY LOOP (SOLO, DUO, AGENCY HUB & TALENT STAGES)
+// ============================================================================
+let introClock = 0;
+let heroCycleClock = 0;
+let countdownAccum = 0;
+let dockShown = false;
+let lastTime = performance.now();
+let lastFrameMs = 0;
+let elapsed = 0;
+let mainScanPulse = 0;
+let portraitExpFocusMix = 0;
+let fpsLowAccum = 0;
+let runtimeDowngraded = isLowPowerDevice;
+
+function easeOutCubic(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeInOutQuart(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+}
+
+function easeInOutCubic(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function smoothstepJS(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-5, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * Math.max(0, Math.min(1, t));
+}
+
+const STAGE_X = [0.675, 0.425, 0.625, 0.345];
+const STAGE_ZOOM = [2.06, 1.24, 1.56, 2.08];
+// Shared ground floor (fraction of viewport height) on Stages 1-3 so models reflect true height
+const STAGE_FEET_Y = [1.84, 1.24, 1.48, 1.90];
+const UI_ANCHOR_X = [0.32, 0.66, 0.34, 0.66];
+const UI_ANCHOR_Y = [0.58, 0.60, 0.58, 0.60];
+
+function sampleStageCurve(arr: number[], s: number): number {
+  const idx = Math.min(2, Math.floor(s));
+  const frac = easeInOutCubic(s - idx);
+  return lerp(arr[idx], arr[idx + 1], frac);
+}
+
+function tick(now: number): void {
+  requestAnimationFrame(tick);
+  if (document.hidden) {
+    lastTime = now;
+    return;
+  }
+  if (now - lastFrameMs < 8.2) return;
+  lastFrameMs = now;
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+  elapsed += dt;
+
+  if (modelReady) {
+    introClock += dt;
+    talentSummonClock += dt;
+    if (introClock > 4.2 && !isHubView()) {
+      heroCycleClock += dt;
+    }
+  }
+
+  if (SITE_CONFIG.phase === 'auto' && activePhase === 'predebut') {
+    if (Date.now() >= Date.parse(SITE_CONFIG.debutTimestamp)) {
+      activePhase = 'live';
+      transPulse = 0.001;
+      syncPhaseUI();
+    }
+  }
+
+  if (activePhase === 'predebut') {
+    countdownAccum += dt;
+    if (countdownAccum >= 1.0) {
+      countdownAccum = 0;
+      bgTimerLayer.redraw();
+      if (isHubView() && targetStage === 1) {
+        hubTalentsInfoLayer.redraw();
+      } else if (!isHubView() && targetStage === 1) {
+        s1PanelLayer.redraw();
+      }
+    }
+  }
+
+  // Theatrical silk-vapor partner cross-swap in DUO mode
+  let duoSwapDissolve = 1.0;
+  if (duoSwapPhase === 'out') {
+    duoSwapTimer += dt / 0.24;
+    duoSwapDissolve = 1.0 - easeInOutCubic(Math.min(1, duoSwapTimer));
+    if (duoSwapTimer >= 1.0) {
+      if (duoPendingIdx !== null) {
+        duoActiveIdx = duoPendingIdx;
+        duoPendingIdx = null;
+      }
+      if (primarySlot.model) primarySlot.model.visible = duoActiveIdx === 0;
+      if (secondarySlot.model) secondarySlot.model.visible = duoActiveIdx === 1;
+      syncStageZeroAccent();
+      bgTimerLayer.redraw();
+      duoSwitcherRedraw?.();
+      redrawAllTalentPanels();
+      // Gently start right on the newly chosen partner's name when swapped on Stage 0
+      heroCycleClock = 7.75;
+      if (!isPortrait && targetStage === 1 && activePhase === 'live') {
+        void ensureCloseupModelLoaded(getActiveFormSlot());
+      }
+      duoSwapPhase = 'in';
+      duoSwapTimer = 0;
+    }
+  } else if (duoSwapPhase === 'in') {
+    duoSwapTimer += dt / 0.68;
+    duoSwapDissolve = easeOutCubic(Math.min(1, duoSwapTimer));
+    if (duoSwapTimer >= 1.0) {
+      duoSwapPhase = 'idle';
+      duoSwapDissolve = 1.0;
+    }
+  }
+
+  const openingSmokeVeil = 1.0 - easeInOutCubic(introClock / (isHubView() ? 2.35 : 2.20));
+  const introSummon = easeOutCubic(introClock / 1.35);
+  const swapSummon = easeOutCubic(talentSummonClock / 0.95);
+  const summonProgress = Math.min(introSummon, swapSummon, duoSwapDissolve, agencySwapDissolve);
+
+  // In DUO mode, Partner 2 unsummons cleanly into silk-vapor FIRST (1.65s..2.28s) BEFORE Partner 1 & text glide (2.25s..3.55s)
+  const isDuoMode = activeMode === 'duo' && !isHubView();
+  const morphStart = isDuoMode ? 2.28 : 2.15;
+  const glyphAppear = easeOutCubic((introClock - 0.15) / 0.70);
+  const morphRaw = (introClock - morphStart) / 1.35;
+  const settleT = easeInOutCubic((introClock - morphStart) / 1.35);
+  const introLabelVis = glyphAppear * (1.0 - easeOutCubic((introClock - (morphStart - 0.12)) / 0.50));
+
+  // Refined Executive Agency Intro (~2.65s):
+  // 0.00..0.46 (~1.25s): Calm bold presentation of LUNARIS PRODUCTION + Subtitles in soft studio light
+  // 0.42..0.56: Intro subtitles dissolve cleanly
+  // 0.48..0.84: Sole wordmark glides smoothly & weightlessly into Stage 0 header seat (zero wobble, zero smear!)
+  // 0.78..1.00: Whisper-soft champagne hairline sweep + clean top-down OVERVIEW bloom
+  const agencyIntroPhase = Math.min(1.0, Math.max(0.0, (introClock - 0.05) / 2.65));
+  const agencyInStage0 = 1.0 - smoothstepJS(0.0, 0.40, smoothStage);
+  const agencyPortalWarp = isHubView()
+    ? smoothstepJS(0.05, 0.30, agencyIntroPhase) *
+      (1.0 - smoothstepJS(0.72, 0.98, agencyIntroPhase)) *
+      agencyInStage0
+    : 0;
+  const agencyImpactHit = isHubView()
+    ? smoothstepJS(0.76, 0.84, agencyIntroPhase) *
+      (1.0 - smoothstepJS(0.84, 0.995, agencyIntroPhase)) *
+      agencyInStage0
+    : 0;
+  const s0MetaAppear = isHubView()
+    ? easeOutCubic((introClock - 2.05) / 0.72)
+    : easeOutCubic((introClock - (isDuoMode ? 2.75 : 2.55)) / 0.85);
+
+  if (s0MetaAppear > 0.25 && !dockShown) {
+    dockShown = true;
+    phaseToggleBtn?.classList.add('is-visible');
+    topLeftDock.classList.add('is-visible');
+    topRightNav.classList.add('is-visible');
+    duoNotch.classList.add('is-visible');
+    agencyRosterBar.classList.add('is-visible');
+    creatorNotch.classList.add('is-visible');
+  }
+
+  let tabFade = 1.0;
+  let tabShiftY = 0.0;
+  if (profileTabPhase === 'out') {
+    profileTabTimer += dt / 0.15;
+    const p = Math.min(1, profileTabTimer);
+    tabFade = 1.0 - easeInOutCubic(p);
+    tabShiftY = -0.008 * p;
+    if (p >= 1) {
+      if (pendingProfileTab) {
+        profileSubTab = pendingProfileTab;
+        pendingProfileTab = null;
+      }
+      s0MetaLayer.redraw();
+      updateHover();
+      profileTabPhase = 'in';
+      profileTabTimer = 0;
+    }
+  } else if (profileTabPhase === 'in') {
+    profileTabTimer += dt / 0.26;
+    const p = Math.min(1, profileTabTimer);
+    tabFade = easeOutCubic(p);
+    tabShiftY = 0.009 * (1.0 - easeOutCubic(p));
+    if (p >= 1) {
+      profileTabPhase = 'idle';
+      tabFade = 1.0;
+      tabShiftY = 0.0;
+    }
+  }
+
+  let agTabFade = 1.0;
+  let agTabShiftY = 0.0;
+  if (agencyTabPhase === 'out') {
+    agencyTabTimer += dt / 0.15;
+    const p = Math.min(1, agencyTabTimer);
+    agTabFade = 1.0 - easeInOutCubic(p);
+    agTabShiftY = -0.008 * p;
+    if (p >= 1) {
+      if (pendingAgencyTab) {
+        agencyHubSubTab = pendingAgencyTab;
+        pendingAgencyTab = null;
+      }
+      hubTalentsInfoLayer.redraw();
+      updateHover();
+      agencyTabPhase = 'in';
+      agencyTabTimer = 0;
+    }
+  } else if (agencyTabPhase === 'in') {
+    agencyTabTimer += dt / 0.26;
+    const p = Math.min(1, agencyTabTimer);
+    agTabFade = easeOutCubic(p);
+    agTabShiftY = 0.009 * (1.0 - easeOutCubic(p));
+    if (p >= 1) {
+      agencyTabPhase = 'idle';
+      agTabFade = 1.0;
+      agTabShiftY = 0.0;
+    }
+  }
+
+  const prevSmoothStage = smoothStage;
+  smoothStage += (targetStage - smoothStage) * (1 - Math.exp(-dt * 3.4));
+  const stageVel = (smoothStage - prevSmoothStage) / Math.max(dt, 0.001);
+  const airPressure = THREE.MathUtils.clamp(Math.abs(stageVel) * 0.55, 0, 1);
+  // Lock head/body wind push to 0 inside Agency Hub Stage 1 so model never jerks when scrolling away
+  liveWindPush = isHubView() ? 0 : THREE.MathUtils.clamp(stageVel * 0.45, -1, 1);
+
+  transPulse = Math.min(1.0, transPulse + dt * 0.85);
+  closeupMorphVeil = Math.max(0, closeupMorphVeil - dt * 3.0);
+  closeupCancelWave = Math.max(0, closeupCancelWave - dt * 2.6);
+  mainScanPulse = Math.max(0, mainScanPulse - dt * 2.4);
+
+  // Automatic 60 FPS protector for mid-tier desktops (never touches high-end GPUs running smoothly)
+  if (!runtimeDowngraded && modelReady && introClock > 3.5) {
+    if (dt > 0.023) {
+      fpsLowAccum += dt;
+      if (fpsLowAccum > 1.5) {
+        runtimeDowngraded = true;
+        adaptiveQuality = 0.0;
+        wallMat.uniforms.uQuality.value = 0.0;
+        bgDpr = Math.min(bgDpr, 0.78);
+        renderer.setPixelRatio(bgDpr);
+        bgSmokeInstanced.count = 3;
+      }
+    } else {
+      fpsLowAccum = Math.max(0, fpsLowAccum - dt * 0.5);
+    }
+  }
+
+  for (let i = activeSpellBolts.length - 1; i >= 0; i--) {
+    const b = activeSpellBolts[i];
+    b.progress = Math.min(1, b.progress + dt * 2.70);
+    const t = easeInOutCubic(b.progress);
+
+    const px = lerp(b.startX, b.endX, t);
+    const py = lerp(b.startY, b.endY, t) + Math.sin(t * Math.PI) * b.arcH;
+
+    const dtEps = 0.02;
+    const tNext = Math.min(1, t + dtEps);
+    const nx = lerp(b.startX, b.endX, tNext);
+    const ny = lerp(b.startY, b.endY, tNext) + Math.sin(tNext * Math.PI) * b.arcH;
+    const angle = Math.atan2(ny - py, nx - px);
+
+    const stretch = smoothstepJS(0.08, 0.46, b.progress);
+    const sx = lerp(0.45, 1.06, stretch);
+    const sy = lerp(1.18, 0.94, stretch);
+    b.mesh.scale.set(sx, sy, 1);
+
+    const tipOffset = 0.22 * sx;
+    b.mesh.position.set(px - Math.cos(angle) * tipOffset, py - Math.sin(angle) * tipOffset, 0.2);
+    b.mesh.rotation.z = angle;
+    b.mat.uniforms.uTime.value = elapsed;
+    b.mat.uniforms.uProgress.value = b.progress;
+    (b.mat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (b.mat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    if (b.progress >= 1.0) {
+      activateExpressionWithLimit(b.slot, b.expId);
+      if (isPortrait) mainScanPulse = 1.0;
+      s1PanelLayer.redraw();
+
+      fxScene.remove(b.mesh);
+      b.mesh.geometry.dispose();
+      b.mat.dispose();
+      activeSpellBolts.splice(i, 1);
+    }
+  }
+
+  const targetSil = activePhase === 'predebut' ? 1.0 : 0.0;
+  smoothSilhouette += (targetSil - smoothSilhouette) * (1 - Math.exp(-dt * 3.5));
+
+  const theme = STAGE_THEMES[targetStage];
+  const colorDamp = 1 - Math.exp(-dt * 2.5);
+  curAccentA.lerp(theme.a, colorDamp);
+  curAccentB.lerp(theme.b, colorDamp);
+
+  const camWorldY = -smoothStage * SECTION_STEP_Y;
+  uiCam.position.y = camWorldY;
+  uiCam.rotation.x = THREE.MathUtils.clamp(-stageVel * 0.025, -0.08, 0.08);
+  const targetFov = BASE_FOV + airPressure * 4.2;
+  if (Math.abs(uiCam.fov - targetFov) > 0.01) {
+    uiCam.fov += (targetFov - uiCam.fov) * (1 - Math.exp(-dt * 8.0));
+    uiCam.updateProjectionMatrix();
+  }
+
+  const uiAnchorX = sampleStageCurve(UI_ANCHOR_X, smoothStage);
+  const uiAnchorY = sampleStageCurve(UI_ANCHOR_Y, smoothStage);
+
+  let curX = isHubView() && (targetStage === 1 || hubStageVis[1] > 0.05) ? 0.72 : 0.50;
+  let curY = isHubView() && (targetStage === 1 || hubStageVis[1] > 0.05) ? 0.44 : 0.50;
+  let showAgencyLiveModel = false;
+
+  let hubStageFizzle = 1.0;
+  if (isHubView()) {
+    hubStageFizzle = smoothstepJS(0.10, 0.90, hubStageVis[1]);
+    showAgencyLiveModel = hubStageFizzle > 0.01 && Boolean(primarySlot.model);
+    if (primarySlot.model && mainLayer) {
+      if (showAgencyLiveModel) {
+        const H = window.innerHeight;
+        const W = window.innerWidth;
+        const wideDamp = primarySlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / primarySlot.widthAspect) : 1.0;
+        const agZoom = 1.98 * wideDamp;
+        const agX = Math.min(0.76, 0.72 + (1.0 - wideDamp) * 0.10);
+        // Strictly stationary in Y during Agency Hub Stage 1 — zero scroll jerk before fizzling out!
+        const agModelY = THREE.MathUtils.clamp(
+          H * (0.14 - (primarySlot.headTopFrac - 0.20) * agZoom),
+          H * 0.10,
+          H * 0.74
+        );
+        if (!primarySlot.model.visible) {
+          primarySlot.applyOverridesNow?.();
+        }
+        primarySlot.model.position.set(W * agX, agModelY);
+        primarySlot.model.scale.set(primarySlot.baseScale * agZoom);
+        primarySlot.model.alpha = 1.0;
+        primarySlot.model.visible = true;
+        mainLayer.visible = true;
+        live2dCanvas.style.display = 'block';
+        live2dCanvas.style.opacity = '1';
+        curX = agX;
+        curY = agModelY / Math.max(1, H);
+      } else {
+        primarySlot.model.visible = false;
+        mainLayer.visible = false;
+        live2dCanvas.style.display = 'none';
+      }
+    }
+  } else {
+    const activeStageSlot =
+      activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model ? secondarySlot : primarySlot;
+
+    const H = window.innerHeight;
+    const W = window.innerWidth;
+    const inDuoTwinIntro = activeMode === 'duo' && introClock < 3.68 && Boolean(primarySlot.model && secondarySlot.model);
+
+    if (inDuoTwinIntro && primarySlot.model && secondarySlot.model) {
+      // Symmetrical Twin-Flank DUO Intro:
+      // 0.00..1.65s: Partner 1 (left) & Partner 2 (right) flank the centered title
+      // 1.65..2.28s: Partner 2 cleanly silk-vapor UNSUMMONS first (disabling 2nd Cubism model before motion!)
+      // 2.28..3.63s: Partner 1 glides smoothly into her exact Stage 0 seat with zero dual-model lag
+      const wD1 = primarySlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / primarySlot.widthAspect) : 1.0;
+      const wD2 = secondarySlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / secondarySlot.widthAspect) : 1.0;
+
+      const s0Zoom1 = (isPortrait ? 1.32 : STAGE_ZOOM[0]) * wD1;
+      const s0Y1 = H * ((isPortrait ? 0.085 : 0.075) - (primarySlot.headTopFrac - 0.20) * s0Zoom1);
+      const s0X1 = isPortrait ? 0.5 : Math.min(0.74, STAGE_X[0] + (1.0 - wD1) * 0.16);
+
+      const introZ1 = (isPortrait ? 1.38 : 2.12) * wD1;
+      const introY1 = H * ((isPortrait ? 0.075 : 0.075) - (primarySlot.headTopFrac - 0.20) * introZ1);
+      const p1X = lerp(isPortrait ? 0.28 : 0.24, s0X1, settleT);
+      const p1Y = lerp(introY1, s0Y1, settleT);
+      const p1Z = lerp(introZ1, s0Zoom1, settleT);
+
+      primarySlot.model.visible = true;
+      primarySlot.model.alpha = 1.0;
+      primarySlot.model.position.set(W * p1X, p1Y);
+      primarySlot.model.scale.set(primarySlot.baseScale * p1Z);
+
+      // Partner 2 unsummons via silk-vapor FIRST (1.65s -> 2.28s), BEFORE Partner 1 slides across!
+      const p2ExitT = smoothstepJS(1.65, 2.28, introClock);
+      const p2Dissolve = 1.0 - p2ExitT;
+      if (p2Dissolve > 0.01) {
+        const introZ2 = (isPortrait ? 1.38 : 2.12) * wD2;
+        const introY2 = H * (0.075 - (secondarySlot.headTopFrac - 0.20) * introZ2);
+        secondarySlot.model.visible = true;
+        secondarySlot.model.alpha = 1.0;
+        secondarySlot.model.position.set(W * (isPortrait ? 0.72 : 0.76), introY2);
+        secondarySlot.model.scale.set(secondarySlot.baseScale * introZ2);
+
+        if (p2ExitT > 0.005) {
+          if (secondarySlot.model.filters?.length !== 1 || secondarySlot.model.filters[0] !== duoP2ExitFilter) {
+            secondarySlot.model.filters = [duoP2ExitFilter];
+          }
+          const p2u = duoP2ExitFilter.resources.charUniforms.uniforms as {
+            uTime: number;
+            uDissolve: number;
+            uSilhouette: number;
+            uRimColor: Float32Array;
+            uAmbientColor: Float32Array;
+          };
+          p2u.uTime = elapsed;
+          p2u.uDissolve = p2Dissolve;
+          p2u.uSilhouette = smoothSilhouette;
+          p2u.uRimColor[0] = curAccentB.r;
+          p2u.uRimColor[1] = curAccentB.g;
+          p2u.uRimColor[2] = curAccentB.b;
+          p2u.uAmbientColor[0] = 0.07;
+          p2u.uAmbientColor[1] = 0.07;
+          p2u.uAmbientColor[2] = 0.10;
+        }
+      } else {
+        if (secondarySlot.model.filters?.length) secondarySlot.model.filters = [];
+        secondarySlot.model.visible = false;
+      }
+
+      curX = lerp(0.50, p1X, settleT);
+      curY = 0.45;
+    } else if (activeStageSlot.model) {
+      if (activeMode === 'duo') {
+        if (primarySlot.model) {
+          primarySlot.model.visible = duoActiveIdx === 0;
+          primarySlot.model.alpha = 1.0;
+        }
+        if (secondarySlot.model) {
+          if (secondarySlot.model.filters?.length) secondarySlot.model.filters = [];
+          secondarySlot.model.visible = duoActiveIdx === 1;
+          secondarySlot.model.alpha = 1.0;
+        }
+      }
+
+      const wideDamp = activeStageSlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / activeStageSlot.widthAspect) : 1.0;
+      const heightRatio = THREE.MathUtils.clamp(activeStageSlot.heightCm / 160, 0.88, 1.12);
+
+      if (isPortrait) {
+        // Vertical / Phone framing: character stands clearly centered in the upper ~55%,
+        // unobstructed by the lower editorial panel; on Stage 1 (FORM) with an active expression,
+        // gently focus-zooms the main render directly instead of spawning a 2nd closeup model.
+        const portraitOnFormExp =
+          !isHubView() && targetStage === 1 && activePhase === 'live' && activeStageSlot.activeExpSet.size > 0;
+        portraitExpFocusMix += ((portraitOnFormExp ? 1 : 0) - portraitExpFocusMix) * (1 - Math.exp(-dt * 5.2));
+
+        const basePZ = (activeMode === 'agency' && isHubView() ? 1.18 : 1.32) * wideDamp;
+        const formZoomBoost = 1.0 + portraitExpFocusMix * 0.16;
+        const settledZoom = basePZ * formZoomBoost;
+        const introZoom = 1.62 * wideDamp;
+        const finalZoom = lerp(introZoom, settledZoom, settleT);
+
+        const settledTopFrac = lerp(0.085, 0.055, portraitExpFocusMix);
+        const settledModelY = H * (settledTopFrac - (activeStageSlot.headTopFrac - 0.20) * finalZoom);
+        const introModelY = H * (0.06 - (activeStageSlot.headTopFrac - 0.20) * introZoom);
+        const finalModelY = THREE.MathUtils.clamp(
+          lerp(introModelY, settledModelY, settleT) - stageVel * H * 0.012,
+          H * 0.02,
+          H * 0.56
+        );
+
+        curX = 0.5;
+        curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.12, 0.62);
+        activeStageSlot.model.position.set(W * 0.5, finalModelY);
+        activeStageSlot.model.scale.set(activeStageSlot.baseScale * finalZoom);
+      } else {
+        const s0Zoom = STAGE_ZOOM[0] * wideDamp;
+        const s0ModelY = H * (0.075 - (activeStageSlot.headTopFrac - 0.20) * s0Zoom);
+        const s0X = Math.min(0.74, STAGE_X[0] + (1.0 - wideDamp) * 0.16);
+
+        const sLaterZoom = sampleStageCurve(STAGE_ZOOM, smoothStage) * heightRatio * (smoothStage < 2.2 ? wideDamp : 1.0);
+        const sLaterFeetY = sampleStageCurve(STAGE_FEET_Y, smoothStage);
+        const rawLaterModelY = H * (sLaterFeetY - (activeStageSlot.feetBotFrac - 0.20) * sLaterZoom);
+        const minLaterModelY = H * (0.068 - (activeStageSlot.headTopFrac - 0.20) * sLaterZoom);
+        const sLaterModelY = Math.max(rawLaterModelY, minLaterModelY);
+
+        const s0ToLater = smoothstepJS(0.0, 0.92, smoothStage);
+        const settledZoom = lerp(s0Zoom, sLaterZoom, s0ToLater);
+        const settledModelY = lerp(s0ModelY, sLaterModelY, s0ToLater);
+        const settledX = lerp(s0X, sampleStageCurve(STAGE_X, smoothStage), s0ToLater);
+
+        const introZoom = 2.65 * wideDamp;
+        const introModelY = H * (0.05 - (activeStageSlot.headTopFrac - 0.20) * introZoom);
+
+        curX = lerp(0.62, settledX, settleT);
+        const finalZoom = lerp(introZoom, settledZoom, settleT);
+        const finalModelY = THREE.MathUtils.clamp(
+          lerp(introModelY, settledModelY, settleT) - stageVel * H * 0.014,
+          H * 0.05,
+          H * 0.72
+        );
+        curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.16, 0.84);
+
+        // On ultrawide monitors (>16:9), keep model locked cleanly beside the centered 16:9 stage frame
+        const refW = Math.min(W, H * 1.88);
+        const framedX = W * 0.5 + (curX - 0.5) * refW;
+        activeStageSlot.model.position.set(framedX, finalModelY);
+        activeStageSlot.model.scale.set(activeStageSlot.baseScale * finalZoom);
+      }
+    }
+  }
+
+  let targetAudio = 0;
+  const modalOpen = !videoModal.hidden;
+  if ((activeAudioEl || modalOpen) && analyser) {
+    analyser.getByteFrequencyData(freqBins);
+    let sum = 0;
+    for (let i = 2; i <= 20; i++) sum += (freqBins[i] ?? 0) / 255;
+    targetAudio = Math.min(1, (sum / 18) * 2.4);
+  }
+  if (targetAudio < 0.01 && cueTimer > 0) {
+    cueTimer = Math.max(0, cueTimer - dt);
+    targetAudio = Math.max(0, Math.sin(elapsed * 12.0)) * (0.45 + 0.55 * Math.sin(elapsed * 3.4));
+    if (cueTimer === 0 && activeCueId) {
+      activeCueId = '';
+      s2PanelLayer.redraw();
+    }
+  } else if (targetAudio < 0.01 && modalOpen) {
+    targetAudio = 0.32 + 0.18 * Math.sin(elapsed * 2.8) + 0.12 * Math.cos(elapsed * 5.1);
+  }
+  currentMouthOpen += (targetAudio - currentMouthOpen) * Math.min(1, dt * 18);
+
+  const cu = showcaseFilter.resources.charUniforms.uniforms as {
+    uViewport: Float32Array;
+    uUiVeilRect: Float32Array;
+    uUiVeilStrength: number;
+    uTime: number;
+    uDissolve: number;
+    uSilhouette: number;
+    uTransPulse: number;
+    uScanPulse: number;
+    uScanRect: Float32Array;
+    uRimColor: Float32Array;
+    uAmbientColor: Float32Array;
+    uLightDir: Float32Array;
+  };
+  cu.uViewport[0] = window.innerWidth * dpr;
+  cu.uViewport[1] = window.innerHeight * dpr;
+  cu.uTime = elapsed;
+  cu.uDissolve = isHubView() ? Math.min(summonProgress, hubStageFizzle) : summonProgress;
+  cu.uSilhouette = smoothSilhouette;
+  cu.uTransPulse = transPulse;
+  cu.uScanPulse = isPortrait ? mainScanPulse : 0;
+  if (isPortrait && mainScanPulse > 0.005) {
+    cu.uScanRect[0] = 0.22;
+    cu.uScanRect[1] = 0.08;
+    cu.uScanRect[2] = 0.78;
+    cu.uScanRect[3] = 0.52;
+  }
+
+  // Screen-space atmospheric veil strapped strictly to each settled text column (lower half band on portrait!)
+  const inDuoCenterPhase = activeMode === 'duo' && !isHubView() && introClock < 2.25;
+  const uiOnLeft = isHubView() || targetStage === 0 || targetStage === 2;
+  const stageDist = Math.abs(smoothStage - targetStage);
+  const veilStability = inDuoCenterPhase ? 1.0 : 1.0 - smoothstepJS(0.05, 0.34, stageDist);
+  if (isPortrait) {
+    cu.uUiVeilRect[0] = 0.0;
+    cu.uUiVeilRect[1] = 0.48;
+    cu.uUiVeilRect[2] = 1.0;
+    cu.uUiVeilRect[3] = 0.99;
+    cu.uUiVeilStrength = (isHubView() ? hubStageVis[1] : s0MetaAppear) * veilStability * 0.92;
+  } else {
+    const veilTargetX0 = inDuoCenterPhase ? 0.34 : uiOnLeft ? 0.0 : 0.56;
+    const veilTargetX1 = inDuoCenterPhase ? 0.66 : uiOnLeft ? 0.475 : 1.0;
+    cu.uUiVeilRect[0] = veilTargetX0;
+    cu.uUiVeilRect[1] = isHubView() ? 0.24 : 0.10;
+    cu.uUiVeilRect[2] = veilTargetX1;
+    cu.uUiVeilRect[3] = 0.92;
+    cu.uUiVeilStrength = inDuoCenterPhase
+      ? 0.75 * (1.0 - smoothSilhouette * 0.5)
+      : (isHubView() ? hubStageVis[1] : s0MetaAppear) * veilStability * (1.0 - smoothSilhouette * 0.65);
+  }
+
+  cu.uRimColor[0] = curAccentA.r;
+  cu.uRimColor[1] = curAccentA.g;
+  cu.uRimColor[2] = curAccentA.b;
+  cu.uAmbientColor[0] += (theme.amb[0] - cu.uAmbientColor[0]) * colorDamp;
+  cu.uAmbientColor[1] += (theme.amb[1] - cu.uAmbientColor[1]) * colorDamp;
+  cu.uAmbientColor[2] += (theme.amb[2] - cu.uAmbientColor[2]) * colorDamp;
+  cu.uLightDir[0] += (theme.dir[0] - cu.uLightDir[0]) * colorDamp;
+  cu.uLightDir[1] += (theme.dir[1] - cu.uLightDir[1]) * colorDamp;
+
+  const teaserProximity = Math.max(0, 1.0 - Math.abs(smoothStage - 1.0));
+  const teaserFocus = THREE.MathUtils.smoothstep(teaserProximity, 0.12, 0.88);
+  const bgTimerBlur = teaserFocus;
+  const bgTimerAlpha = smoothSilhouette * s0MetaAppear * lerp(0.14, 0.035, teaserFocus);
+
+  wallMat.uniforms.uTime.value = elapsed;
+  wallMat.uniforms.uStage.value = smoothStage;
+  wallMat.uniforms.uStageVel.value = stageVel;
+  wallMat.uniforms.uAirPressure.value = airPressure;
+  wallMat.uniforms.uTransPulse.value = transPulse;
+  const portalPivotY = lerp(0.0, 0.28, smoothstepJS(0.56, 0.82, agencyIntroPhase));
+  wallMat.uniforms.uPortalWarp.value = agencyPortalWarp;
+  wallMat.uniforms.uPortalHit.value = agencyImpactHit;
+  (wallMat.uniforms.uPortalPivot.value as THREE.Vector2).set(0.0, portalPivotY);
+  wallMat.uniforms.uIsDuo.value = activeMode === 'duo' && !isHubView() ? 1.0 : 0.0;
+  wallMat.uniforms.uIsAgency.value = activeMode === 'agency' ? 1.0 : 0.0;
+  wallMat.uniforms.uAudioLevel.value = currentMouthOpen;
+
+  // Smooth pointer uniform for architectural fluted glass & 3D louvers
+  const pX = THREE.MathUtils.clamp(pointerNDC.x, -1, 1);
+  const pY = THREE.MathUtils.clamp(pointerNDC.y, -1, 1);
+  const wallPtr = wallMat.uniforms.uPointer.value as THREE.Vector2;
+  wallPtr.x += (pX - wallPtr.x) * (1 - Math.exp(-dt * 4.5));
+  wallPtr.y += (pY - wallPtr.y) * (1 - Math.exp(-dt * 4.5));
+
+  // Update Autonomous Full-Frame 3D Obsidian Silk-Waves for AGENCY (zero mouse chase, slow organic drift & color harmony)
+  const agencyArchActive = activeMode === 'agency';
+  agencyArchMat.uniforms.uVis.value = agencyArchActive ? Math.max(s0MetaAppear, agencyIntroPhase * 0.90) : 0.0;
+  if (agencyArchActive) {
+    agencyArchMat.uniforms.uTime.value = elapsed;
+    agencyArchMat.uniforms.uStage.value = smoothStage;
+    agencyArchMat.uniforms.uAudioLevel.value = currentMouthOpen;
+
+    const targetFX = isHubView()
+      ? sampleStageCurve(ARCH_FOCUS_X, smoothStage)
+      : (curX - 0.5) * 4.2;
+    const targetFZ = isHubView()
+      ? sampleStageCurve(ARCH_FOCUS_Z, smoothStage)
+      : -3.6;
+    const focusDamp = 1 - Math.exp(-dt * 1.8);
+    smoothArchFX += (targetFX - smoothArchFX) * focusDamp;
+    smoothArchFZ += (targetFZ - smoothArchFZ) * focusDamp;
+    (agencyArchMat.uniforms.uFocusXZ.value as THREE.Vector2).set(smoothArchFX, smoothArchFZ);
+
+    (agencyArchMat.uniforms.uColA.value as THREE.Color).copy(curAccentA);
+    (agencyArchMat.uniforms.uColB.value as THREE.Color).copy(curAccentB);
+
+    // Slow autonomous breathing camera pan across sections (completely decoupled from mouse!)
+    agencyArchCam.position.x = Math.sin(elapsed * 0.12 + smoothStage * 0.85) * 0.45 + smoothArchFX * 0.08;
+    agencyArchCam.position.y = 2.25 - smoothStage * 0.06 + Math.cos(elapsed * 0.10) * 0.08;
+    agencyArchCam.lookAt(smoothArchFX * 0.10, 0.04, -4.5);
+  }
+
+  // Update Infinite-Resolution Calligraphic Silk-Drapery Field for DUO (hidden in SOLO / AGENCY)
+  const duoSplineActive = activeMode === 'duo' && !isHubView();
+  duoSplineMat.uniforms.uVis.value = duoSplineActive ? s0MetaAppear : 0.0;
+  if (duoSplineActive) {
+    smoothDuoPartnerMix += ((duoActiveIdx === 1 ? 1.0 : 0.0) - smoothDuoPartnerMix) * (1 - Math.exp(-dt * 3.2));
+    duoSplineMat.uniforms.uTime.value = elapsed;
+    duoSplineMat.uniforms.uAudioLevel.value = currentMouthOpen;
+    duoSplineMat.uniforms.uStage.value = smoothStage;
+    duoSplineMat.uniforms.uActivePartner.value = smoothDuoPartnerMix;
+    (duoSplineMat.uniforms.uColA.value as THREE.Color).set(primarySlot.autoAccentA || curAccentA);
+    (duoSplineMat.uniforms.uColB.value as THREE.Color).set(secondarySlot.autoAccentA || curAccentB);
+  }
+  wallMat.uniforms.uSiteReady.value = s0MetaAppear;
+  wallMat.uniforms.uBgTimerAlpha.value = bgTimerAlpha;
+  wallMat.uniforms.uBgTimerBlur.value = bgTimerBlur;
+  (wallMat.uniforms.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+  (wallMat.uniforms.uUiAnchor.value as THREE.Vector2).set(uiAnchorX, uiAnchorY);
+  (wallMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+  (wallMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+  pbrPointA.color.copy(curAccentA);
+  pbrPointA.position.set(-1.4, camWorldY + 0.8, 1.8);
+  pbrPointB.color.copy(curAccentB);
+  pbrPointB.position.set(1.4, camWorldY - 0.6, 1.6);
+  pbrKeyLight.position.set(2.2, camWorldY + 2.8, 3.6);
+
+  if (isHubView()) {
+    for (let idx = 0; idx < 4; idx++) {
+      const dist = Math.abs(smoothStage - idx);
+      const vis = s0MetaAppear * Math.pow(Math.max(0, 1.0 - dist * 1.25), 1.15);
+      hubStageVis[idx] = vis;
+    }
+        const halfHNow = Math.tan(THREE.MathUtils.degToRad(BASE_FOV * 0.5)) * uiCam.position.z;
+    const hubFullHNow = Math.min(halfHNow * 1.54, (halfHNow * uiCam.aspect * 1.72) / (1680 / 1140));
+    const baseTitleH = (hubFullHNow / 1140) * 620;
+    const landingY = hubOverviewMesh.position.y + hubFullHNow * (0.5 - 184 / 1140);
+
+    // 1) Bold Readable Opening Subtitles: hold cleanly with the wordmark, then dissolve softly
+    const introRunning = agencyIntroPhase < 0.999 && smoothStage < 0.35;
+    const subDriftZ = lerp(0.18, 0.28, smoothstepJS(0.0, 0.48, agencyIntroPhase));
+    const subVis = introRunning
+      ? smoothstepJS(0.04, 0.20, agencyIntroPhase) * (1.0 - smoothstepJS(0.42, 0.56, agencyIntroPhase))
+      : 0;
+    const subScale = baseTitleH * 1.12;
+    agencyIntroSubMesh.visible = subVis > 0.005;
+    agencyIntroSubMesh.position.set(0, 0, subDriftZ);
+    agencyIntroSubMesh.scale.set(subScale, subScale, 1);
+    agencyIntroSubMat.uniforms.uVis.value = subVis;
+    agencyIntroSubMat.uniforms.uGlow.value = 0.12;
+    agencyIntroSubMat.uniforms.uImpact.value = 0;
+    agencyIntroSubMat.uniforms.uTime.value = elapsed;
+    (agencyIntroSubMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (agencyIntroSubMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    // 2) Architectural Wordmark Glide: Holds composed at center -> glides smoothly into permanent Stage 0 header seat
+    const glide = easeInOutCubic(Math.max(0, Math.min(1, (agencyIntroPhase - 0.48) / 0.34)));
+    const heroZ = lerp(lerp(0.18, 0.28, smoothstepJS(0.0, 0.48, agencyIntroPhase)), 0.0, glide);
+    const heroY = lerp(0.0, landingY, glide);
+    const heroSc = baseTitleH * lerp(1.10, 1.0, glide);
+    const heroPose = { x: 0, y: heroY, z: heroZ };
+
+    const stage0TitleVis = Math.pow(Math.max(0, 1.0 - Math.abs(smoothStage) * 1.25), 1.15);
+    const heroVis = smoothstepJS(0.04, 0.20, agencyIntroPhase) * stage0TitleVis;
+
+    agencyHeroTitleMesh.visible = heroVis > 0.005;
+    agencyHeroTitleMesh.position.set(0, heroY, heroZ);
+    agencyHeroTitleMesh.rotation.set(0, 0, 0);
+    agencyHeroTitleMesh.scale.set(heroSc, heroSc, 1);
+    agencyHeroTitleMat.uniforms.uVis.value = heroVis;
+    agencyHeroTitleMat.uniforms.uGlow.value = 0.15;
+    agencyHeroTitleMat.uniforms.uImpact.value = agencyImpactHit;
+    agencyHeroTitleMat.uniforms.uTime.value = elapsed;
+    agencyHeroTitleMat.uniforms.uAirSpeed.value = stageVel;
+    (agencyHeroTitleMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (agencyHeroTitleMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    // Keep trailing clones hidden for a crisp, dignified corporate wordmark
+    for (const tr of agencyTitleTrails) {
+      tr.mesh.visible = false;
+    }
+
+    // 3) Close-Range Foreground Anime Portal Ribbons & Impact Slash tracking the sole title's screen UV
+    const showAgencyFx = agencyPortalWarp > 0.004 || agencyImpactHit > 0.004;
+    agencyFxMesh.visible = showAgencyFx;
+    if (showAgencyFx) {
+      uiCam.updateMatrixWorld();
+      const projTitle = new THREE.Vector3(heroPose.x, heroPose.y, heroPose.z).project(uiCam);
+      const titleU = THREE.MathUtils.clamp(projTitle.x * 0.5 + 0.5, 0.15, 0.85);
+      const titleV = THREE.MathUtils.clamp(projTitle.y * 0.5 + 0.5, 0.15, 0.85);
+      (agencyFxMat.uniforms.uTitleUv.value as THREE.Vector2).set(titleU, titleV);
+      agencyFxMat.uniforms.uTime.value = elapsed;
+      agencyFxMat.uniforms.uWarp.value = agencyPortalWarp;
+      agencyFxMat.uniforms.uImpact.value = agencyImpactHit;
+      (agencyFxMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (agencyFxMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+    }
+    
+        hubOverviewMesh.visible = hubStageVis[0] > 0.005;
+        hubOverviewMat.uniforms.uVis.value = hubStageVis[0];
+        hubOverviewMat.uniforms.uTime.value = elapsed;
+        hubOverviewMat.uniforms.uAirSpeed.value = stageVel;
+        hubOverviewMat.uniforms.uAirPressure.value = airPressure;
+        hubOverviewMat.uniforms.uAudioLevel.value = currentMouthOpen;
+        for (let i = 0; i < 4; i++) {
+          (hubOverviewMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(hubFeaturedBoxes[i]);
+        }
+        (hubOverviewMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+        (hubOverviewMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);    hubTalentsInfoMesh.visible = hubStageVis[1] > 0.005;
+    hubTalentsInfoMat.uniforms.uVis.value = hubStageVis[1];
+    hubTalentsInfoMat.uniforms.uTabFade.value = agTabFade;
+    hubTalentsInfoMat.uniforms.uTabShiftY.value = agTabShiftY;
+    hubTalentsInfoMat.uniforms.uTime.value = elapsed;
+    hubTalentsInfoMat.uniforms.uAirSpeed.value = stageVel;
+    hubTalentsInfoMat.uniforms.uAirPressure.value = airPressure;
+    hubTalentsInfoMat.uniforms.uAudioLevel.value = currentMouthOpen;
+        for (let i = 0; i < 4; i++) {
+          (hubTalentsInfoMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(agencyFeaturedBoxes[i]);
+        }
+        for (let i = 0; i < 8; i++) {
+          (hubTalentsInfoMat.uniforms.uSealedBoxes.value as THREE.Vector4[])[i].copy(agencySealedBoxes[i]);
+        }
+        (hubTalentsInfoMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+        (hubTalentsInfoMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    hubBroadcastMesh.visible = hubStageVis[2] > 0.005;
+    hubBroadcastMat.uniforms.uVis.value = hubStageVis[2];
+    hubBroadcastMat.uniforms.uTime.value = elapsed;
+    hubBroadcastMat.uniforms.uAirSpeed.value = stageVel;
+    hubBroadcastMat.uniforms.uAirPressure.value = airPressure;
+    hubBroadcastMat.uniforms.uAudioLevel.value = currentMouthOpen;
+    (hubBroadcastMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (hubBroadcastMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    hubBroadcastRightMesh.visible = hubStageVis[2] > 0.005;
+    hubBroadcastRightMat.uniforms.uVis.value = hubStageVis[2];
+    hubBroadcastRightMat.uniforms.uTime.value = elapsed;
+    hubBroadcastRightMat.uniforms.uAirSpeed.value = stageVel;
+    hubBroadcastRightMat.uniforms.uAirPressure.value = airPressure;
+    hubBroadcastRightMat.uniforms.uAudioLevel.value = currentMouthOpen;
+    (hubBroadcastRightMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (hubBroadcastRightMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    hubOfficialMesh.visible = hubStageVis[3] > 0.005;
+    hubOfficialMat.uniforms.uVis.value = hubStageVis[3];
+    hubOfficialMat.uniforms.uTime.value = elapsed;
+    hubOfficialMat.uniforms.uAirSpeed.value = stageVel;
+    hubOfficialMat.uniforms.uAirPressure.value = airPressure;
+    hubOfficialMat.uniforms.uAudioLevel.value = currentMouthOpen;
+    (hubOfficialMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (hubOfficialMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+  }
+
+  const videoActiveWeight = isHubView()
+    ? hubStageVis[2]
+    : activePhase === 'predebut'
+      ? Math.max(stageVis[0], stageVis[1])
+      : stageVis[1];
+
+  pbrVideoBox.visible = videoActiveWeight > 0.05;
+  pbrSlabMaterial.opacity = videoActiveWeight * 0.94;
+  videoShaderMat.uniforms.uOpacity.value = videoActiveWeight;
+  videoShaderMat.uniforms.uTime.value = elapsed;
+  videoShaderMat.uniforms.uHover.value +=
+    ((videoBoxHovered ? 1 : 0) - videoShaderMat.uniforms.uHover.value) * (1 - Math.exp(-dt * 10));
+  (videoShaderMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+  (videoShaderMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+  const isRightVideo = isHubView() || (activePhase === 'predebut' && smoothStage < 1.5);
+  const videoBaseX = isHubView() ? hubVideoX : isRightVideo ? videoRightX : videoLeftX;
+  const videoBaseY = isHubView() ? hubVideoY : isRightVideo ? videoRightY : videoLeftY;
+  const videoScale = isPortrait ? (isHubView() ? 0.76 : 0.68) : isHubView() ? 1.24 : 1.0;
+  pbrVideoBox.scale.set(videoScale, videoScale, videoScale);
+  pbrVideoBox.position.set(videoBaseX, videoBaseY + Math.sin(elapsed * 0.9) * 0.006, 0.10);
+  pbrVideoBox.rotation.set(
+    0.03 - wallPtr.y * 0.035,
+    (isPortrait ? 0 : isRightVideo ? -0.13 : 0.13) + wallPtr.x * 0.045,
+    0
+  );
+
+  // 2nd Live2D Closeup Render (Desktop/Landscape only — Portrait targets the main Live2D render directly!)
+  const formSlot = getActiveFormSlot();
+  const currentSlot = formSlot;
+  const onFormStage = !isHubView() && targetStage === 1 && activePhase === 'live';
+  const allowCloseupRender = !isPortrait;
+  const desiredCloseupKey = allowCloseupRender ? getCloseupSlotKey(formSlot) : '';
+  if (allowCloseupRender && onFormStage && modelReady && desiredCloseupKey && closeupBoundKey !== desiredCloseupKey && closeupInFlightKey !== desiredCloseupKey) {
+    void ensureCloseupModelLoaded(formSlot);
+  }
+  const hasActiveExp = onFormStage && formSlot.activeExpSet.size > 0;
+  const targetCloseupVis = allowCloseupRender && hasActiveExp ? Math.max(0.0, Math.min(1.0, stageVis[0])) : 0;
+  const visRate = hasActiveExp ? 7.0 : 18.0;
+  closeupVis += (targetCloseupVis - closeupVis) * (1 - Math.exp(-dt * visRate));
+
+  if (hasActiveExp) {
+    closeupSummon = Math.min(1.0, closeupSummon + dt * 1.15);
+  } else {
+    closeupSummon = Math.max(0.0, closeupSummon - dt * 4.5);
+  }
+
+  if (closeupModel && modelReady) {
+    const cfu = closeupFilter.resources.closeupUniforms.uniforms as {
+      uTime: number;
+      uAlpha: number;
+      uSummon: number;
+      uMorphVeil: number;
+      uCancelWave: number;
+      uRimColor: Float32Array;
+      uAccentB: Float32Array;
+    };
+    cfu.uTime = elapsed;
+    cfu.uAlpha = closeupVis;
+    cfu.uSummon = easeOutCubic(closeupSummon);
+    cfu.uMorphVeil = closeupMorphVeil;
+    cfu.uCancelWave = closeupCancelWave;
+    cfu.uRimColor[0] = curAccentA.r;
+    cfu.uRimColor[1] = curAccentA.g;
+    cfu.uRimColor[2] = curAccentA.b;
+    cfu.uAccentB[0] = curAccentB.r;
+    cfu.uAccentB[1] = curAccentB.g;
+    cfu.uAccentB[2] = curAccentB.b;
+
+    if (closeupVis > 0.02 && closeupSummon > 0.01) {
+      const targetId = currentSlot.expRegionMap.has(currentSlot.lastToggledExpId)
+        ? currentSlot.lastToggledExpId
+        : [...currentSlot.activeExpSet][currentSlot.activeExpSet.size - 1];
+      const reg = currentSlot.expRegionMap.get(targetId) ?? {
+        lx0: -220,
+        ly0: -340,
+        lx1: 220,
+        ly1: 60,
+        cxLocal: 0,
+        cyLocal: -220,
+        spanLocal: 320,
+        area: 440 * 400
+      };
+
+      if (!previewFocusInitialized) {
+        smoothFocusLX = reg.cxLocal;
+        smoothFocusLY = reg.cyLocal;
+        smoothFocusSpan = reg.spanLocal;
+        previewFocusInitialized = true;
+      } else {
+        const damp = 1 - Math.exp(-dt * 6.0);
+        smoothFocusLX += (reg.cxLocal - smoothFocusLX) * damp;
+        smoothFocusLY += (reg.cyLocal - smoothFocusLY) * damp;
+        smoothFocusSpan += (reg.spanLocal - smoothFocusSpan) * damp;
+      }
+
+      // Ultrawide-safe closeup width keeps 720p, 1080p, 2K, 4K, and 21:9 framed identically
+      const refStageW = Math.min(window.innerWidth, window.innerHeight * 1.85);
+      const targetScreenX = window.innerWidth * 0.5 - refStageW * 0.325;
+      const targetScreenY = window.innerHeight * 0.50;
+      const zoomScale = Math.min(
+        formSlot.baseScale * 3.05,
+        Math.max(formSlot.baseScale * 1.72, (refStageW * 0.285) / Math.max(230, smoothFocusSpan))
+      );
+
+      closeupModel.scale.set(zoomScale);
+      closeupModel.position.set(
+        targetScreenX - smoothFocusLX * zoomScale,
+        targetScreenY - smoothFocusLY * zoomScale
+      );
+      closeupModel.visible = true;
+      if (closeupLayer) closeupLayer.visible = true;
+    } else {
+      closeupModel.visible = false;
+      if (closeupLayer) closeupLayer.visible = false;
+      previewFocusInitialized = false;
+    }
+  }
+
+  if (!isHubView()) {
+    agencyFxMesh.visible = false;
+  }
+  // Foreground smoke is strictly the opening veil curtain — turns completely off once the site opens!
+  smokeInstanced.visible = openingSmokeVeil > 0.004;
+  if (smokeInstanced.visible) {
+    smokeInstanced.count = 8;
+    smokeMat.uniforms.uTime.value = elapsed;
+    smokeMat.uniforms.uOpeningVeil.value = openingSmokeVeil;
+    smokeMat.uniforms.uStage.value = smoothStage;
+    smokeMat.uniforms.uAirPressure.value = activeMode === 'agency' ? 0 : airPressure;
+    smokeMat.uniforms.uPortalWarp.value = agencyPortalWarp;
+    smokeMat.uniforms.uIsAgency.value = activeMode === 'agency' ? 1.0 : 0.0;
+    (smokeMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (smokeMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+  }
+
+  // Persistent ambient velvet smoke renders cleanly BEHIND models & text (smooth periodic drift, zero teleport!)
+  const bgSmokeVis = smoothstepJS(0.15, 0.90, 1.0 - openingSmokeVeil);
+  bgSmokeMat.uniforms.uVis.value = bgSmokeVis;
+  if (bgSmokeVis > 0.004) {
+    bgSmokeMat.uniforms.uTime.value = elapsed;
+    bgSmokeMat.uniforms.uStage.value = smoothStage;
+    bgSmokeMat.uniforms.uIsAgency.value = activeMode === 'agency' ? 1.0 : 0.0;
+    (bgSmokeMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (bgSmokeMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+  }
+
+  const s0ExitMask = Math.pow(Math.max(0, 1.0 - smoothStage * 1.35), 1.2);
+
+  // Keep #duo-notch, #agency-roster-bar, and hub/talent groups strictly synced
+    duoNotch.hidden = !(activeMode === 'duo' && !isHubView());
+    duoNotch.classList.toggle('is-predebut', activePhase === 'predebut');
+    // Anchor #agency-roster-bar physically to Stage 1 (TALENTS) in 3D space so it scrolls smoothly
+    // directly above "OFFICIAL TALENT / LING SHI" as one cohesive section (never screen-locked!)
+    const agBarOpacity = isHubView() ? smoothstepJS(0.08, 0.85, hubStageVis[1]) : 0;
+    const showAgBar = agBarOpacity > 0.01;
+    if (showAgBar && agencyRosterBar.childElementCount === 0) {
+      hubRosterRedraw();
+    }
+    agencyRosterBar.hidden = !showAgBar;
+    agencyRosterBar.classList.toggle('is-predebut', activePhase === 'predebut');
+    if (showAgBar) {
+      uiCam.updateMatrixWorld();
+      const agInfoH = hubTalentsInfoMesh.scale.y;
+      const agInfoW = agInfoH * (1280 / 1180);
+      const anchorWorldX = hubTalentsInfoMesh.position.x - agInfoW * 0.5 + (40 / 1280) * agInfoW;
+      const anchorWorldY = hubTalentsInfoMesh.position.y + agInfoH * 0.5;
+      const proj = new THREE.Vector3(anchorWorldX, anchorWorldY, 0).project(uiCam);
+      const screenX = (proj.x * 0.5 + 0.5) * window.innerWidth;
+      const screenY = (0.5 - proj.y * 0.5) * window.innerHeight;
+      const barW = agencyRosterBar.offsetWidth || 240;
+      const barH = agencyRosterBar.offsetHeight || 116;
+      const gapPx = isPortrait ? 10 : Math.max(18, Math.round(window.innerHeight * 0.028));
+      const finalBarX = isPortrait ? Math.round((window.innerWidth - barW) * 0.5) : Math.round(screenX);
+      agencyRosterBar.style.transform = `translate3d(${finalBarX}px, ${Math.round(screenY - barH - gapPx)}px, 0)`;
+      agencyRosterBar.style.opacity = agBarOpacity.toFixed(3);
+      agencyRosterBar.style.pointerEvents = agBarOpacity > 0.5 ? 'auto' : 'none';
+    } else {
+      agencyRosterBar.style.opacity = '0';
+      agencyRosterBar.style.pointerEvents = 'none';
+    }
+    hubUiGroup.visible = isHubView();
+    talentUiGroup.visible = !isHubView();
+
+  introLabelMesh.visible = introLabelVis > 0.005;
+  introLabelMat.uniforms.uTime.value = elapsed;
+  introLabelMat.uniforms.uVis.value = introLabelVis;
+  introLabelMat.uniforms.uAirSpeed.value = stageVel;
+  introLabelMat.uniforms.uAudioLevel.value = currentMouthOpen;
+  (introLabelMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+  (introLabelMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+  // Strictly sequential, zero-overlap name cycle (fade-out -> clean breath gap -> fade-in)
+  let enReveal = 0.0;
+  let memberEnReveal = 0.0;
+  let jpReveal = 0.0;
+
+  if (introClock <= 4.2 || s0ExitMask <= 0.12) {
+    enReveal = 1.0;
+  } else if (activeMode === 'duo' && duoMemberGlyphs.length > 0) {
+    const seg = 7.75; // 5.50s hold + 2.25s sequential transition
+    const cycle = heroCycleClock % (seg * 3);
+    if (cycle < 5.5) {
+      enReveal = 1.0;
+    } else if (cycle < seg) {
+      const t = (cycle - 5.5) / 2.25;
+      enReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+      memberEnReveal = smoothstepJS(0.56, 1.0, t);
+    } else if (cycle < seg + 5.5) {
+      memberEnReveal = 1.0;
+    } else if (cycle < seg * 2) {
+      const t = (cycle - (seg + 5.5)) / 2.25;
+      memberEnReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+      jpReveal = smoothstepJS(0.56, 1.0, t);
+    } else if (cycle < seg * 2 + 5.5) {
+      jpReveal = 1.0;
+    } else {
+      const t = (cycle - (seg * 2 + 5.5)) / 2.25;
+      jpReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+      enReveal = smoothstepJS(0.56, 1.0, t);
+    }
+  } else {
+    const seg = 7.75;
+    const cycle = heroCycleClock % (seg * 2);
+    if (cycle < 5.5) {
+      enReveal = 1.0;
+    } else if (cycle < seg) {
+      const t = (cycle - 5.5) / 2.25;
+      enReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+      jpReveal = smoothstepJS(0.56, 1.0, t);
+    } else if (cycle < seg + 5.5) {
+      jpReveal = 1.0;
+    } else {
+      const t = (cycle - (seg + 5.5)) / 2.25;
+      jpReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+      enReveal = smoothstepJS(0.56, 1.0, t);
+    }
+  }
+
+  // First-letter signature colors: Duo Unit combines Partner A (top) + Partner B (bottom)
+  const activeSlotRef =
+    activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model ? secondarySlot : primarySlot;
+  const unitLeadA = activeMode === 'duo' ? primarySlot.autoAccentA : activeSlotRef.autoAccentA;
+  const unitLeadB = activeMode === 'duo' ? secondarySlot.autoAccentA : activeSlotRef.autoAccentB;
+  const memberLeadA = activeSlotRef.autoAccentA;
+  const memberLeadB = activeSlotRef.autoAccentB;
+
+  morphGlyphs.forEach((mg, idx) => {
+    const stagger = idx * 0.055;
+    const localM = easeInOutQuart((morphRaw - stagger) / 0.72);
+    const mPeak = Math.sin(localM * Math.PI);
+
+    const basePx = lerp(mg.introPos.x, mg.s0Pos.x, localM);
+    const basePy = lerp(mg.introPos.y, mg.s0Pos.y, localM);
+    const arcZ = mPeak * 0.42;
+    const sc = lerp(mg.introScale, mg.s0Scale, localM);
+
+    const mgVis = glyphAppear * s0ExitMask;
+    mg.mesh.visible = mgVis > 0.005 && enReveal > 0.005;
+    mg.mesh.position.set(basePx, basePy, arcZ);
+    mg.mesh.rotation.y = mPeak * 1.15;
+    mg.mesh.scale.set(sc * (1.0 - mPeak * 0.35), sc * (1.0 + mPeak * 0.25), 1);
+
+    const u = mg.mat.uniforms;
+    u.uTime.value = elapsed;
+    u.uVis.value = mgVis;
+    u.uReveal.value = enReveal;
+    u.uMorphPeak.value = mPeak;
+    u.uAirSpeed.value = stageVel;
+    u.uAirPressure.value = airPressure;
+    u.uAudioLevel.value = currentMouthOpen;
+    (u.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+    (u.uAccentA.value as THREE.Color).copy(curAccentA);
+    (u.uAccentB.value as THREE.Color).copy(curAccentB);
+    (u.uLeadColA.value as THREE.Color).set(unitLeadA);
+    (u.uLeadColB.value as THREE.Color).set(unitLeadB);
+  });
+
+  duoMemberGlyphs.forEach((mg) => {
+    mg.mesh.visible = s0ExitMask > 0.005 && memberEnReveal > 0.005;
+    const u = mg.mat.uniforms;
+    u.uTime.value = elapsed;
+    u.uVis.value = s0ExitMask;
+    u.uReveal.value = memberEnReveal;
+    u.uMorphPeak.value = 0;
+    u.uAirSpeed.value = stageVel;
+    u.uAirPressure.value = airPressure;
+    u.uAudioLevel.value = currentMouthOpen;
+    (u.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+    (u.uAccentA.value as THREE.Color).copy(curAccentA);
+    (u.uAccentB.value as THREE.Color).copy(curAccentB);
+    (u.uLeadColA.value as THREE.Color).set(memberLeadA);
+    (u.uLeadColB.value as THREE.Color).set(memberLeadB);
+  });
+
+  jpGlyphs.forEach((jg) => {
+    jg.mesh.visible = s0ExitMask > 0.005 && jpReveal > 0.005;
+    const jMat = jg.mat;
+    jMat.uniforms.uTime.value = elapsed;
+    jMat.uniforms.uVis.value = s0ExitMask;
+    jMat.uniforms.uReveal.value = jpReveal;
+    jMat.uniforms.uAirSpeed.value = stageVel;
+    jMat.uniforms.uAirPressure.value = airPressure;
+    jMat.uniforms.uAudioLevel.value = currentMouthOpen;
+    (jMat.uniforms.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+    (jMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (jMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+    (jMat.uniforms.uLeadColA.value as THREE.Color).set(memberLeadA);
+    (jMat.uniforms.uLeadColB.value as THREE.Color).set(memberLeadB);
+  });
+
+  affilMesh.visible = s0MetaAppear * s0ExitMask > 0.005;
+  affilMat.uniforms.uTime.value = elapsed;
+  affilMat.uniforms.uVis.value = s0MetaAppear * s0ExitMask;
+  affilMat.uniforms.uAirSpeed.value = stageVel;
+  affilMat.uniforms.uAudioLevel.value = currentMouthOpen;
+  (affilMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+  (affilMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+  s0MetaMesh.visible = s0MetaAppear * s0ExitMask > 0.005;
+  s0MetaMat.uniforms.uTime.value = elapsed;
+  s0MetaMat.uniforms.uVis.value = s0MetaAppear * s0ExitMask;
+  s0MetaMat.uniforms.uTabFade.value = tabFade;
+  s0MetaMat.uniforms.uTabShiftY.value = tabShiftY;
+  s0MetaMat.uniforms.uAirSpeed.value = stageVel;
+  s0MetaMat.uniforms.uAirPressure.value = airPressure;
+  s0MetaMat.uniforms.uAudioLevel.value = currentMouthOpen;
+  for (let i = 0; i < 4; i++) {
+    (s0MetaMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(profileFeaturedBoxes[i]);
+  }
+  for (let i = 0; i < 8; i++) {
+    (s0MetaMat.uniforms.uSealedBoxes.value as THREE.Vector4[])[i].copy(profileSealedBoxes[i]);
+  }
+  (s0MetaMat.uniforms.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+  (s0MetaMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+  (s0MetaMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+  for (let idx = 0; idx < laterStagePanels.length; idx++) {
+    const stageNum = idx + 1;
+    const dist = Math.abs(smoothStage - stageNum);
+    const vis = s0MetaAppear * Math.pow(Math.max(0, 1.0 - dist * 1.25), 1.15);
+    stageVis[idx] = vis;
+    laterStagePanels[idx].mesh.visible = vis > 0.005;
+
+    const m = laterStagePanels[idx].mat.uniforms;
+    m.uVis.value = vis;
+    m.uTime.value = elapsed;
+    m.uAirSpeed.value = stageVel;
+    m.uAirPressure.value = airPressure;
+    m.uAudioLevel.value = currentMouthOpen;
+    if (idx === 0) {
+      for (let i = 0; i < 12; i++) {
+        (m.uActiveBoxes.value as THREE.Vector4[])[i].copy(formActiveBoxes[i]);
+      }
+    } else if (idx === 1) {
+      for (let i = 0; i < 12; i++) {
+        (m.uActiveBoxes.value as THREE.Vector4[])[i].copy(mediaActiveBoxes[i]);
+      }
+    }
+    (m.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+    (m.uAccentA.value as THREE.Color).copy(curAccentA);
+    (m.uAccentB.value as THREE.Color).copy(curAccentB);
+  }
+
+  renderer.clear();
+  renderer.render(wallScene, orthoCam);
+  if (bgSmokeMat.uniforms.uVis.value > 0.004) {
+    renderer.clearDepth();
+    renderer.render(bgSmokeScene, bgSmokeCam);
+  }
+  if (duoSplineMat.uniforms.uVis.value > 0.005) {
+    renderer.clearDepth();
+    renderer.render(duoSplineScene, orthoCam);
+  }
+  if (agencyArchMat.uniforms.uVis.value > 0.005) {
+    renderer.clearDepth();
+    renderer.render(agencyArchScene, agencyArchCam);
+  }
+
+  if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
+    // Tighten mainLayer filterArea to the character strip instead of shading empty transparent corners
+    if (mainLayer && activeMode !== 'duo') {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const halfBand = isPortrait ? vw * 0.5 : Math.min(vw * 0.42, vh * 0.58);
+      const cxPx = curX * vw;
+      const fx0 = Math.max(0, Math.floor(cxPx - halfBand));
+      const fx1 = Math.min(vw, Math.ceil(cxPx + halfBand));
+      const fw = Math.max(64, fx1 - fx0);
+      if (
+        Math.abs(mainLayer.filterArea.x - fx0) > 6 ||
+        Math.abs(mainLayer.filterArea.width - fw) > 6 ||
+        mainLayer.filterArea.height !== vh
+      ) {
+        mainLayer.filterArea.x = fx0;
+        mainLayer.filterArea.y = 0;
+        mainLayer.filterArea.width = fw;
+        mainLayer.filterArea.height = vh;
+      }
+    }
+    pixiApp.render();
+  }
+
+  fxRenderer.clear();
+  if (pbrVideoBox.visible) {
+    fxRenderer.render(pbrScene, uiCam);
+    fxRenderer.clearDepth();
+  }
+  fxRenderer.render(uiScene, uiCam);
+  if (smokeInstanced.visible || agencyFxMesh.visible || fxScene.children.length > 2) {
+    fxRenderer.clearDepth();
+    fxRenderer.render(fxScene, fxCam);
+  }
+}
+
+requestAnimationFrame(tick);

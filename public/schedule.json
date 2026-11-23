@@ -1,0 +1,6 @@
+[
+  { "day": "TUE", "utcHour": 13, "utcMinute": 0, "show": "LATE NIGHT TALK" },
+  { "day": "THU", "utcHour": 14, "utcMinute": 0, "show": "HORROR SANCTUARY" },
+  { "day": "SAT", "utcHour": 12, "utcMinute": 0, "show": "ACOUSTIC KARAOKE" },
+  { "day": "SUN", "utcHour": 11, "utcMinute": 0, "show": "ART & VIEWER REVIEW" }
+]

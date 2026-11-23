@@ -1,0 +1,108 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "Narielle.moc3",
+    "Textures": [
+      "Narielle.8192/texture_00.webp",
+      "Narielle.8192/texture_01.webp",
+      "Narielle.8192/texture_02.webp",
+      "Narielle.8192/texture_03.webp"
+    ],
+    "Physics": "Narielle.physics3.json",
+    "DisplayInfo": "Narielle.cdi3.json",
+    "Expressions": [
+      {
+        "Name": "arm updown",
+        "File": "arm updown.exp3.json"
+      },
+      {
+        "Name": "blush",
+        "File": "blush.exp3.json"
+      },
+      {
+        "Name": "chibi onoff",
+        "File": "chibi onoff.exp3.json"
+      },
+      {
+        "Name": "closed eyes",
+        "File": "closed eyes.exp3.json"
+      },
+      {
+        "Name": "color change 1",
+        "File": "color change 1.exp3.json"
+      },
+      {
+        "Name": "color change 2",
+        "File": "color change 2.exp3.json"
+      },
+      {
+        "Name": "color change 3",
+        "File": "color change 3.exp3.json"
+      },
+      {
+        "Name": "color eyes 1",
+        "File": "color eyes 1.exp3.json"
+      },
+      {
+        "Name": "color eyes 2",
+        "File": "color eyes 2.exp3.json"
+      },
+      {
+        "Name": "color eyes 3",
+        "File": "color eyes 3.exp3.json"
+      },
+      {
+        "Name": "color hair 1",
+        "File": "color hair 1.exp3.json"
+      },
+      {
+        "Name": "color hair 2",
+        "File": "color hair 2.exp3.json"
+      },
+      {
+        "Name": "color hair 3",
+        "File": "color hair 3.exp3.json"
+      },
+      {
+        "Name": "cry",
+        "File": "cry.exp3.json"
+      },
+      {
+        "Name": "empty eyes",
+        "File": "empty eyes.exp3.json"
+      },
+      {
+        "Name": "heart eyes",
+        "File": "heart eyes.exp3.json"
+      },
+      {
+        "Name": "scared",
+        "File": "scared.exp3.json"
+      },
+      {
+        "Name": "squeezed eyes",
+        "File": "squeezed eyes.exp3.json"
+      },
+      {
+        "Name": "tail onoff",
+        "File": "tail onoff.exp3.json"
+      },
+      {
+        "Name": "upset",
+        "File": "upset.exp3.json"
+      }
+    ]
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": []
+    },
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": []
+    }
+  ]
+}

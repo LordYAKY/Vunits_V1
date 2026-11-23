@@ -1,0 +1,301 @@
+{
+  "generatedAt": "2026-11-23T20:07:05.246Z",
+  "models": [
+    {
+      "id": "icegirl-live2d",
+      "name": "IceGIrl Live2D",
+      "folder": "IceGIrl Live2D",
+      "modelUrl": "/IceGIrl%20Live2D/IceGirl.model3.json",
+      "iconUrl": "/IceGIrl%20Live2D/icon.webp",
+      "expressions": [
+        {
+          "id": "←歪嘴",
+          "file": "←歪嘴.exp3.json"
+        },
+        {
+          "id": "惊讶",
+          "file": "惊讶.exp3.json"
+        },
+        {
+          "id": "手柄",
+          "file": "手柄.exp3.json"
+        },
+        {
+          "id": "披发",
+          "file": "披发.exp3.json"
+        },
+        {
+          "id": "星星眼",
+          "file": "星星眼.exp3.json"
+        },
+        {
+          "id": "歪嘴→",
+          "file": "歪嘴→.exp3.json"
+        },
+        {
+          "id": "流泪",
+          "file": "流泪.exp3.json"
+        },
+        {
+          "id": "爱心眼",
+          "file": "爱心眼.exp3.json"
+        },
+        {
+          "id": "猫耳",
+          "file": "猫耳.exp3.json"
+        },
+        {
+          "id": "王冠",
+          "file": "王冠.exp3.json"
+        },
+        {
+          "id": "生气",
+          "file": "生气.exp3.json"
+        },
+        {
+          "id": "疑惑",
+          "file": "疑惑.exp3.json"
+        },
+        {
+          "id": "白眼",
+          "file": "白眼.exp3.json"
+        },
+        {
+          "id": "直播套装",
+          "file": "直播套装.exp3.json"
+        },
+        {
+          "id": "翅膀",
+          "file": "翅膀.exp3.json"
+        },
+        {
+          "id": "脸红",
+          "file": "脸红.exp3.json"
+        },
+        {
+          "id": "脸黑",
+          "file": "脸黑.exp3.json"
+        },
+        {
+          "id": "舌头",
+          "file": "舌头.exp3.json"
+        },
+        {
+          "id": "金钱眼",
+          "file": "金钱眼.exp3.json"
+        },
+        {
+          "id": "马尾",
+          "file": "马尾.exp3.json"
+        }
+      ]
+    },
+    {
+      "id": "narielle",
+      "name": "Narielle",
+      "folder": "Narielle",
+      "modelUrl": "/Narielle/Narielle.model3.json",
+      "iconUrl": "/Narielle/icon.webp",
+      "expressions": [
+        {
+          "id": "arm updown",
+          "file": "arm updown.exp3.json"
+        },
+        {
+          "id": "blush",
+          "file": "blush.exp3.json"
+        },
+        {
+          "id": "chibi onoff",
+          "file": "chibi onoff.exp3.json"
+        },
+        {
+          "id": "closed eyes",
+          "file": "closed eyes.exp3.json"
+        },
+        {
+          "id": "color change 1",
+          "file": "color change 1.exp3.json"
+        },
+        {
+          "id": "color change 2",
+          "file": "color change 2.exp3.json"
+        },
+        {
+          "id": "color change 3",
+          "file": "color change 3.exp3.json"
+        },
+        {
+          "id": "color eyes 1",
+          "file": "color eyes 1.exp3.json"
+        },
+        {
+          "id": "color eyes 2",
+          "file": "color eyes 2.exp3.json"
+        },
+        {
+          "id": "color eyes 3",
+          "file": "color eyes 3.exp3.json"
+        },
+        {
+          "id": "color hair 1",
+          "file": "color hair 1.exp3.json"
+        },
+        {
+          "id": "color hair 2",
+          "file": "color hair 2.exp3.json"
+        },
+        {
+          "id": "color hair 3",
+          "file": "color hair 3.exp3.json"
+        },
+        {
+          "id": "cry",
+          "file": "cry.exp3.json"
+        },
+        {
+          "id": "empty eyes",
+          "file": "empty eyes.exp3.json"
+        },
+        {
+          "id": "heart eyes",
+          "file": "heart eyes.exp3.json"
+        },
+        {
+          "id": "scared",
+          "file": "scared.exp3.json"
+        },
+        {
+          "id": "squeezed eyes",
+          "file": "squeezed eyes.exp3.json"
+        },
+        {
+          "id": "tail onoff",
+          "file": "tail onoff.exp3.json"
+        },
+        {
+          "id": "upset",
+          "file": "upset.exp3.json"
+        }
+      ]
+    },
+    {
+      "id": "zombie",
+      "name": "Zombie",
+      "folder": "Zombie",
+      "modelUrl": "/Zombie/Zombie.model3.json",
+      "iconUrl": "/Zombie/icon.webp",
+      "expressions": [
+        {
+          "id": "angry",
+          "file": "expressions/angry.exp3.json"
+        },
+        {
+          "id": "black",
+          "file": "expressions/black.exp3.json"
+        },
+        {
+          "id": "clothe",
+          "file": "expressions/clothe.exp3.json"
+        },
+        {
+          "id": "dark",
+          "file": "expressions/dark.exp3.json"
+        },
+        {
+          "id": "hat",
+          "file": "expressions/hat.exp3.json"
+        },
+        {
+          "id": "heart",
+          "file": "expressions/heart.exp3.json"
+        },
+        {
+          "id": "kirakira",
+          "file": "expressions/kirakira.exp3.json"
+        },
+        {
+          "id": "red",
+          "file": "expressions/red.exp3.json"
+        },
+        {
+          "id": "sad",
+          "file": "expressions/sad.exp3.json"
+        },
+        {
+          "id": "star",
+          "file": "expressions/star.exp3.json"
+        },
+        {
+          "id": "symbol",
+          "file": "expressions/symbol.exp3.json"
+        },
+        {
+          "id": "talisman",
+          "file": "expressions/talisman.exp3.json"
+        },
+        {
+          "id": "tears",
+          "file": "expressions/tears.exp3.json"
+        }
+      ]
+    },
+    {
+      "id": "魔女",
+      "name": "魔女",
+      "folder": "魔女",
+      "modelUrl": "/%E9%AD%94%E5%A5%B3/%E9%AD%94%E5%A5%B3.model3.json",
+      "iconUrl": "/%E9%AD%94%E5%A5%B3/icon.webp",
+      "expressions": [
+        {
+          "id": "cw",
+          "file": "cw.exp3.json"
+        },
+        {
+          "id": "fz",
+          "file": "fz.exp3.json"
+        },
+        {
+          "id": "h",
+          "file": "h.exp3.json"
+        },
+        {
+          "id": "hdj",
+          "file": "hdj.exp3.json"
+        },
+        {
+          "id": "ku",
+          "file": "ku.exp3.json"
+        },
+        {
+          "id": "mz",
+          "file": "mz.exp3.json"
+        },
+        {
+          "id": "sq",
+          "file": "sq.exp3.json"
+        },
+        {
+          "id": "x",
+          "file": "x.exp3.json"
+        },
+        {
+          "id": "xx",
+          "file": "xx.exp3.json"
+        },
+        {
+          "id": "yj",
+          "file": "yj.exp3.json"
+        },
+        {
+          "id": "zs1",
+          "file": "zs1.exp3.json"
+        },
+        {
+          "id": "zs2",
+          "file": "zs2.exp3.json"
+        }
+      ]
+    }
+  ]
+}

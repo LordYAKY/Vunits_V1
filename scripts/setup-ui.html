@@ -1,0 +1,2743 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live2D Stage Editor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0b0e;
+      --rail: #0f0f13;
+      --field: #121218;
+      --field-hover: #17171f;
+      --line: #20202a;
+      --line-strong: #343444;
+      --ink: #f0ede6;
+      --ink-dim: #9693a1;
+      --ink-faint: #615f6c;
+      --vermilion: #c43a3e;
+      --vermilion-soft: rgba(196, 58, 62, 0.14);
+      --serif: "Instrument Serif", Georgia, serif;
+      --sans: "Plus Jakarta Sans", "Zen Kaku Gothic New", sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection {
+      background: var(--vermilion);
+      color: var(--ink);
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 244px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* Left Fixed Index Rail */
+    .rail {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 32px 24px 26px;
+      background: var(--rail);
+      border-right: 1px solid var(--line);
+    }
+
+    .brand-head {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand-mark {
+      font-family: var(--serif);
+      font-size: 29px;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      line-height: 1.05;
+      color: var(--ink);
+      margin: 0;
+    }
+
+    .edition-line {
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: var(--ink-dim);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .edition-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--vermilion);
+      flex-shrink: 0;
+    }
+
+    .rail-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin-top: 22px;
+    }
+
+    .nav-item {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-left: 2px solid transparent;
+      padding: 10px 12px;
+      color: var(--ink-dim);
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 500;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      cursor: pointer;
+      transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .nav-item:hover {
+      color: var(--ink);
+      background: rgba(240, 237, 230, 0.03);
+    }
+
+    .nav-item.active {
+      color: var(--ink);
+      border-left-color: var(--vermilion);
+      background: rgba(240, 237, 230, 0.04);
+    }
+
+    .nav-num {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-faint);
+    }
+
+    .nav-item.active .nav-num {
+      color: var(--vermilion);
+    }
+
+    .rail-foot {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-dim);
+      margin-bottom: 4px;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #67a87d;
+    }
+
+    .status-row.dirty .status-dot { background: #d6b66f; }
+    .status-row.error .status-dot { background: var(--vermilion); }
+    .status-row.error { color: #f29699; }
+
+    .rail-project {
+      margin-top: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      font-size: 11px;
+      color: var(--ink-faint);
+    }
+
+    .rail-project-path {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-dim);
+      word-break: break-all;
+      margin: 4px 0 8px;
+      line-height: 1.4;
+    }
+
+    /* Buttons */
+    button {
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 14px;
+      border: 1px solid var(--line-strong);
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--ink);
+      background: rgba(240, 237, 230, 0.05);
+    }
+
+    button:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+
+    .btn-ink {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #0b0b0e;
+      font-weight: 600;
+    }
+
+    .btn-ink:hover:not(:disabled) {
+      background: #ffffff;
+      border-color: #ffffff;
+      color: #0b0b0e;
+    }
+
+    .btn-vermilion {
+      background: var(--vermilion);
+      border-color: var(--vermilion);
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .btn-vermilion:hover:not(:disabled) {
+      background: #d64549;
+      border-color: #d64549;
+      color: var(--ink);
+    }
+
+    .btn-quiet {
+      border-color: transparent;
+      padding: 4px 0;
+      color: var(--ink-dim);
+      font-size: 12px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .btn-quiet:hover:not(:disabled) {
+      border-color: transparent;
+      background: transparent;
+      color: var(--ink);
+    }
+
+    .btn-remove {
+      border-color: var(--line);
+      color: var(--ink-dim);
+      padding: 6px 9px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .btn-remove:hover:not(:disabled) {
+      border-color: var(--vermilion);
+      background: var(--vermilion-soft);
+      color: #ffb2b5;
+    }
+
+    /* Main Editorial Canvas */
+    .canvas {
+      padding: 48px 56px 104px;
+      max-width: 980px;
+      width: 100%;
+    }
+
+    .page-head {
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .page-title {
+      font-family: var(--serif);
+      font-size: 44px;
+      font-weight: 400;
+      line-height: 1.04;
+      margin: 0;
+      color: var(--ink);
+    }
+
+    .page-sub {
+      margin: 10px 0 0;
+      color: var(--ink-dim);
+      font-size: 14px;
+      max-width: 620px;
+    }
+
+    /* Hairline Spec Sections (No SaaS Cards) */
+    .spec-section {
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr);
+      gap: 32px;
+      padding: 28px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .spec-meta h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .spec-meta p {
+      margin: 6px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-faint);
+      line-height: 1.5;
+    }
+
+    .spec-body {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .row-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label.field > span {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-dim);
+    }
+
+    input[type="text"],
+    input[type="url"],
+    input[type="number"],
+    input[type="datetime-local"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 9px 11px;
+      background: var(--field);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 13.5px;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+
+    input:hover, select:hover, textarea:hover {
+      background: var(--field-hover);
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--ink-dim);
+      background: var(--field-hover);
+    }
+
+    textarea {
+      min-height: 82px;
+      resize: vertical;
+      line-height: 1.55;
+    }
+
+    /* Mode Selector Strip (Master Only) */
+    .mode-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border: 1px solid var(--line);
+    }
+
+    .mode-opt {
+      text-align: left;
+      padding: 16px;
+      border: none;
+      border-right: 1px solid var(--line);
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mode-opt:last-child { border-right: none; }
+
+    .mode-opt strong {
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 400;
+      color: var(--ink-dim);
+    }
+
+    .mode-opt span {
+      font-size: 12px;
+      color: var(--ink-faint);
+      line-height: 1.45;
+    }
+
+    .mode-opt.active {
+      background: var(--field);
+      box-shadow: inset 0 -2px 0 var(--vermilion);
+    }
+
+    .mode-opt.active strong { color: var(--ink); }
+    .mode-opt.active span { color: var(--ink-dim); }
+
+    /* Inline Checkbox Rows */
+    .check-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 6px;
+    }
+
+    .check-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--ink-dim);
+      cursor: pointer;
+    }
+
+    .check-line input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--vermilion);
+      cursor: pointer;
+    }
+
+    /* Ink Swatches */
+    .swatch {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      background: var(--field);
+      border: 1px solid var(--line);
+      cursor: pointer;
+    }
+
+    .swatch input[type="color"] {
+      width: 100%;
+      height: 30px;
+      border: none;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .swatch-lbl {
+      font-size: 11.5px;
+      color: var(--ink-dim);
+    }
+
+    .swatch-hex {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-faint);
+    }
+
+    /* Inline Toolbar & Character Index Strip */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 20px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .progress {
+      width: 100%;
+      height: 2px;
+      background: var(--line);
+      display: none;
+      margin-top: 8px;
+    }
+
+    .progress.show { display: block; }
+    .progress > div { height: 100%; width: 0%; background: var(--vermilion); transition: width 0.15s; }
+
+    .roster-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 18px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .roster-item {
+      flex: 0 0 210px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: transparent;
+      border: 1px solid var(--line);
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .roster-item:hover {
+      background: var(--field);
+      border-color: var(--line-strong);
+    }
+
+    .roster-item.active {
+      background: var(--field);
+      border-color: var(--line-strong);
+      box-shadow: inset 0 -2px 0 var(--vermilion);
+    }
+
+    .roster-item.is-hidden { opacity: 0.45; }
+
+    .thumb {
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      background: #16161e;
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: var(--serif);
+      font-size: 20px;
+      color: var(--ink-dim);
+    }
+
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+    .roster-meta { min-width: 0; flex: 1; }
+
+    .roster-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .roster-role {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-faint);
+      margin-top: 2px;
+    }
+
+    .roster-item.active .roster-role { color: var(--ink-dim); }
+
+    /* Active Talent Header Strip */
+    .entity-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 26px 0 20px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .entity-title {
+      font-family: var(--serif);
+      font-size: 32px;
+      font-weight: 400;
+      line-height: 1.05;
+      margin: 0;
+    }
+
+    .entity-stats {
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--ink-dim);
+    }
+
+    .entity-stats .warn-txt { color: #f29699; }
+
+    /* Collapsible Editorial Folds */
+    details.fold {
+      border-bottom: 1px solid var(--line);
+    }
+
+    details.fold > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 18px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      user-select: none;
+    }
+
+    details.fold > summary::-webkit-details-marker { display: none; }
+
+    details.fold > summary::after {
+      content: "+";
+      font-family: var(--mono);
+      font-size: 16px;
+      color: var(--ink-faint);
+    }
+
+    details.fold[open] > summary::after {
+      content: "−";
+      color: var(--ink);
+    }
+
+    .fold-body {
+      padding: 4px 0 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .sub-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 8px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(240, 237, 230, 0.06);
+    }
+
+    .sub-head h3 {
+      margin: 0;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-dim);
+    }
+
+    .list-row {
+      display: grid;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .slot-row {
+      display: grid;
+      grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.2fr) auto;
+      gap: 10px;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(240, 237, 230, 0.05);
+    }
+
+    .slot-file {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--ink-faint);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .slot-group {
+      display: inline-flex;
+      border: 1px solid var(--line);
+    }
+
+    .slot-btn {
+      padding: 5px 9px;
+      font-size: 11.5px;
+      border: none;
+      border-right: 1px solid var(--line);
+      background: transparent;
+      color: var(--ink-faint);
+    }
+
+    .slot-btn:last-child { border-right: none; }
+    .slot-btn:hover { background: var(--field); color: var(--ink); }
+    .slot-btn.on { background: var(--ink); color: #0b0b0e; font-weight: 600; }
+    .slot-btn.hide-on { background: var(--vermilion-soft); color: #ffb2b5; font-weight: 600; }
+
+    /* Clean Numbered Deployment Steps (No 3-Column SaaS Cards) */
+    .step-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .step-list li {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      gap: 10px;
+      align-items: baseline;
+      font-size: 13.5px;
+      color: var(--ink-dim);
+    }
+
+    .step-num {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--vermilion);
+    }
+
+    .step-list strong { color: var(--ink); font-weight: 600; }
+
+    /* Relink Modal (Master Only) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(7, 7, 10, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-box {
+      width: min(500px, 94vw);
+      background: var(--rail);
+      border: 1px solid var(--line-strong);
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-head h3 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 26px;
+      font-weight: 400;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 28px;
+      bottom: 24px;
+      z-index: 80;
+      padding: 11px 16px;
+      background: #14141c;
+      border: 1px solid var(--line-strong);
+      border-left: 3px solid var(--vermilion);
+      color: var(--ink);
+      font-size: 13px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      display: none;
+    }
+
+    .toast.show { display: block; }
+
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; }
+      .rail {
+        position: static;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+        padding: 20px 22px;
+        gap: 16px;
+      }
+      .rail-nav { flex-direction: row; flex-wrap: wrap; margin-top: 12px; }
+      .nav-item { width: auto; border-left: none; border-bottom: 2px solid transparent; padding: 8px 10px; }
+      .nav-item.active { border-left-color: transparent; border-bottom-color: var(--vermilion); }
+      .canvas { padding: 28px 22px 72px; }
+      .spec-section { grid-template-columns: 1fr; gap: 14px; }
+      .mode-strip, .row-2, .row-3, .row-5, .slot-row { grid-template-columns: 1fr; }
+      .mode-opt { border-right: none; border-bottom: 1px solid var(--line); }
+      .mode-opt:last-child { border-bottom: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail">
+      <div>
+        <div class="brand-head">
+          <h1 class="brand-mark">Live2D Stage</h1>
+          <div class="edition-line">
+            <span class="edition-dot"></span>
+            <span id="edition-label">Loading</span>
+          </div>
+        </div>
+
+        <nav class="rail-nav">
+          <button type="button" class="nav-item active" data-tab="setup" id="tab-btn-setup">
+            <span class="nav-num">01</span>
+            <span class="nav-lbl">General</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="vtubers" id="tab-btn-vtubers">
+            <span class="nav-num">02</span>
+            <span class="nav-lbl">Talents</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="publish" id="tab-btn-publish">
+            <span class="nav-num">03</span>
+            <span class="nav-lbl">Build</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="rail-foot">
+        <div class="status-row" id="status-row">
+          <span class="status-dot"></span>
+          <span id="save-state">Saved</span>
+        </div>
+        <button type="button" id="btn-preview" class="btn-ink">Open preview</button>
+        <button type="button" id="btn-save">Save changes</button>
+
+        <div class="rail-project" id="project-bar">
+          <div>Project folder</div>
+          <div class="rail-project-path" id="project-path">Detecting...</div>
+          <button type="button" id="btn-relink" class="btn-quiet">Switch folder</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="canvas" id="app"></main>
+  </div>
+
+  <div class="modal-backdrop" id="relink-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Select project folder</h3>
+        <button type="button" id="close-relink" style="padding:5px 10px;">Close</button>
+      </div>
+      <p style="margin:0;color:var(--ink-dim);font-size:13px;">
+        Choose a folder containing <strong>package.json</strong> and <strong>public</strong>.
+      </p>
+      <button type="button" id="btn-native-relink" class="btn-ink" style="width:100%;">Browse drives</button>
+      <label class="field">
+        <span>Or paste full path</span>
+        <input type="text" id="manual-proj-path" placeholder="H:\AWARRDS WEBSITES\Vtuber-Landing-Page" />
+      </label>
+      <button type="button" id="btn-manual-relink" style="width:100%;">Link folder</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const PLATFORMS = [
+      'youtube', 'twitch', 'bilibili', 'twitcasting', 'x', 'tiktok',
+      'marshmallow', 'discord', 'fanbox', 'booth', 'pixiv', 'bluesky',
+      'spotify', 'niconico', 'kofi', 'skeb'
+    ];
+    const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
+    let state = {
+      projectDir: '',
+      projectValid: true,
+      edition: { isClient: false, edition: 'master', tier: null, keepCreatorNotch: null },
+      distExists: false,
+      models: [],
+      siteData: null,
+      previewUrl: 'http://localhost:5173'
+    };
+    let activeTab = 'setup';
+    let selectedIdx = 0;
+    let isDirty = false;
+    let editVersion = 0;
+    let busy = false;
+    let autoSaveTimer = null;
+    let saveInFlight = Promise.resolve();
+    let pendingUiReplaceFolder = '';
+    const openPanels = new Set(['exp-slots']);
+
+    const appEl = document.getElementById('app');
+    const editionLabelEl = document.getElementById('edition-label');
+    const statusRowEl = document.getElementById('status-row');
+    const saveStateEl = document.getElementById('save-state');
+    const projectBarEl = document.getElementById('project-bar');
+    const projectPathEl = document.getElementById('project-path');
+    const relinkModal = document.getElementById('relink-modal');
+    const toastEl = document.getElementById('toast');
+
+    function isClientEdition() {
+      return Boolean(state.edition?.isClient);
+    }
+
+    function getActiveMode() {
+      if (isClientEdition() && state.edition?.tier) return state.edition.tier;
+      return state.siteData?.mode || 'solo';
+    }
+
+    function modeTitle(mode) {
+      if (mode === 'solo') return 'Solo';
+      if (mode === 'duo') return 'Duo';
+      return 'Agency';
+    }
+
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function markDirty() {
+      isDirty = true;
+      editVersion += 1;
+      saveStateEl.textContent = 'Saving...';
+      statusRowEl.title = '';
+      statusRowEl.classList.remove('error');
+      statusRowEl.classList.add('dirty');
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => {
+        void flushSave(true);
+      }, 360);
+    }
+
+    function markSaved() {
+      isDirty = false;
+      saveStateEl.textContent = 'Saved';
+      statusRowEl.title = '';
+      statusRowEl.classList.remove('dirty', 'error');
+    }
+
+    function showToast(msg, ms = 3600) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove('show'), ms);
+    }
+
+    function setBusy(flag, msg) {
+      busy = flag;
+      const saveBtn = document.getElementById('btn-save');
+      const prevBtn = document.getElementById('btn-preview');
+      if (saveBtn) saveBtn.disabled = flag;
+      if (prevBtn) prevBtn.disabled = flag;
+      if (msg) showToast(msg, 60000);
+    }
+
+    function extractYoutubeId(raw) {
+      const val = String(raw || '').trim();
+      if (!val) return '';
+      const m = val.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/);
+      return m ? m[1] : val;
+    }
+
+    function toDatetimeLocalValue(isoStr) {
+      const ms = Date.parse(isoStr || '');
+      const dt = Number.isFinite(ms) ? new Date(ms) : new Date(Date.now() + 86400000);
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+    }
+
+    function fromDatetimeLocalValue(localVal) {
+      if (!localVal) return new Date(Date.now() + 86400000).toISOString();
+      const dt = new Date(localVal);
+      return Number.isFinite(dt.getTime()) ? dt.toISOString() : new Date(Date.now() + 86400000).toISOString();
+    }
+
+    function sanitizeBeforeSave(data) {
+      const clone = JSON.parse(JSON.stringify(data));
+      if (Array.isArray(clone.duo?.bio)) {
+        clone.duo.bio = clone.duo.bio.map((s) => String(s).trim()).filter(Boolean);
+      }
+      if (Array.isArray(clone.agency?.introSummary)) {
+        clone.agency.introSummary = clone.agency.introSummary.map((s) => String(s).trim()).filter(Boolean);
+      }
+      if (Array.isArray(clone.agency?.talents)) {
+        for (const t of clone.agency.talents) {
+          if (Array.isArray(t.bio)) {
+            t.bio = t.bio.map((s) => String(s).trim()).filter(Boolean);
+          }
+          if (t.media?.youtubeId) {
+            t.media.youtubeId = extractYoutubeId(t.media.youtubeId);
+          }
+        }
+      }
+      if (clone.duo?.media?.youtubeId) clone.duo.media.youtubeId = extractYoutubeId(clone.duo.media.youtubeId);
+      if (clone.agency?.media?.youtubeId) clone.agency.media.youtubeId = extractYoutubeId(clone.agency.media.youtubeId);
+      return clone;
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    async function flushSave(silent = true) {
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
+      if (!state.siteData) return;
+      saveInFlight = saveInFlight
+        .catch(() => {})
+        .then(async () => {
+          const versionAtSend = editVersion;
+          try {
+            const payload = sanitizeBeforeSave(state.siteData);
+            const res = await api('/api/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ siteData: payload })
+            });
+            // Never replace state.siteData here without re-rendering: active input closures hold references to it.
+            if (res.models) state.models = res.models;
+            if (editVersion === versionAtSend) {
+              markSaved();
+            }
+            if (!silent) showToast('Saved. Refresh preview to see updates.');
+          } catch (err) {
+            const msg = err?.message || 'Unknown error';
+            saveStateEl.textContent = 'Save error';
+            statusRowEl.title = msg;
+            statusRowEl.classList.remove('dirty');
+            statusRowEl.classList.add('error');
+            showToast(`Could not save: ${msg}`, 5000);
+          }
+        });
+      await saveInFlight;
+    }
+
+    async function loadState() {
+      const res = await api('/api/state');
+      state.projectDir = res.projectDir || '';
+      state.projectValid = Boolean(res.projectValid);
+      state.edition = res.edition || { isClient: false, edition: 'master', tier: null, keepCreatorNotch: null };
+      state.distExists = Boolean(res.distExists);
+      projectPathEl.textContent = state.projectDir || 'Not linked';
+      if (!state.projectValid) {
+        if (!isClientEdition()) relinkModal.classList.add('open');
+        return;
+      }
+      relinkModal.classList.remove('open');
+      state.models = res.models;
+      state.siteData = res.siteData;
+      if (res.previewUrl) state.previewUrl = res.previewUrl;
+      const len = state.siteData.agency.talents?.length || 0;
+      if (selectedIdx >= len) selectedIdx = 0;
+      markSaved();
+      render();
+    }
+
+    function bindDetailsPersistence() {
+      appEl.querySelectorAll('details[data-panel]').forEach((det) => {
+        det.addEventListener('toggle', () => {
+          const id = det.dataset.panel;
+          if (!id) return;
+          if (det.open) openPanels.add(id);
+          else openPanels.delete(id);
+        });
+      });
+    }
+
+    function panelAttr(id) {
+      return `data-panel="${id}" ${openPanels.has(id) ? 'open' : ''}`;
+    }
+
+    function bindEl(id, fn, evt = 'oninput') {
+      const el = document.getElementById(id);
+      if (el) el[evt] = fn;
+    }
+
+    function renderSetupTab() {
+      const d = state.siteData;
+      const c = d.customColors;
+      const isoLocal = toDatetimeLocalValue(d.debutTimestamp);
+      const isClient = isClientEdition();
+      const mode = getActiveMode();
+
+      const pageDesc = isClient
+        ? `Local configuration for your ${modeTitle(mode)} site. Changes save automatically to this folder.`
+        : 'Master workspace configuration. Changes save automatically to public/site-data.json.';
+
+      const siteTypeSection = isClient
+        ? ''
+        : `<section class="spec-section">
+            <div class="spec-meta">
+              <h2>Site format</h2>
+              <p>Choose which layout mode is active in this workspace.</p>
+            </div>
+            <div class="spec-body">
+              <div class="mode-strip">
+                <button type="button" class="mode-opt ${d.mode === 'solo' ? 'active' : ''}" data-pick-mode="solo">
+                  <strong>Solo</strong>
+                  <span>Single character site with profile, forms, media, and links.</span>
+                </button>
+                <button type="button" class="mode-opt ${d.mode === 'duo' ? 'active' : ''}" data-pick-mode="duo">
+                  <strong>Duo</strong>
+                  <span>Two partner characters with shared unit identity and switcher.</span>
+                </button>
+                <button type="button" class="mode-opt ${d.mode === 'agency' ? 'active' : ''}" data-pick-mode="agency">
+                  <strong>Agency</strong>
+                  <span>Organization hub with roster overview, broadcast desk, and individual profiles.</span>
+                </button>
+              </div>
+            </div>
+          </section>`;
+
+      const brandingSection =
+        mode === 'solo'
+          ? `<section class="spec-section">
+              <div class="spec-meta">
+                <h2>Stage titles</h2>
+                <p>Short captions displayed on the opening sequence and hero header.</p>
+              </div>
+              <div class="spec-body">
+                <div class="row-3">
+                  <label class="field">
+                    <span>Opening caption</span>
+                    <input type="text" id="s-intro-lbl" value="${esc(d.talent?.introLabel || 'OFFICIAL TALENT PROFILE')}" />
+                  </label>
+                  <label class="field">
+                    <span>Live subtitle</span>
+                    <input type="text" id="s-ind-title" value="${esc(d.talent?.affiliation?.independentTitle || 'INDEPENDENT TALENT')}" />
+                  </label>
+                  <label class="field">
+                    <span>Predebut subtitle</span>
+                    <input type="text" id="s-pre-title" value="${esc(d.talent?.affiliation?.predebutTitle || 'DEBUTANT PREDEBUT')}" />
+                  </label>
+                </div>
+              </div>
+            </section>`
+          : mode === 'duo'
+          ? `<section class="spec-section">
+              <div class="spec-meta">
+                <h2>Unit header</h2>
+                <p>Primary title shown on the opening screen for your Duo site.</p>
+              </div>
+              <div class="spec-body">
+                <div class="row-3">
+                  <label class="field">
+                    <span>Unit name first</span>
+                    <input type="text" id="s-duo-u1" value="${esc(d.duo?.unitFirst || '')}" />
+                  </label>
+                  <label class="field">
+                    <span>Unit name second</span>
+                    <input type="text" id="s-duo-u2" value="${esc(d.duo?.unitLast || '')}" />
+                  </label>
+                  <label class="field">
+                    <span>Unit subtitle</span>
+                    <input type="text" id="s-duo-sub" value="${esc(d.duo?.unitTitle || 'OFFICIAL DUO')}" />
+                  </label>
+                </div>
+              </div>
+            </section>`
+          : `<section class="spec-section">
+              <div class="spec-meta">
+                <h2>Agency header</h2>
+                <p>Organization title and unit line displayed across the agency hub.</p>
+              </div>
+              <div class="spec-body">
+                <div class="row-3">
+                  <label class="field">
+                    <span>Agency name</span>
+                    <input type="text" id="s-ag-name" value="${esc(d.agency?.name || '')}" />
+                  </label>
+                  <label class="field">
+                    <span>Generation or unit</span>
+                    <input type="text" id="s-ag-unit" value="${esc(d.agency?.unit || '')}" />
+                  </label>
+                  <label class="field">
+                    <span>Opening subtitle</span>
+                    <input type="text" id="s-ag-sub" value="${esc(d.agency?.introSubtitle || 'OFFICIAL VTUBER AGENCY')}" />
+                  </label>
+                </div>
+              </div>
+            </section>`;
+
+      const masterVisibilityHtml = isClient
+        ? ''
+        : `<div class="check-stack">
+            <label class="check-line">
+              <input type="checkbox" id="s-show-mode" ${d.showModePreviewToggle ? 'checked' : ''} />
+              <span>Show preview mode toggle on site</span>
+            </label>
+            <label class="check-line">
+              <input type="checkbox" id="s-show-phase" ${d.showPhasePreviewToggle ? 'checked' : ''} />
+              <span>Show preview phase toggle on site</span>
+            </label>
+            <label class="check-line">
+              <input type="checkbox" id="s-show-credit" ${d.creator.showCreatorNotch !== false ? 'checked' : ''} />
+              <span>Show creator credit line in top left</span>
+            </label>
+          </div>`;
+
+      const creatorSection =
+        !isClient && d.creator.showCreatorNotch !== false
+          ? `<section class="spec-section">
+              <div class="spec-meta">
+                <h2>Creator credit</h2>
+                <p>Top left attribution line and outbound portfolio link.</p>
+              </div>
+              <div class="spec-body">
+                <div class="row-3">
+                  <label class="field"><span>Prefix</span><input type="text" id="cr-prefix" value="${esc(d.creator.creditPrefix)}" /></label>
+                  <label class="field"><span>First name</span><input type="text" id="cr-first" value="${esc(d.creator.nameFirst)}" /></label>
+                  <label class="field"><span>Last name</span><input type="text" id="cr-last" value="${esc(d.creator.nameLast)}" /></label>
+                  <label class="field"><span>Link label</span><input type="text" id="cr-label" value="${esc(d.creator.commissionLabel)}" /></label>
+                  <label class="field" style="grid-column:span 2;"><span>Destination URL</span><input type="url" id="cr-url" value="${esc(d.creator.commissionUrl)}" /></label>
+                </div>
+              </div>
+            </section>`
+          : '';
+
+      appEl.innerHTML = `
+        <header class="page-head">
+          <h1 class="page-title">General</h1>
+          <p class="page-sub">${esc(pageDesc)}</p>
+        </header>
+
+        ${siteTypeSection}
+        ${brandingSection}
+
+        <section class="spec-section">
+          <div class="spec-meta">
+            <h2>Release state</h2>
+            <p>Control whether models appear fully revealed or sealed behind a countdown.</p>
+          </div>
+          <div class="spec-body">
+            <div class="row-2">
+              <label class="field">
+                <span>Phase</span>
+                <select id="s-phase">
+                  <option value="live" ${d.phase === 'live' ? 'selected' : ''}>Live (revealed)</option>
+                  <option value="predebut" ${d.phase === 'predebut' ? 'selected' : ''}>Predebut (silhouette and countdown)</option>
+                  <option value="auto" ${d.phase === 'auto' ? 'selected' : ''}>Automatic (unlocks at debut time)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Debut date (your local time)</span>
+                <div style="display:flex;gap:8px;">
+                  <input type="datetime-local" id="s-debut" value="${esc(isoLocal)}" />
+                  <button type="button" id="btn-test-15s" style="white-space:nowrap;">Test 15s</button>
+                </div>
+              </label>
+            </div>
+            ${masterVisibilityHtml}
+          </div>
+        </section>
+
+        <section class="spec-section">
+          <div class="spec-meta">
+            <h2>Palette and finish</h2>
+            <p>Material mood and five base tones used across the WebGL stage.</p>
+          </div>
+          <div class="spec-body">
+            <label class="field" style="max-width:260px;">
+              <span>Surface finish</span>
+              <select id="s-finish">
+                <option value="obsidian-gold" ${d.materialTheme === 'obsidian-gold' ? 'selected' : ''}>Obsidian Silver</option>
+                <option value="ivory-porcelain" ${d.materialTheme === 'ivory-porcelain' ? 'selected' : ''}>Ivory Porcelain</option>
+                <option value="crimson-lacquer" ${d.materialTheme === 'crimson-lacquer' ? 'selected' : ''}>Crimson Lacquer</option>
+              </select>
+            </label>
+            <div class="row-5">
+              ${[
+                ['obsidian', 'Canvas'],
+                ['porcelain', 'Ink'],
+                ['gold', 'Primary'],
+                ['cinnabar', 'Vermilion'],
+                ['wisteria', 'Slate']
+              ]
+                .map(
+                  ([k, lbl]) => `
+                <label class="swatch">
+                  <input type="color" data-col="${k}" value="${esc(c[k])}" />
+                  <span class="swatch-lbl">${lbl}</span>
+                  <span class="swatch-hex" data-hex="${k}">${esc(c[k])}</span>
+                </label>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+        </section>
+
+        ${creatorSection}
+      `;
+
+      bindDetailsPersistence();
+
+      document.querySelectorAll('[data-pick-mode]').forEach((btn) => {
+        btn.onclick = () => {
+          d.mode = btn.dataset.pickMode;
+          markDirty();
+          render();
+        };
+      });
+
+      bindEl('s-intro-lbl', (e) => { d.talent.introLabel = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('s-ind-title', (e) => { d.talent.affiliation.independentTitle = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('s-pre-title', (e) => { d.talent.affiliation.predebutTitle = e.target.value.toUpperCase(); markDirty(); });
+
+      bindEl('s-duo-u1', (e) => { d.duo.unitFirst = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('s-duo-u2', (e) => { d.duo.unitLast = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('s-duo-sub', (e) => { d.duo.unitTitle = e.target.value.toUpperCase(); markDirty(); });
+
+      bindEl('s-ag-name', (e) => { d.agency.name = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('s-ag-unit', (e) => { d.agency.unit = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('s-ag-sub', (e) => { d.agency.introSubtitle = e.target.value.toUpperCase(); markDirty(); });
+
+      bindEl('s-phase', (e) => { d.phase = e.target.value; markDirty(); }, 'onchange');
+      const syncDebut = (val) => {
+        d.debutTimestamp = fromDatetimeLocalValue(val);
+        if (mode === 'solo' && Array.isArray(d.agency?.talents) && d.agency.talents[0]) {
+          d.agency.talents[0].debutTimestamp = d.debutTimestamp;
+        }
+        markDirty();
+      };
+      bindEl('s-debut', (e) => syncDebut(e.target.value));
+      bindEl('s-debut', (e) => syncDebut(e.target.value), 'onchange');
+      bindEl('btn-test-15s', () => {
+        d.phase = 'auto';
+        d.debutTimestamp = new Date(Date.now() + 15000).toISOString();
+        if (mode === 'solo' && Array.isArray(d.agency?.talents) && d.agency.talents[0]) {
+          d.agency.talents[0].debutTimestamp = d.debutTimestamp;
+        }
+        const phaseEl = document.getElementById('s-phase');
+        const debutEl = document.getElementById('s-debut');
+        if (phaseEl) phaseEl.value = 'auto';
+        if (debutEl) debutEl.value = toDatetimeLocalValue(d.debutTimestamp);
+        markDirty();
+        showToast('Countdown set to 15 seconds. Open preview now to watch the unlock.', 4500);
+      }, 'onclick');
+
+      bindEl('s-show-mode', (e) => { d.showModePreviewToggle = e.target.checked; markDirty(); }, 'onchange');
+      bindEl('s-show-phase', (e) => { d.showPhasePreviewToggle = e.target.checked; markDirty(); }, 'onchange');
+      bindEl('s-show-credit', (e) => { d.creator.showCreatorNotch = e.target.checked; markDirty(); render(); }, 'onchange');
+      bindEl('s-finish', (e) => { d.materialTheme = e.target.value; markDirty(); }, 'onchange');
+
+      document.querySelectorAll('[data-col]').forEach((inp) => {
+        inp.oninput = () => {
+          d.customColors[inp.dataset.col] = inp.value;
+          const hexEl = document.querySelector(`[data-hex="${inp.dataset.col}"]`);
+          if (hexEl) hexEl.textContent = inp.value;
+          markDirty();
+        };
+      });
+
+      if (!isClient && d.creator.showCreatorNotch !== false) {
+        bindEl('cr-prefix', (e) => { d.creator.creditPrefix = e.target.value; markDirty(); });
+        bindEl('cr-first', (e) => { d.creator.nameFirst = e.target.value; markDirty(); });
+        bindEl('cr-last', (e) => { d.creator.nameLast = e.target.value; markDirty(); });
+        bindEl('cr-label', (e) => { d.creator.commissionLabel = e.target.value; markDirty(); });
+        bindEl('cr-url', (e) => {
+          d.creator.commissionUrl = e.target.value;
+          d.creator.portfolioUrl = e.target.value;
+          markDirty();
+        });
+      }
+    }
+
+    function getTileRoleLabel(d, item, idx) {
+      const mode = getActiveMode();
+      const hidden = new Set(d.agency.hiddenModelIds || []);
+      if (hidden.has(item.id)) return 'Hidden';
+      if (mode === 'solo') {
+        const firstVisible = (d.agency.talents || []).find((x) => !hidden.has(x.id));
+        return firstVisible?.id === item.id ? 'Active character' : 'Standby';
+      }
+      if (mode === 'duo') {
+        if (d.duo.partnerIds[0] === item.id) return 'Partner 1 (default)';
+        if (d.duo.partnerIds[1] === item.id) return 'Partner 2';
+        return 'Standby';
+      }
+      return `Slot ${idx + 1}`;
+    }
+
+    function ensureTalentArrays(t, d) {
+      if (!t.media) t.media = { videoTitle: 'DEBUT TEASER', liveVideoTitle: 'ORIGIN PV', youtubeId: '', videoUrl: '', voiceCues: [] };
+      if (!Array.isArray(t.media.voiceCues)) t.media.voiceCues = [];
+      if (!Array.isArray(t.specs)) t.specs = [];
+      if (!Array.isArray(t.traits)) t.traits = [];
+      if (!Array.isArray(t.credits)) t.credits = [];
+      if (!Array.isArray(t.hashtags)) t.hashtags = [];
+      if (!Array.isArray(t.schedule)) t.schedule = [];
+      if (!Array.isArray(t.links)) t.links = [];
+      if (!Array.isArray(t.expressions)) t.expressions = [];
+      if (!t.debutTimestamp) t.debutTimestamp = d.debutTimestamp || '2026-12-20T13:00:00Z';
+    }
+
+    function renderVtubersTab() {
+      const d = state.siteData;
+      const isClient = isClientEdition();
+      const mode = getActiveMode();
+      const talents = d.agency.talents || [];
+      const hiddenSet = new Set(d.agency.hiddenModelIds || []);
+      const modelById = new Map(state.models.map((m) => [m.id, m]));
+      const needsCompCount = state.models.filter((m) => m.health?.needsCompression).length;
+      const t = talents[selectedIdx] || talents[0];
+      if (t) ensureTalentArrays(t, d);
+      const tm = t ? modelById.get(t.id) : null;
+      const th = tm?.health || { ok: false, sizeMB: 0, warnings: [] };
+
+      if (!d.duo.media) d.duo.media = { videoTitle: 'DUO DEBUT TEASER', liveVideoTitle: 'SOLSTICE DUET PV', youtubeId: '', videoUrl: '', voiceCues: [] };
+      if (!Array.isArray(d.duo.media.voiceCues)) d.duo.media.voiceCues = [];
+      if (!Array.isArray(d.duo.specs)) d.duo.specs = [];
+      if (!Array.isArray(d.duo.traits)) d.duo.traits = [];
+      if (!Array.isArray(d.duo.hashtags)) d.duo.hashtags = [];
+      if (!Array.isArray(d.duo.schedule)) d.duo.schedule = [];
+      if (!Array.isArray(d.duo.links)) d.duo.links = [];
+
+      if (!d.agency.media) d.agency.media = { videoTitle: 'AGENCY TEASER PV', liveVideoTitle: 'OFFICIAL PV', youtubeId: '', videoUrl: '' };
+      if (!Array.isArray(d.agency.overviewSpecs)) d.agency.overviewSpecs = [];
+      if (!Array.isArray(d.agency.news)) d.agency.news = [];
+      if (!Array.isArray(d.agency.officialLinks)) d.agency.officialLinks = [];
+
+      const pageHeading = !isClient
+        ? 'Models and content'
+        : mode === 'solo'
+        ? 'Character'
+        : mode === 'duo'
+        ? 'Duo and partners'
+        : 'Agency and talents';
+
+      const pageDesc =
+        isClient && mode === 'solo'
+          ? 'Edit your Live2D character profile, expressions, media, schedule, and social channels.'
+          : isClient && mode === 'duo'
+          ? 'Configure shared Duo content and each of your two partner characters.'
+          : 'Manage your organization hub, Live2D models, expressions, schedules, and links.';
+
+      const primaryModelAction =
+        isClient && mode === 'solo'
+          ? {
+              note: 'Replace your Live2D model folder from any drive while keeping your bio, schedule, and links.',
+              btnText: t ? 'Replace model folder' : 'Import model folder',
+              replaceFolder: t?.folderMatch || ''
+            }
+          : isClient && mode === 'duo'
+          ? talents.length < 2
+            ? {
+                note: `Partner slots filled: ${talents.length} of 2. Import a Live2D folder for Partner 2.`,
+                btnText: 'Import Partner 2',
+                replaceFolder: ''
+              }
+            : {
+                note: 'Select a partner below to swap their Live2D folder without losing their profile data.',
+                btnText: `Replace ${t ? t.firstName : 'selected'} model`,
+                replaceFolder: t?.folderMatch || ''
+              }
+          : {
+              note: 'Import a Live2D model folder from any drive. Textures compress to WebP automatically.',
+              btnText: 'Add Live2D model',
+              replaceFolder: ''
+            };
+
+      const modeRoleButtons = t
+        ? isClient
+          ? mode === 'duo'
+            ? `<button type="button" id="btn-swap-duo">Swap Partner 1 and 2</button>`
+            : mode === 'agency'
+            ? `
+                <button type="button" id="btn-move-up" ${selectedIdx === 0 ? 'disabled' : ''}>Move left</button>
+                <button type="button" id="btn-move-dn" ${selectedIdx === talents.length - 1 ? 'disabled' : ''}>Move right</button>
+              `
+            : ''
+          : mode === 'solo'
+          ? `<button type="button" id="btn-set-solo" ${selectedIdx === 0 && !hiddenSet.has(t.id) ? 'disabled' : ''}>Set as active Solo</button>`
+          : mode === 'duo'
+          ? `
+              <button type="button" id="btn-set-p1" class="${d.duo.partnerIds[0] === t.id ? 'btn-ink' : ''}">Partner 1</button>
+              <button type="button" id="btn-set-p2" class="${d.duo.partnerIds[1] === t.id ? 'btn-ink' : ''}">Partner 2</button>
+            `
+          : `
+              <button type="button" id="btn-move-up" ${selectedIdx === 0 ? 'disabled' : ''}>Move left</button>
+              <button type="button" id="btn-move-dn" ${selectedIdx === talents.length - 1 ? 'disabled' : ''}>Move right</button>
+            `
+        : '';
+
+      const canReplaceBtn = Boolean(t && !(isClient && mode === 'solo') && !(isClient && mode === 'duo' && talents.length >= 2));
+      const canHideBtn = Boolean(t && (!isClient || mode === 'agency'));
+      const canDeleteBtn = Boolean(t && (!isClient ? talents.length > 0 : mode === 'agency'));
+      const disableDeleteBtn = talents.length <= 1;
+
+      const modeExtraHtml =
+        mode === 'duo'
+          ? `
+          <details class="fold" ${panelAttr('duo-info')}>
+            <summary>Duo shared profile, media, schedule, and links</summary>
+            <div class="fold-body">
+              <div class="row-3">
+                <label class="field"><span>Unit name first</span><input type="text" id="duo-u1" value="${esc(d.duo.unitFirst)}" /></label>
+                <label class="field"><span>Unit name second</span><input type="text" id="duo-u2" value="${esc(d.duo.unitLast)}" /></label>
+                <label class="field"><span>Unit subtitle</span><input type="text" id="duo-sub" value="${esc(d.duo.unitTitle)}" /></label>
+                <label class="field"><span>Native mark 1</span><input type="text" id="duo-n1" value="${esc(d.duo.nativeFirst || '')}" /></label>
+                <label class="field"><span>Native mark 2</span><input type="text" id="duo-n2" value="${esc(d.duo.nativeLast || '')}" /></label>
+                <label class="field"><span>Predebut seal line</span><input type="text" id="duo-pre" value="${esc(d.duo.predebutLine || '')}" /></label>
+              </div>
+              <div class="row-2">
+                <label class="field"><span>Shared biography</span><textarea id="duo-bio">${esc((d.duo.bio || []).join('\n'))}</textarea></label>
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  <div class="row-2">
+                    <label class="swatch"><input type="color" id="duo-accA" value="${esc(d.duo.accentA || '#c8c4d4')}" /><span class="swatch-lbl">Accent A</span></label>
+                    <label class="swatch"><input type="color" id="duo-accB" value="${esc(d.duo.accentB || '#7b829e')}" /><span class="swatch-lbl">Accent B</span></label>
+                  </div>
+                  <label class="field"><span>Duo YouTube link or ID</span><input type="text" id="duo-yt" value="${esc(d.duo.media?.youtubeId || '')}" placeholder="https://youtu.be/..." /></label>
+                </div>
+              </div>
+              <div class="row-3">
+                <label class="field"><span>Predebut PV title</span><input type="text" id="duo-vt" value="${esc(d.duo.media?.videoTitle || 'DUO DEBUT TEASER')}" /></label>
+                <label class="field"><span>Live PV title</span><input type="text" id="duo-lvt" value="${esc(d.duo.media?.liveVideoTitle || 'DUO PV')}" /></label>
+                <label class="field"><span>Direct MP4 URL (optional)</span><input type="text" id="duo-vurl" value="${esc(d.duo.media?.videoUrl || '')}" placeholder="https://.../duo.mp4" /></label>
+              </div>
+
+              <div class="sub-head">
+                <h3>Duo voice samples</h3>
+                <button type="button" id="add-duo-cue">Add voice</button>
+              </div>
+              ${(d.duo.media?.voiceCues || [])
+                .map(
+                  (cue, i) => `
+                <div class="list-row" style="grid-template-columns:1fr 1.3fr 112px 36px;">
+                  <input type="text" data-dcue-l="${i}" value="${esc(cue.label)}" />
+                  <input type="text" data-dcue-u="${i}" value="${esc(cue.audioUrl || '')}" />
+                  <div>
+                    <input type="file" accept="audio/*" data-dcue-f="${i}" style="display:none;" />
+                    <button type="button" data-dcue-up="${i}" style="width:100%;padding:7px;">Upload MP3</button>
+                  </div>
+                  <button type="button" data-dcue-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Duo specs</h3>
+                <button type="button" id="add-duo-spec">Add spec</button>
+              </div>
+              ${(d.duo.specs || [])
+                .map(
+                  (sp, i) => `
+                <div class="list-row" style="grid-template-columns:1fr 1.2fr 118px 86px 36px;">
+                  <input type="text" data-dsp-l="${i}" value="${esc(sp.label)}" placeholder="Unit debut" />
+                  <input type="text" data-dsp-v="${i}" value="${esc(sp.value)}" placeholder="Value" />
+                  <select data-dsp-p="${i}">
+                    <option value="always" ${(sp.revealPhase || 'always') === 'always' ? 'selected' : ''}>Always</option>
+                    <option value="live" ${sp.revealPhase === 'live' ? 'selected' : ''}>Live only</option>
+                  </select>
+                  <label class="check-line" style="font-size:12px;"><input type="checkbox" data-dsp-f="${i}" ${sp.featured ? 'checked' : ''} /><span>Accent</span></label>
+                  <button type="button" data-dsp-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Duo notes and traits</h3>
+                <button type="button" id="add-duo-trait">Add note</button>
+              </div>
+              ${(d.duo.traits || [])
+                .map(
+                  (tr, i) => `
+                <div class="list-row" style="grid-template-columns:180px 1fr 118px 36px;">
+                  <input type="text" data-dtr-l="${i}" value="${esc(tr.label)}" placeholder="Duet focus" />
+                  <input type="text" data-dtr-v="${i}" value="${esc(tr.value)}" placeholder="Details..." />
+                  <select data-dtr-p="${i}">
+                    <option value="always" ${(tr.revealPhase || 'always') === 'always' ? 'selected' : ''}>Always</option>
+                    <option value="live" ${tr.revealPhase === 'live' ? 'selected' : ''}>Live only</option>
+                  </select>
+                  <button type="button" data-dtr-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Duo hashtags</h3>
+                <button type="button" id="add-duo-tag">Add tag</button>
+              </div>
+              ${(d.duo.hashtags || [])
+                .map(
+                  (ht, i) => `
+                <div class="list-row" style="grid-template-columns:1fr 1fr 36px;">
+                  <input type="text" data-dht-l="${i}" value="${esc(ht.label)}" placeholder="General" />
+                  <input type="text" data-dht-v="${i}" value="${esc(ht.tag)}" placeholder="#SolsticeDuet" />
+                  <button type="button" data-dht-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Duo weekly schedule (UTC)</h3>
+                <button type="button" id="add-duo-sch">Add stream</button>
+              </div>
+              ${(d.duo.schedule || [])
+                .map(
+                  (sc, i) => `
+                <div class="list-row" style="grid-template-columns:92px 76px 76px 1fr 36px;">
+                  <select data-dsc-d="${i}">${DAYS.map((day) => `<option value="${day}" ${sc.day === day ? 'selected' : ''}>${day}</option>`).join('')}</select>
+                  <input type="number" min="0" max="23" data-dsc-h="${i}" value="${sc.utcHour}" />
+                  <input type="number" min="0" max="59" data-dsc-m="${i}" value="${sc.utcMinute}" />
+                  <input type="text" data-dsc-s="${i}" value="${esc(sc.show)}" />
+                  <button type="button" data-dsc-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Duo channels</h3>
+                <button type="button" id="add-duo-lnk">Add link</button>
+              </div>
+              ${(d.duo.links || [])
+                .map(
+                  (ln, i) => `
+                <div class="list-row" style="grid-template-columns:145px 1fr 1.6fr 36px;">
+                  <select data-dln-id="${i}">${PLATFORMS.map((p) => `<option value="${p}" ${ln.id === p ? 'selected' : ''}>${p.toUpperCase()}</option>`).join('')}</select>
+                  <input type="text" data-dln-l="${i}" value="${esc(ln.label)}" />
+                  <input type="url" data-dln-u="${i}" value="${esc(ln.url)}" />
+                  <button type="button" data-dln-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          </details>
+        `
+          : mode === 'agency'
+          ? `
+          <details class="fold" ${panelAttr('agency-info')}>
+            <summary>Agency hub, overview specs, news, auditions, and links</summary>
+            <div class="fold-body">
+              <div class="row-3">
+                <label class="field"><span>Agency name</span><input type="text" id="ag-name" value="${esc(d.agency.name)}" /></label>
+                <label class="field"><span>Generation or unit</span><input type="text" id="ag-unit" value="${esc(d.agency.unit)}" /></label>
+                <label class="field"><span>Hub subtitle</span><input type="text" id="ag-sub" value="${esc(d.agency.introSubtitle || 'OFFICIAL VTUBER AGENCY')}" /></label>
+              </div>
+              <label class="field"><span>About agency</span><textarea id="ag-sum">${esc((d.agency.introSummary || []).join('\n'))}</textarea></label>
+
+              <div class="row-2">
+                <label class="field"><span>Predebut PV title</span><input type="text" id="ag-vt" value="${esc(d.agency.media?.videoTitle || 'AGENCY TEASER PV')}" /></label>
+                <label class="field"><span>Live PV title</span><input type="text" id="ag-lvt" value="${esc(d.agency.media?.liveVideoTitle || 'OFFICIAL PV')}" /></label>
+                <label class="field"><span>Agency YouTube link or ID</span><input type="text" id="ag-yt" value="${esc(d.agency.media?.youtubeId || '')}" placeholder="https://youtu.be/..." /></label>
+                <label class="field"><span>Direct MP4 URL (optional)</span><input type="text" id="ag-vurl" value="${esc(d.agency.media?.videoUrl || '')}" placeholder="https://.../agency.mp4" /></label>
+              </div>
+
+              <div class="row-2">
+                <label class="field"><span>Auditions heading</span><input type="text" id="ag-aud-t" value="${esc(d.agency.auditionTitle || '')}" /></label>
+                <label class="field"><span>Auditions note</span><input type="text" id="ag-aud-b" value="${esc(d.agency.auditionBody || '')}" /></label>
+              </div>
+
+              <div class="sub-head">
+                <h3>Overview specs</h3>
+                <button type="button" id="add-ag-spec">Add spec</button>
+              </div>
+              ${(d.agency.overviewSpecs || [])
+                .map(
+                  (sp, i) => `
+                <div class="list-row" style="grid-template-columns:1fr 1.2fr 86px 36px;">
+                  <input type="text" data-asp-l="${i}" value="${esc(sp.label)}" />
+                  <input type="text" data-asp-v="${i}" value="${esc(sp.value)}" />
+                  <label class="check-line" style="font-size:12px;"><input type="checkbox" data-asp-f="${i}" ${sp.featured ? 'checked' : ''} /><span>Accent</span></label>
+                  <button type="button" data-asp-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>News and dispatches</h3>
+                <button type="button" id="add-news">Add item</button>
+              </div>
+              ${(d.agency.news || [])
+                .map(
+                  (n, i) => `
+                <div class="list-row" style="grid-template-columns:98px 118px 1fr 36px;">
+                  <input type="text" data-nw-d="${i}" value="${esc(n.date)}" />
+                  <input type="text" data-nw-c="${i}" value="${esc(n.category)}" />
+                  <input type="text" data-nw-h="${i}" value="${esc(n.headline)}" />
+                  <button type="button" data-nw-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Agency channels</h3>
+                <button type="button" id="add-ag-lnk">Add link</button>
+              </div>
+              ${(d.agency.officialLinks || [])
+                .map(
+                  (ln, i) => `
+                <div class="list-row" style="grid-template-columns:145px 1fr 1.6fr 36px;">
+                  <select data-aln-id="${i}">${PLATFORMS.map((p) => `<option value="${p}" ${ln.id === p ? 'selected' : ''}>${p.toUpperCase()}</option>`).join('')}</select>
+                  <input type="text" data-aln-l="${i}" value="${esc(ln.label)}" />
+                  <input type="url" data-aln-u="${i}" value="${esc(ln.url)}" />
+                  <button type="button" data-aln-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          </details>
+        `
+          : '';
+
+      const rosterStripHtml =
+        isClient && mode === 'solo'
+          ? ''
+          : `<div class="roster-strip">
+              ${talents
+                .map((item, idx) => {
+                  const m = modelById.get(item.id);
+                  const icon = m?.iconUrl ? `/public${m.iconUrl}?t=${Date.now()}` : '';
+                  const isHid = hiddenSet.has(item.id);
+                  const roleLbl = getTileRoleLabel(d, item, idx);
+                  return `
+                    <div class="roster-item ${idx === selectedIdx ? 'active' : ''} ${isHid ? 'is-hidden' : ''}" data-sel-tal="${idx}">
+                      <div class="thumb">${icon ? `<img src="${esc(icon)}" alt="" />` : esc(item.nativeFirst || item.firstName.slice(0, 1))}</div>
+                      <div class="roster-meta">
+                        <div class="roster-name" data-tile-name="${idx}">${esc(item.firstName)} ${esc(item.lastName)}</div>
+                        <div class="roster-role">${esc(roleLbl)}</div>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>`;
+
+      appEl.innerHTML = `
+        <header class="page-head">
+          <h1 class="page-title">${esc(pageHeading)}</h1>
+          <p class="page-sub">${esc(pageDesc)}</p>
+        </header>
+
+        <div class="toolbar">
+          <div style="font-size:13px;color:var(--ink-dim);max-width:540px;">${esc(primaryModelAction.note)}</div>
+          <div class="toolbar-actions">
+            <input type="file" id="folder-fallback" webkitdirectory multiple style="display:none;" />
+            <button type="button" id="btn-add-folder" class="btn-ink">${esc(primaryModelAction.btnText)}</button>
+            ${needsCompCount > 0 ? `<button type="button" id="btn-opt-all">Compress ${needsCompCount} model${needsCompCount > 1 ? 's' : ''}</button>` : ''}
+          </div>
+          <div class="progress" id="imp-prog"><div id="imp-fill"></div></div>
+        </div>
+
+        ${modeExtraHtml}
+        ${rosterStripHtml}
+
+        ${
+          t
+            ? `
+          <div class="entity-header">
+            <div>
+              <h2 class="entity-title" id="active-tal-heading">${esc(t.firstName)} ${esc(t.lastName)}</h2>
+              <div class="entity-stats">
+                <span class="${th.ok ? '' : 'warn-txt'}">${th.ok ? 'Rig ready' : 'Rig check needed'}</span>
+                &nbsp;/&nbsp; ${th.sizeMB} MB
+                &nbsp;/&nbsp; ${(t.expressions || []).length} expressions
+                &nbsp;/&nbsp; <span class="${th.needsCompression ? 'warn-txt' : ''}">${th.needsCompression ? 'Uncompressed' : 'WebP optimized'}</span>
+                &nbsp;/&nbsp; ${esc(t.folderMatch)}
+              </div>
+              ${th.warnings?.length ? `<div style="color:#f29699;font-size:12.5px;margin-top:6px;">${th.warnings.map(esc).join('  ')}</div>` : ''}
+            </div>
+            <div class="toolbar-actions">
+              ${modeRoleButtons}
+              <input type="file" accept="image/*" id="icon-file" style="display:none;" />
+              <button type="button" id="btn-icon">Change icon</button>
+              ${canReplaceBtn ? `<button type="button" id="btn-replace-tal">Replace rig</button>` : ''}
+              ${canHideBtn ? `<button type="button" id="btn-hide">${hiddenSet.has(t.id) ? 'Show on site' : 'Hide'}</button>` : ''}
+              ${canDeleteBtn ? `<button type="button" id="btn-del" class="btn-remove" style="padding:8px 14px;" ${disableDeleteBtn ? 'disabled title="At least one model must remain"' : ''}>Delete</button>` : ''}
+            </div>
+          </div>
+
+          <section class="spec-section">
+            <div class="spec-meta">
+              <h2>Identity</h2>
+              <p>Display name, native characters, accent tones, and biography.</p>
+            </div>
+            <div class="spec-body">
+              <div class="row-3">
+                <label class="field"><span>First name</span><input type="text" id="t-first" value="${esc(t.firstName)}" /></label>
+                <label class="field"><span>Last name</span><input type="text" id="t-last" value="${esc(t.lastName)}" /></label>
+                <label class="field"><span>Subtitle or unit</span><input type="text" id="t-unit" value="${esc(t.unitTitle)}" /></label>
+                <label class="field"><span>Native mark 1</span><input type="text" id="t-nat1" value="${esc(t.nativeFirst)}" /></label>
+                <label class="field"><span>Native mark 2</span><input type="text" id="t-nat2" value="${esc(t.nativeLast)}" /></label>
+                <div class="row-2">
+                  <label class="swatch"><input type="color" id="t-accA" value="${esc(t.accentA)}" /><span class="swatch-lbl">Primary</span></label>
+                  <label class="swatch"><input type="color" id="t-accB" value="${esc(t.accentB)}" /><span class="swatch-lbl">Rim</span></label>
+                </div>
+              </div>
+              ${
+                mode === 'agency'
+                  ? `<label class="field">
+                      <span>Roster summary (1 to 2 lines, shown on the agency roster)</span>
+                      <input type="text" id="t-short-bio" value="${esc(t.shortBio || (t.bio || [])[0] || '')}" placeholder="Brief summary for the agency roster..." />
+                    </label>`
+                  : ''
+              }
+              <label class="field">
+                <span>${mode === 'agency' ? 'Full biography (shown on individual profile)' : 'Biography'}</span>
+                <textarea id="t-bio" style="min-height:96px;">${esc((t.bio || []).join('\n'))}</textarea>
+              </label>
+            </div>
+          </section>
+
+          <details class="fold" ${panelAttr('exp-slots')}>
+            <summary>Expressions and outfit toggles (${(t.expressions || []).length})</summary>
+            <div class="fold-body">
+              <p style="margin:0;font-size:12.5px;color:var(--ink-faint);">
+                Rename any expression or assign it to Face, Eyes, Outfit, or Hidden. Changes save immediately.
+              </p>
+              ${(t.expressions || [])
+                .map((ex, i) => {
+                  const cat = ex.category || 'auto';
+                  return `
+                    <div class="slot-row" data-slot-row="${i}">
+                      <span class="slot-file" title="${esc(ex.file || ex.id)}">${esc(ex.file || ex.id)}</span>
+                      <input type="text" data-exp-l="${i}" value="${esc(ex.label || '')}" placeholder="Auto label" />
+                      <div class="slot-group">
+                        ${['auto', 'face', 'eyes', 'outfit', 'hidden']
+                          .map(
+                            (opt) => `
+                          <button type="button" class="slot-btn ${cat === opt ? (opt === 'hidden' ? 'hide-on' : 'on') : ''}" data-exp-c="${i}:${opt}">
+                            ${opt === 'hidden' ? 'Hide' : opt.charAt(0).toUpperCase() + opt.slice(1)}
+                          </button>
+                        `
+                          )
+                          .join('')}
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </details>
+
+          <details class="fold" ${panelAttr('profile-specs')}>
+            <summary>Profile specs, notes, credits, and hashtags</summary>
+            <div class="fold-body">
+              <div class="${isClient && mode === 'solo' ? 'row-2' : 'row-3'}">
+                ${
+                  !(isClient && mode === 'solo')
+                    ? `<label class="field"><span>Character debut countdown (local time)</span><input type="datetime-local" id="t-debut-ts" value="${esc(toDatetimeLocalValue(t.debutTimestamp || d.debutTimestamp))}" /></label>`
+                    : ''
+                }
+                <label class="field"><span>Predebut seal caption</span><input type="text" id="t-pre" value="${esc(t.predebutLine || 'SEALED UNTIL DEBUT')}" /></label>
+                <label class="field"><span>Direct MP4 video URL (optional)</span><input type="text" id="t-vurl" value="${esc(t.media?.videoUrl || '')}" placeholder="https://.../teaser.mp4" /></label>
+              </div>
+
+              <div class="sub-head">
+                <h3>Identity details</h3>
+                <button type="button" id="add-spec">Add detail</button>
+              </div>
+              ${(t.specs || [])
+                .map(
+                  (sp, i) => `
+                <div class="list-row" style="grid-template-columns:1fr 1.2fr 118px 86px 36px;">
+                  <input type="text" data-sp-l="${i}" value="${esc(sp.label)}" />
+                  <input type="text" data-sp-v="${i}" value="${esc(sp.value)}" />
+                  <select data-sp-p="${i}">
+                    <option value="always" ${(sp.revealPhase || 'always') === 'always' ? 'selected' : ''}>Always</option>
+                    <option value="live" ${sp.revealPhase === 'live' ? 'selected' : ''}>Live only</option>
+                  </select>
+                  <label class="check-line" style="font-size:12px;"><input type="checkbox" data-sp-f="${i}" ${sp.featured ? 'checked' : ''} /><span>Accent</span></label>
+                  <button type="button" data-sp-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Notes and traits</h3>
+                <button type="button" id="add-trait">Add note</button>
+              </div>
+              ${(t.traits || [])
+                .map(
+                  (tr, i) => `
+                <div class="list-row" style="grid-template-columns:180px 1fr 118px 36px;">
+                  <input type="text" data-tr-l="${i}" value="${esc(tr.label)}" placeholder="Likes" />
+                  <input type="text" data-tr-v="${i}" value="${esc(tr.value)}" placeholder="Tea, rainy nights, singing..." />
+                  <select data-tr-p="${i}">
+                    <option value="always" ${(tr.revealPhase || 'always') === 'always' ? 'selected' : ''}>Always</option>
+                    <option value="live" ${tr.revealPhase === 'live' ? 'selected' : ''}>Live only</option>
+                  </select>
+                  <button type="button" data-tr-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Credits</h3>
+                <button type="button" id="add-credit">Add credit</button>
+              </div>
+              ${(t.credits || [])
+                .map(
+                  (cr, i) => `
+                <div class="list-row" style="grid-template-columns:1fr 1.4fr 36px;">
+                  <input type="text" data-cr-r="${i}" value="${esc(cr.role)}" placeholder="Artwork" />
+                  <input type="text" data-cr-c="${i}" value="${esc(cr.creator)}" placeholder="Creator name" />
+                  <button type="button" data-cr-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Hashtags</h3>
+                <button type="button" id="add-tag">Add tag</button>
+              </div>
+              ${(t.hashtags || [])
+                .map(
+                  (ht, i) => `
+                <div class="list-row" style="grid-template-columns:1fr 1fr 36px;">
+                  <input type="text" data-ht-l="${i}" value="${esc(ht.label)}" />
+                  <input type="text" data-ht-v="${i}" value="${esc(ht.tag)}" />
+                  <button type="button" data-ht-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          </details>
+
+          <details class="fold" ${panelAttr('media-sched')}>
+            <summary>Video PV, voice samples, and weekly schedule</summary>
+            <div class="fold-body">
+              <div class="row-3">
+                <label class="field"><span>Predebut PV title</span><input type="text" id="t-vt" value="${esc(t.media?.videoTitle || 'DEBUT TEASER')}" /></label>
+                <label class="field"><span>Live PV title</span><input type="text" id="t-lvt" value="${esc(t.media?.liveVideoTitle || 'ORIGIN PV')}" /></label>
+                <label class="field"><span>YouTube link or ID</span><input type="text" id="t-yt" value="${esc(t.media?.youtubeId || '')}" placeholder="https://youtu.be/..." /></label>
+              </div>
+
+              <div class="sub-head">
+                <h3>Voice samples</h3>
+                <button type="button" id="add-cue">Add voice</button>
+              </div>
+              ${(t.media?.voiceCues || [])
+                .map(
+                  (cue, i) => `
+                <div class="list-row" style="grid-template-columns:1fr 1.3fr 112px 36px;">
+                  <input type="text" data-cue-l="${i}" value="${esc(cue.label)}" />
+                  <input type="text" data-cue-u="${i}" value="${esc(cue.audioUrl || '')}" />
+                  <div>
+                    <input type="file" accept="audio/*" data-cue-f="${i}" style="display:none;" />
+                    <button type="button" data-cue-up="${i}" style="width:100%;padding:7px;">Upload MP3</button>
+                  </div>
+                  <button type="button" data-cue-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Weekly schedule (UTC)</h3>
+                <button type="button" id="add-sch">Add stream</button>
+              </div>
+              ${(t.schedule || [])
+                .map(
+                  (sc, i) => `
+                <div class="list-row" style="grid-template-columns:92px 76px 76px 1fr 36px;">
+                  <select data-sc-d="${i}">${DAYS.map((day) => `<option value="${day}" ${sc.day === day ? 'selected' : ''}>${day}</option>`).join('')}</select>
+                  <input type="number" min="0" max="23" data-sc-h="${i}" value="${sc.utcHour}" />
+                  <input type="number" min="0" max="59" data-sc-m="${i}" value="${sc.utcMinute}" />
+                  <input type="text" data-sc-s="${i}" value="${esc(sc.show)}" />
+                  <button type="button" data-sc-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          </details>
+
+          <details class="fold" ${panelAttr('social-links')}>
+            <summary>Social and streaming links (${(t.links || []).length})</summary>
+            <div class="fold-body">
+              <div class="sub-head" style="border-top:none;padding-top:0;margin-top:0;">
+                <h3>Channels</h3>
+                <button type="button" id="add-lnk">Add link</button>
+              </div>
+              ${(t.links || [])
+                .map(
+                  (ln, i) => `
+                <div class="list-row" style="grid-template-columns:145px 1fr 1.6fr 36px;">
+                  <select data-ln-id="${i}">${PLATFORMS.map((p) => `<option value="${p}" ${ln.id === p ? 'selected' : ''}>${p.toUpperCase()}</option>`).join('')}</select>
+                  <input type="text" data-ln-l="${i}" value="${esc(ln.label)}" />
+                  <input type="url" data-ln-u="${i}" value="${esc(ln.url)}" />
+                  <button type="button" data-ln-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          </details>
+        `
+            : `<p style="padding:28px 0;color:var(--ink-dim);">No Live2D models found yet. Click ${esc(primaryModelAction.btnText)} above to import one.</p>`
+        }
+      `;
+
+      bindDetailsPersistence();
+
+      const fallbackPick = document.getElementById('folder-fallback');
+      async function startModelReplaceOrImport(replaceFolder = '') {
+        if (busy) return;
+        await flushSave(true);
+        setBusy(true, 'Select a Live2D model folder in the system dialog...');
+        try {
+          const res = await api('/api/import-model-browse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ replaceFolder, replaceTalentId: t?.id || '' })
+          });
+          if (res.unsupported) {
+            pendingUiReplaceFolder = replaceFolder;
+            setBusy(false);
+            fallbackPick.click();
+            return;
+          }
+          if (res.cancelled) {
+            showToast('Cancelled', 2000);
+            return;
+          }
+          state.models = res.models;
+          state.siteData = res.siteData;
+          const nextIdx = state.siteData.agency.talents.findIndex((x) => x.folderMatch === res.folderName);
+          selectedIdx = nextIdx >= 0 ? nextIdx : 0;
+          markSaved();
+          render();
+          const verb = res.replaced ? 'Replaced model with' : 'Imported';
+          showToast(`${verb} ${res.folderName} (saved ${res.savedMB} MB)`, 5000);
+        } catch (err) {
+          showToast(`Import error: ${err.message}`, 6000);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      bindEl('btn-add-folder', () => startModelReplaceOrImport(primaryModelAction.replaceFolder), 'onclick');
+      if (t) bindEl('btn-replace-tal', () => startModelReplaceOrImport(t.folderMatch), 'onclick');
+
+      fallbackPick.onchange = async () => {
+        const files = Array.from(fallbackPick.files || []).filter(
+          (f) => !/(Thumbs\.db|\.DS_Store|desktop\.ini)$/i.test(f.name)
+        );
+        if (!files.length) return;
+        await flushSave(true);
+        const folderName = (files[0].webkitRelativePath || files[0].name).split('/')[0] || `model${Date.now()}`;
+        const prog = document.getElementById('imp-prog');
+        const fill = document.getElementById('imp-fill');
+        prog.classList.add('show');
+        setBusy(true, `Importing ${folderName}...`);
+        try {
+          const st = await api('/api/import-start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folderName, replaceFolder: pendingUiReplaceFolder })
+          });
+          for (let i = 0; i < files.length; i++) {
+            const f = files[i];
+            const parts = (f.webkitRelativePath || f.name).split('/');
+            const rel = parts.length > 1 ? parts.slice(1).join('/') : f.name;
+            await api(`/api/import-file?folder=${encodeURIComponent(st.folderName)}&rel=${encodeURIComponent(rel)}`, {
+              method: 'POST',
+              body: f
+            });
+            fill.style.width = `${Math.round(((i + 1) / files.length) * 100)}%`;
+          }
+          const comp = await api('/api/compress-all', { method: 'POST' });
+          state.models = comp.models;
+          state.siteData = comp.siteData;
+          const finalName = st.finalFolder || st.folderName;
+          const nextIdx = state.siteData.agency.talents.findIndex((x) => x.folderMatch === finalName);
+          selectedIdx = nextIdx >= 0 ? nextIdx : 0;
+          markSaved();
+          render();
+          showToast(`Imported ${finalName}`, 4500);
+        } catch (err) {
+          showToast(`Import error: ${err.message}`, 6000);
+        } finally {
+          pendingUiReplaceFolder = '';
+          setBusy(false);
+          prog.classList.remove('show');
+          fallbackPick.value = '';
+        }
+      };
+
+      bindEl('btn-opt-all', async () => {
+        await flushSave(true);
+        setBusy(true, 'Compressing textures to WebP...');
+        try {
+          const res = await api('/api/compress-all', { method: 'POST' });
+          state.models = res.models;
+          state.siteData = res.siteData;
+          markSaved();
+          render();
+          showToast(`Compressed ${res.filesOptimized} files (saved ${res.savedMB} MB)`, 5000);
+        } catch (err) {
+          showToast(`Compression error: ${err.message}`, 6000);
+        } finally {
+          setBusy(false);
+        }
+      }, 'onclick');
+
+      document.querySelectorAll('[data-sel-tal]').forEach((el) => {
+        el.onclick = () => { selectedIdx = Number(el.dataset.selTal); render(); };
+      });
+
+      if (mode === 'duo') {
+        bindEl('duo-u1', (e) => { d.duo.unitFirst = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-u2', (e) => { d.duo.unitLast = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-sub', (e) => { d.duo.unitTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-n1', (e) => { d.duo.nativeFirst = e.target.value; markDirty(); });
+        bindEl('duo-n2', (e) => { d.duo.nativeLast = e.target.value; markDirty(); });
+        bindEl('duo-pre', (e) => { d.duo.predebutLine = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-accA', (e) => { d.duo.accentA = e.target.value; markDirty(); });
+        bindEl('duo-accB', (e) => { d.duo.accentB = e.target.value; markDirty(); });
+        bindEl('duo-yt', (e) => { d.duo.media.youtubeId = extractYoutubeId(e.target.value); markDirty(); });
+        bindEl('duo-vt', (e) => { d.duo.media.videoTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-lvt', (e) => { d.duo.media.liveVideoTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-vurl', (e) => { d.duo.media.videoUrl = e.target.value.trim(); markDirty(); });
+        bindEl('duo-bio', (e) => { d.duo.bio = e.target.value.split('\n'); markDirty(); });
+
+        bindEl('add-duo-cue', () => { openPanels.add('duo-info'); d.duo.media.voiceCues.push({ id: `duocue${Date.now()}`, label: 'VOICE LINE', audioUrl: '' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dcue-l]').forEach((el) => (el.oninput = () => { d.duo.media.voiceCues[el.dataset.dcueL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dcue-u]').forEach((el) => (el.oninput = () => { d.duo.media.voiceCues[el.dataset.dcueU].audioUrl = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dcue-del]').forEach((el) => (el.onclick = () => { openPanels.add('duo-info'); d.duo.media.voiceCues.splice(Number(el.dataset.dcueDel), 1); markDirty(); render(); }));
+        document.querySelectorAll('[data-dcue-up]').forEach((b) => (b.onclick = () => document.querySelector(`[data-dcue-f="${b.dataset.dcueUp}"]`)?.click()));
+        document.querySelectorAll('[data-dcue-f]').forEach((inp) => {
+          inp.onchange = async () => {
+            const f = inp.files?.[0];
+            if (!f) return;
+            setBusy(true, 'Uploading audio...');
+            try {
+              const res = await api(`/api/upload-audio?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
+              d.duo.media.voiceCues[Number(inp.dataset.dcueF)].audioUrl = res.audioUrl;
+              openPanels.add('duo-info');
+              markDirty();
+              render();
+              showToast('Audio uploaded');
+            } catch (err) {
+              showToast(`Upload error: ${err.message}`, 5000);
+            } finally {
+              setBusy(false);
+            }
+          };
+        });
+
+        bindEl('add-duo-spec', () => { openPanels.add('duo-info'); d.duo.specs.push({ label: 'NEW SPEC', value: 'VALUE', revealPhase: 'always' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dsp-l]').forEach((el) => (el.oninput = () => { d.duo.specs[el.dataset.dspL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dsp-v]').forEach((el) => (el.oninput = () => { d.duo.specs[el.dataset.dspV].value = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dsp-p]').forEach((el) => (el.onchange = () => { d.duo.specs[el.dataset.dspP].revealPhase = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dsp-f]').forEach((el) => (el.onchange = () => { d.duo.specs[el.dataset.dspF].featured = el.checked; markDirty(); }));
+        document.querySelectorAll('[data-dsp-del]').forEach((el) => (el.onclick = () => { openPanels.add('duo-info'); d.duo.specs.splice(Number(el.dataset.dspDel), 1); markDirty(); render(); }));
+
+        bindEl('add-duo-trait', () => { openPanels.add('duo-info'); d.duo.traits.push({ label: 'NOTE', value: 'Details here', revealPhase: 'always' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dtr-l]').forEach((el) => (el.oninput = () => { d.duo.traits[el.dataset.dtrL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dtr-v]').forEach((el) => (el.oninput = () => { d.duo.traits[el.dataset.dtrV].value = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dtr-p]').forEach((el) => (el.onchange = () => { d.duo.traits[el.dataset.dtrP].revealPhase = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dtr-del]').forEach((el) => (el.onclick = () => { openPanels.add('duo-info'); d.duo.traits.splice(Number(el.dataset.dtrDel), 1); markDirty(); render(); }));
+
+        bindEl('add-duo-tag', () => { openPanels.add('duo-info'); d.duo.hashtags.push({ label: 'TAG', tag: '#NewDuoTag' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dht-l]').forEach((el) => (el.oninput = () => { d.duo.hashtags[el.dataset.dhtL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dht-v]').forEach((el) => (el.oninput = () => { d.duo.hashtags[el.dataset.dhtV].tag = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dht-del]').forEach((el) => (el.onclick = () => { openPanels.add('duo-info'); d.duo.hashtags.splice(Number(el.dataset.dhtDel), 1); markDirty(); render(); }));
+
+        bindEl('add-duo-sch', () => { openPanels.add('duo-info'); d.duo.schedule.push({ day: 'FRI', utcHour: 14, utcMinute: 0, show: 'DUO STREAM' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dsc-d]').forEach((el) => (el.onchange = () => { d.duo.schedule[el.dataset.dscD].day = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dsc-h]').forEach((el) => (el.oninput = () => { d.duo.schedule[el.dataset.dscH].utcHour = Number(el.value) || 0; markDirty(); }));
+        document.querySelectorAll('[data-dsc-m]').forEach((el) => (el.oninput = () => { d.duo.schedule[el.dataset.dscM].utcMinute = Number(el.value) || 0; markDirty(); }));
+        document.querySelectorAll('[data-dsc-s]').forEach((el) => (el.oninput = () => { d.duo.schedule[el.dataset.dscS].show = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dsc-del]').forEach((el) => (el.onclick = () => { openPanels.add('duo-info'); d.duo.schedule.splice(Number(el.dataset.dscDel), 1); markDirty(); render(); }));
+
+        bindEl('add-duo-lnk', () => { openPanels.add('duo-info'); d.duo.links.push({ id: 'youtube', label: 'YOUTUBE', url: 'https://youtube.com' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dln-id]').forEach((el) => (el.onchange = () => { d.duo.links[el.dataset.dlnId].id = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dln-l]').forEach((el) => (el.oninput = () => { d.duo.links[el.dataset.dlnL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dln-u]').forEach((el) => (el.oninput = () => { d.duo.links[el.dataset.dlnU].url = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dln-del]').forEach((el) => (el.onclick = () => { openPanels.add('duo-info'); d.duo.links.splice(Number(el.dataset.dlnDel), 1); markDirty(); render(); }));
+      } else if (mode === 'agency') {
+        bindEl('ag-name', (e) => { d.agency.name = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-unit', (e) => { d.agency.unit = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-sub', (e) => { d.agency.introSubtitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-sum', (e) => { d.agency.introSummary = e.target.value.split('\n'); markDirty(); });
+        bindEl('ag-vt', (e) => { d.agency.media.videoTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-lvt', (e) => { d.agency.media.liveVideoTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-yt', (e) => { d.agency.media.youtubeId = extractYoutubeId(e.target.value); markDirty(); });
+        bindEl('ag-vurl', (e) => { d.agency.media.videoUrl = e.target.value.trim(); markDirty(); });
+        bindEl('ag-aud-t', (e) => { d.agency.auditionTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-aud-b', (e) => { d.agency.auditionBody = e.target.value; markDirty(); });
+
+        bindEl('add-ag-spec', () => { openPanels.add('agency-info'); d.agency.overviewSpecs.push({ label: 'NEW SPEC', value: 'VALUE', revealPhase: 'always' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-asp-l]').forEach((el) => (el.oninput = () => { d.agency.overviewSpecs[el.dataset.aspL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-asp-v]').forEach((el) => (el.oninput = () => { d.agency.overviewSpecs[el.dataset.aspV].value = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-asp-f]').forEach((el) => (el.onchange = () => { d.agency.overviewSpecs[el.dataset.aspF].featured = el.checked; markDirty(); }));
+        document.querySelectorAll('[data-asp-del]').forEach((el) => (el.onclick = () => { openPanels.add('agency-info'); d.agency.overviewSpecs.splice(Number(el.dataset.aspDel), 1); markDirty(); render(); }));
+
+        bindEl('add-news', () => { openPanels.add('agency-info'); d.agency.news.unshift({ date: 'TODAY', category: 'NEWS', headline: 'NEW ANNOUNCEMENT' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-nw-d]').forEach((el) => (el.oninput = () => { d.agency.news[el.dataset.nwD].date = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-nw-c]').forEach((el) => (el.oninput = () => { d.agency.news[el.dataset.nwC].category = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-nw-h]').forEach((el) => (el.oninput = () => { d.agency.news[el.dataset.nwH].headline = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-nw-del]').forEach((el) => (el.onclick = () => { openPanels.add('agency-info'); d.agency.news.splice(Number(el.dataset.nwDel), 1); markDirty(); render(); }));
+
+        bindEl('add-ag-lnk', () => { openPanels.add('agency-info'); d.agency.officialLinks.push({ id: 'youtube', label: 'OFFICIAL CHANNEL', url: 'https://youtube.com' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-aln-id]').forEach((el) => (el.onchange = () => { d.agency.officialLinks[el.dataset.alnId].id = el.value; markDirty(); }));
+        document.querySelectorAll('[data-aln-l]').forEach((el) => (el.oninput = () => { d.agency.officialLinks[el.dataset.alnL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-aln-u]').forEach((el) => (el.oninput = () => { d.agency.officialLinks[el.dataset.alnU].url = el.value; markDirty(); }));
+        document.querySelectorAll('[data-aln-del]').forEach((el) => (el.onclick = () => { openPanels.add('agency-info'); d.agency.officialLinks.splice(Number(el.dataset.alnDel), 1); markDirty(); render(); }));
+      }
+
+      if (!t) return;
+
+      const syncLiveTitle = () => {
+        const full = `${t.firstName} ${t.lastName}`.trim();
+        const heading = document.getElementById('active-tal-heading');
+        if (heading) heading.textContent = full;
+        const tile = document.querySelector(`[data-tile-name="${selectedIdx}"]`);
+        if (tile) tile.textContent = full;
+      };
+
+      bindEl('btn-set-solo', () => {
+        const [item] = talents.splice(selectedIdx, 1);
+        talents.unshift(item);
+        d.agency.hiddenModelIds = (d.agency.hiddenModelIds || []).filter((id) => id !== item.id);
+        selectedIdx = 0;
+        markDirty();
+        render();
+        showToast(`${item.firstName} ${item.lastName} set as active Solo character`);
+      }, 'onclick');
+
+      bindEl('btn-set-p1', () => {
+        d.duo.partnerIds[0] = t.id;
+        d.agency.hiddenModelIds = (d.agency.hiddenModelIds || []).filter((id) => id !== t.id);
+        markDirty();
+        render();
+        showToast(`${t.firstName} ${t.lastName} set as Partner 1`);
+      }, 'onclick');
+
+      bindEl('btn-set-p2', () => {
+        d.duo.partnerIds[1] = t.id;
+        d.agency.hiddenModelIds = (d.agency.hiddenModelIds || []).filter((id) => id !== t.id);
+        markDirty();
+        render();
+        showToast(`${t.firstName} ${t.lastName} set as Partner 2`);
+      }, 'onclick');
+
+      bindEl('btn-swap-duo', () => {
+        const p0 = d.duo.partnerIds[0];
+        const p1 = d.duo.partnerIds[1];
+        d.duo.partnerIds = [p1, p0];
+        if (talents.length >= 2) {
+          [talents[0], talents[1]] = [talents[1], talents[0]];
+          selectedIdx = selectedIdx === 0 ? 1 : 0;
+        }
+        markDirty();
+        render();
+        showToast('Swapped Partner 1 and Partner 2');
+      }, 'onclick');
+
+      bindEl('btn-move-up', () => {
+        if (selectedIdx <= 0) return;
+        [talents[selectedIdx - 1], talents[selectedIdx]] = [talents[selectedIdx], talents[selectedIdx - 1]];
+        selectedIdx--;
+        markDirty();
+        render();
+      }, 'onclick');
+
+      bindEl('btn-move-dn', () => {
+        if (selectedIdx >= talents.length - 1) return;
+        [talents[selectedIdx], talents[selectedIdx + 1]] = [talents[selectedIdx + 1], talents[selectedIdx]];
+        selectedIdx++;
+        markDirty();
+        render();
+      }, 'onclick');
+
+      bindEl('btn-icon', () => document.getElementById('icon-file')?.click(), 'onclick');
+      bindEl('icon-file', async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        await flushSave(true);
+        setBusy(true, 'Updating icon...');
+        try {
+          const res = await api(`/api/upload-icon?folder=${encodeURIComponent(t.folderMatch)}`, { method: 'POST', body: f });
+          state.models = res.models;
+          state.siteData = res.siteData;
+          markSaved();
+          render();
+          showToast('Portrait icon updated');
+        } catch (err) {
+          showToast(`Icon error: ${err.message}`, 5000);
+        } finally {
+          setBusy(false);
+        }
+      }, 'onchange');
+
+      bindEl('btn-hide', () => {
+        const set = new Set(d.agency.hiddenModelIds || []);
+        if (set.has(t.id)) set.delete(t.id);
+        else set.add(t.id);
+        d.agency.hiddenModelIds = Array.from(set);
+        markDirty();
+        render();
+      }, 'onclick');
+
+      bindEl('btn-del', async () => {
+        if (talents.length <= 1) return;
+        if (!confirm(`Delete ${t.firstName} ${t.lastName} (public/${t.folderMatch}) permanently?`)) return;
+        await flushSave(true);
+        setBusy(true, 'Removing model...');
+        try {
+          const res = await api('/api/delete-model', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folder: t.folderMatch })
+          });
+          state.models = res.models;
+          state.siteData = res.siteData;
+          selectedIdx = 0;
+          markSaved();
+          render();
+          showToast('Model removed');
+        } catch (err) {
+          showToast(`Delete error: ${err.message}`, 5000);
+        } finally {
+          setBusy(false);
+        }
+      }, 'onclick');
+
+      bindEl('t-first', (e) => { t.firstName = e.target.value.toUpperCase(); syncLiveTitle(); markDirty(); });
+      bindEl('t-last', (e) => { t.lastName = e.target.value.toUpperCase(); syncLiveTitle(); markDirty(); });
+      bindEl('t-unit', (e) => { t.unitTitle = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('t-nat1', (e) => { t.nativeFirst = e.target.value; markDirty(); });
+      bindEl('t-nat2', (e) => { t.nativeLast = e.target.value; markDirty(); });
+      bindEl('t-accA', (e) => { t.accentA = e.target.value; markDirty(); });
+      bindEl('t-accB', (e) => { t.accentB = e.target.value; markDirty(); });
+      bindEl('t-short-bio', (e) => { t.shortBio = e.target.value; markDirty(); });
+      bindEl('t-bio', (e) => { t.bio = e.target.value.split('\n'); markDirty(); });
+
+      document.querySelectorAll('[data-exp-l]').forEach((el) => {
+        el.oninput = () => { t.expressions[Number(el.dataset.expL)].label = el.value; markDirty(); };
+      });
+      document.querySelectorAll('[data-exp-c]').forEach((btn) => {
+        btn.onclick = () => {
+          const [idxStr, cat] = btn.dataset.expC.split(':');
+          const eIdx = Number(idxStr);
+          t.expressions[eIdx].category = cat;
+          const row = btn.closest('[data-slot-row]');
+          if (row) {
+            row.querySelectorAll('.slot-btn').forEach((p) => {
+              const pCat = p.dataset.expC.split(':')[1];
+              p.classList.remove('on', 'hide-on');
+              if (pCat === cat) p.classList.add(cat === 'hidden' ? 'hide-on' : 'on');
+            });
+          }
+          markDirty();
+        };
+      });
+
+      const syncTalDebut = (val) => { t.debutTimestamp = fromDatetimeLocalValue(val); markDirty(); };
+      bindEl('t-debut-ts', (e) => syncTalDebut(e.target.value));
+      bindEl('t-debut-ts', (e) => syncTalDebut(e.target.value), 'onchange');
+      bindEl('t-pre', (e) => { t.predebutLine = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('t-vurl', (e) => { t.media.videoUrl = e.target.value.trim(); markDirty(); });
+
+      bindEl('add-spec', () => { openPanels.add('profile-specs'); t.specs.push({ label: 'NEW DETAIL', value: 'VALUE', revealPhase: 'always' }); markDirty(); render(); }, 'onclick');
+      document.querySelectorAll('[data-sp-l]').forEach((el) => (el.oninput = () => { t.specs[el.dataset.spL].label = el.value.toUpperCase(); markDirty(); }));
+      document.querySelectorAll('[data-sp-v]').forEach((el) => (el.oninput = () => { t.specs[el.dataset.spV].value = el.value.toUpperCase(); markDirty(); }));
+      document.querySelectorAll('[data-sp-p]').forEach((el) => (el.onchange = () => { t.specs[el.dataset.spP].revealPhase = el.value; markDirty(); }));
+      document.querySelectorAll('[data-sp-f]').forEach((el) => (el.onchange = () => { t.specs[el.dataset.spF].featured = el.checked; markDirty(); }));
+      document.querySelectorAll('[data-sp-del]').forEach((el) => (el.onclick = () => { openPanels.add('profile-specs'); t.specs.splice(Number(el.dataset.spDel), 1); markDirty(); render(); }));
+
+      bindEl('add-trait', () => { openPanels.add('profile-specs'); t.traits.push({ label: 'NOTE', value: 'Description text', revealPhase: 'live' }); markDirty(); render(); }, 'onclick');
+      document.querySelectorAll('[data-tr-l]').forEach((el) => (el.oninput = () => { t.traits[el.dataset.trL].label = el.value.toUpperCase(); markDirty(); }));
+      document.querySelectorAll('[data-tr-v]').forEach((el) => (el.oninput = () => { t.traits[el.dataset.trV].value = el.value; markDirty(); }));
+      document.querySelectorAll('[data-tr-p]').forEach((el) => (el.onchange = () => { t.traits[el.dataset.trP].revealPhase = el.value; markDirty(); }));
+      document.querySelectorAll('[data-tr-del]').forEach((el) => (el.onclick = () => { openPanels.add('profile-specs'); t.traits.splice(Number(el.dataset.trDel), 1); markDirty(); render(); }));
+
+      bindEl('add-credit', () => { openPanels.add('profile-specs'); t.credits.push({ role: 'ROLE', creator: 'Creator' }); markDirty(); render(); }, 'onclick');
+      document.querySelectorAll('[data-cr-r]').forEach((el) => (el.oninput = () => { t.credits[el.dataset.crR].role = el.value.toUpperCase(); markDirty(); }));
+      document.querySelectorAll('[data-cr-c]').forEach((el) => (el.oninput = () => { t.credits[el.dataset.crC].creator = el.value; markDirty(); }));
+      document.querySelectorAll('[data-cr-del]').forEach((el) => (el.onclick = () => { openPanels.add('profile-specs'); t.credits.splice(Number(el.dataset.crDel), 1); markDirty(); render(); }));
+
+      bindEl('add-tag', () => { openPanels.add('profile-specs'); t.hashtags.push({ label: 'TAG', tag: '#NewTag' }); markDirty(); render(); }, 'onclick');
+      document.querySelectorAll('[data-ht-l]').forEach((el) => (el.oninput = () => { t.hashtags[el.dataset.htL].label = el.value.toUpperCase(); markDirty(); }));
+      document.querySelectorAll('[data-ht-v]').forEach((el) => (el.oninput = () => { t.hashtags[el.dataset.htV].tag = el.value; markDirty(); }));
+      document.querySelectorAll('[data-ht-del]').forEach((el) => (el.onclick = () => { openPanels.add('profile-specs'); t.hashtags.splice(Number(el.dataset.htDel), 1); markDirty(); render(); }));
+
+      bindEl('t-vt', (e) => { t.media.videoTitle = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('t-lvt', (e) => { t.media.liveVideoTitle = e.target.value.toUpperCase(); markDirty(); });
+      bindEl('t-yt', (e) => { t.media.youtubeId = extractYoutubeId(e.target.value); markDirty(); });
+
+      bindEl('add-cue', () => { openPanels.add('media-sched'); t.media.voiceCues.push({ id: `cue${Date.now()}`, label: 'VOICE LINE', audioUrl: '' }); markDirty(); render(); }, 'onclick');
+      document.querySelectorAll('[data-cue-l]').forEach((el) => (el.oninput = () => { t.media.voiceCues[el.dataset.cueL].label = el.value.toUpperCase(); markDirty(); }));
+      document.querySelectorAll('[data-cue-u]').forEach((el) => (el.oninput = () => { t.media.voiceCues[el.dataset.cueU].audioUrl = el.value; markDirty(); }));
+      document.querySelectorAll('[data-cue-del]').forEach((el) => (el.onclick = () => { openPanels.add('media-sched'); t.media.voiceCues.splice(Number(el.dataset.cueDel), 1); markDirty(); render(); }));
+      document.querySelectorAll('[data-cue-up]').forEach((b) => (b.onclick = () => document.querySelector(`[data-cue-f="${b.dataset.cueUp}"]`)?.click()));
+      document.querySelectorAll('[data-cue-f]').forEach((inp) => {
+        inp.onchange = async () => {
+          const f = inp.files?.[0];
+          if (!f) return;
+          setBusy(true, 'Uploading audio...');
+          try {
+            const res = await api(`/api/upload-audio?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
+            t.media.voiceCues[Number(inp.dataset.cueF)].audioUrl = res.audioUrl;
+            openPanels.add('media-sched');
+            markDirty();
+            render();
+            showToast('Audio uploaded');
+          } catch (err) {
+            showToast(`Upload error: ${err.message}`, 5000);
+          } finally {
+            setBusy(false);
+          }
+        };
+      });
+
+      bindEl('add-sch', () => { openPanels.add('media-sched'); t.schedule.push({ day: 'FRI', utcHour: 14, utcMinute: 0, show: 'NEW STREAM' }); markDirty(); render(); }, 'onclick');
+      document.querySelectorAll('[data-sc-d]').forEach((el) => (el.onchange = () => { t.schedule[el.dataset.scD].day = el.value; markDirty(); }));
+      document.querySelectorAll('[data-sc-h]').forEach((el) => (el.oninput = () => { t.schedule[el.dataset.scH].utcHour = Number(el.value) || 0; markDirty(); }));
+      document.querySelectorAll('[data-sc-m]').forEach((el) => (el.oninput = () => { t.schedule[el.dataset.scM].utcMinute = Number(el.value) || 0; markDirty(); }));
+      document.querySelectorAll('[data-sc-s]').forEach((el) => (el.oninput = () => { t.schedule[el.dataset.scS].show = el.value.toUpperCase(); markDirty(); }));
+      document.querySelectorAll('[data-sc-del]').forEach((el) => (el.onclick = () => { openPanels.add('media-sched'); t.schedule.splice(Number(el.dataset.scDel), 1); markDirty(); render(); }));
+
+      bindEl('add-lnk', () => { openPanels.add('social-links'); t.links.push({ id: 'youtube', label: 'YOUTUBE', url: 'https://youtube.com' }); markDirty(); render(); }, 'onclick');
+      document.querySelectorAll('[data-ln-id]').forEach((el) => (el.onchange = () => { t.links[el.dataset.lnId].id = el.value; markDirty(); }));
+      document.querySelectorAll('[data-ln-l]').forEach((el) => (el.oninput = () => { t.links[el.dataset.lnL].label = el.value.toUpperCase(); markDirty(); }));
+      document.querySelectorAll('[data-ln-u]').forEach((el) => (el.oninput = () => { t.links[el.dataset.lnU].url = el.value; markDirty(); }));
+      document.querySelectorAll('[data-ln-del]').forEach((el) => (el.onclick = () => { openPanels.add('social-links'); t.links.splice(Number(el.dataset.lnDel), 1); markDirty(); render(); }));
+    }
+
+    function renderPublishTab() {
+      const d = state.siteData;
+      const isClient = isClientEdition();
+      const mode = getActiveMode();
+      const total = state.models.length;
+      const needComp = state.models.filter((m) => m.health?.needsCompression).length;
+
+      const secondarySection = isClient
+        ? `<section class="spec-section">
+            <div class="spec-meta">
+              <h2>Publishing</h2>
+              <p>Your compiled static site lives inside the local dist folder.</p>
+            </div>
+            <div class="spec-body">
+              <ol class="step-list">
+                <li><span class="step-num">01</span><div>Click <strong>Build website</strong> above whenever you finish editing text, links, or models.</div></li>
+                <li><span class="step-num">02</span><div>Click <strong>Open dist folder</strong> to locate your freshly built files.</div></li>
+                <li><span class="step-num">03</span><div>Upload the <strong>dist</strong> folder to Netlify Drop, Cloudflare Pages, Vercel, or your own host.</div></li>
+              </ol>
+            </div>
+          </section>`
+        : `<section class="spec-section">
+            <div class="spec-meta">
+              <h2>Client export</h2>
+              <p>Creates a locked tier package inside exports containing only active models, Setup.bat, Guide.txt, and dist.</p>
+            </div>
+            <div class="spec-body">
+              <div class="row-3">
+                <label class="field">
+                  <span>Export folder name</span>
+                  <input type="text" id="ex-name" value="production" />
+                </label>
+                <label class="field">
+                  <span>Locked tier</span>
+                  <select id="ex-mode">
+                    <option value="solo" ${d.mode === 'solo' ? 'selected' : ''}>Solo (1 character)</option>
+                    <option value="duo" ${d.mode === 'duo' ? 'selected' : ''}>Duo (2 partners)</option>
+                    <option value="agency" ${d.mode === 'agency' ? 'selected' : ''}>Agency (full roster)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Initial phase</span>
+                  <select id="ex-phase">
+                    <option value="live" ${d.phase === 'live' ? 'selected' : ''}>Live</option>
+                    <option value="predebut" ${d.phase === 'predebut' ? 'selected' : ''}>Predebut</option>
+                    <option value="auto" ${d.phase === 'auto' ? 'selected' : ''}>Automatic countdown</option>
+                  </select>
+                </label>
+              </div>
+              <div class="check-stack">
+                <label class="check-line">
+                  <input type="checkbox" id="ex-hide-demo" checked />
+                  <span>Hide preview mode and phase buttons</span>
+                </label>
+                <label class="check-line">
+                  <input type="checkbox" id="ex-credit" />
+                  <span>Keep creator credit line visible</span>
+                </label>
+              </div>
+              <div>
+                <button type="button" id="btn-export-now" class="btn-vermilion">Build and export client folder</button>
+              </div>
+            </div>
+          </section>`;
+
+      appEl.innerHTML = `
+        <header class="page-head">
+          <h1 class="page-title">${isClient ? 'Build' : 'Build and export'}</h1>
+          <p class="page-sub">
+            ${
+              isClient
+                ? `Compile updated local files for your ${modeTitle(mode)} site before uploading.`
+                : `Compile ${state.projectDir} or package a locked client edition.`
+            }
+          </p>
+        </header>
+
+        <section class="spec-section">
+          <div class="spec-meta">
+            <h2>Local build</h2>
+            <p>${needComp} pending texture optimization${needComp === 1 ? '' : 's'} across ${total} model${total === 1 ? '' : 's'}.</p>
+          </div>
+          <div class="spec-body">
+            <p style="margin:0;color:var(--ink-dim);font-size:13.5px;">
+              Saves your configuration, compresses oversized Live2D textures to WebP, clears stale files, and builds a clean <strong>dist</strong> folder.
+            </p>
+            <div class="toolbar-actions">
+              <button type="button" id="btn-build-now" class="btn-ink">Build website</button>
+              <button type="button" id="btn-open-dist">Open dist folder</button>
+            </div>
+          </div>
+        </section>
+
+        ${secondarySection}
+      `;
+
+      bindEl('btn-build-now', async () => {
+        if (busy) return;
+        await flushSave(true);
+        setBusy(true, 'Optimizing models and building dist...');
+        try {
+          const res = await api('/api/build-sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ siteData: sanitizeBeforeSave(state.siteData) })
+          });
+          state.models = res.models;
+          state.siteData = res.siteData;
+          state.distExists = Boolean(res.distExists);
+          markSaved();
+          render();
+          showToast(`Build complete (${res.models.length} models, saved ${res.savedMB} MB)`, 6000);
+        } catch (err) {
+          showToast(`Build failed: ${err.message}`, 7000);
+        } finally {
+          setBusy(false);
+        }
+      }, 'onclick');
+
+      bindEl('btn-open-dist', async () => {
+        try {
+          const res = await api('/api/open-dist', { method: 'POST' });
+          showToast(res.distExists ? `Opened ${res.path}` : 'Opened project folder (run Build website first)', 4500);
+        } catch (err) {
+          showToast(`Error: ${err.message}`, 5000);
+        }
+      }, 'onclick');
+
+      bindEl('btn-export-now', async () => {
+        if (busy) return;
+        await flushSave(true);
+        setBusy(true, 'Building and exporting locked client folder...');
+        try {
+          const cleanPayload = sanitizeBeforeSave(state.siteData);
+          await api('/api/build-sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ siteData: cleanPayload })
+          });
+          const res = await api('/api/export-client', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              clientName: document.getElementById('ex-name').value.trim() || 'production',
+              lockMode: document.getElementById('ex-mode').value,
+              lockPhase: document.getElementById('ex-phase').value,
+              hideDemoToggles: document.getElementById('ex-hide-demo').checked,
+              keepCreatorNotch: document.getElementById('ex-credit').checked,
+              siteData: cleanPayload
+            })
+          });
+          markSaved();
+          showToast(`Exported ${modeTitle(res.tier)} build to ${res.exportPath} (${res.modelCount} models)`, 7000);
+        } catch (err) {
+          showToast(`Export failed: ${err.message}`, 7000);
+        } finally {
+          setBusy(false);
+        }
+      }, 'onclick');
+    }
+
+    function render() {
+      if (!state.siteData) return;
+      const keepY = window.scrollY;
+      const isClient = isClientEdition();
+      const mode = getActiveMode();
+
+      if (editionLabelEl) {
+        editionLabelEl.textContent = isClient ? `${modeTitle(mode)} Edition` : 'Master Workspace';
+      }
+      if (projectBarEl) {
+        projectBarEl.style.display = isClient ? 'none' : '';
+      }
+
+      const vtubersLbl = document.querySelector('#tab-btn-vtubers .nav-lbl');
+      const publishLbl = document.querySelector('#tab-btn-publish .nav-lbl');
+      if (vtubersLbl) {
+        vtubersLbl.textContent = !isClient
+          ? 'Talents'
+          : mode === 'solo'
+          ? 'Character'
+          : mode === 'duo'
+          ? 'Partners'
+          : 'Talents';
+      }
+      if (publishLbl) {
+        publishLbl.textContent = isClient ? 'Build' : 'Publish';
+      }
+
+      document.querySelectorAll('.nav-item').forEach((b) => {
+        b.classList.toggle('active', b.dataset.tab === activeTab);
+      });
+      if (activeTab === 'setup') renderSetupTab();
+      else if (activeTab === 'vtubers') renderVtubersTab();
+      else renderPublishTab();
+      window.scrollTo(0, keepY);
+    }
+
+    document.querySelectorAll('.nav-item').forEach((b) => {
+      b.onclick = async () => {
+        if (isDirty) await flushSave(true);
+        activeTab = b.dataset.tab;
+        render();
+        window.scrollTo(0, 0);
+      };
+    });
+
+    document.getElementById('btn-relink').onclick = () => {
+      if (isClientEdition()) return;
+      document.getElementById('manual-proj-path').value = state.projectDir;
+      relinkModal.classList.add('open');
+    };
+    document.getElementById('close-relink').onclick = () => {
+      if (state.projectValid) relinkModal.classList.remove('open');
+    };
+    document.getElementById('btn-native-relink').onclick = async () => {
+      await flushSave(true);
+      setBusy(true, 'Select project folder in system dialog...');
+      try {
+        const res = await api('/api/browse-project', { method: 'POST' });
+        if (res.cancelled) {
+          showToast('Cancelled', 2000);
+          return;
+        }
+        state.projectDir = res.projectDir;
+        state.projectValid = true;
+        state.models = res.models;
+        state.siteData = res.siteData;
+        projectPathEl.textContent = state.projectDir;
+        relinkModal.classList.remove('open');
+        selectedIdx = 0;
+        markSaved();
+        render();
+        showToast(`Linked ${state.projectDir}`, 4500);
+      } catch (err) {
+        showToast(err.message, 6000);
+      } finally {
+        setBusy(false);
+      }
+    };
+    document.getElementById('btn-manual-relink').onclick = async () => {
+      const p = document.getElementById('manual-proj-path').value.trim();
+      if (!p) return;
+      await flushSave(true);
+      setBusy(true, 'Linking folder...');
+      try {
+        const res = await api('/api/set-project-dir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectDir: p })
+        });
+        state.projectDir = res.projectDir;
+        state.projectValid = true;
+        state.models = res.models;
+        state.siteData = res.siteData;
+        projectPathEl.textContent = state.projectDir;
+        relinkModal.classList.remove('open');
+        selectedIdx = 0;
+        markSaved();
+        render();
+        showToast(`Linked ${state.projectDir}`, 4500);
+      } catch (err) {
+        showToast(err.message, 6000);
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    document.getElementById('btn-save').onclick = async () => {
+      if (busy) return;
+      setBusy(true, 'Saving...');
+      try {
+        await flushSave(false);
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    document.getElementById('btn-preview').onclick = async () => {
+      if (busy) return;
+      setBusy(true, 'Opening preview...');
+      try {
+        await flushSave(true);
+        const info = await api('/api/ensure-preview', { method: 'POST' });
+        state.previewUrl = info.url;
+        showToast('Preview ready', 2500);
+        window.open(info.url, '_blank', 'noopener');
+      } catch (err) {
+        showToast(`Preview error: ${err.message}`, 7000);
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    loadState().catch((err) => showToast(`Load error: ${err.message}`, 7000));
+  </script>
+</body>
+</html>

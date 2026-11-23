@@ -1,0 +1,23 @@
+{
+  "name": "vtuber-webgl-stage",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "sync-models": "node scripts/sync-models.mjs",
+    "prebuild": "node scripts/sync-models.mjs",
+    "setup": "node scripts/setup-studio.mjs"
+  },
+  "dependencies": {
+    "pixi.js": "^8.6.6",
+    "three": "^0.180.0",
+    "untitled-pixi-live2d-engine": "^1.4.0"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.5",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}

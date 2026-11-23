@@ -1,0 +1,8 @@
+node_modules/
+dist/
+exports/
+.setup-install.log
+*.tmp
+*.__incoming_*
+.DS_Store
+Thumbs.db

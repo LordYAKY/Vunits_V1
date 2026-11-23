@@ -1,0 +1,1413 @@
+{
+  "mode": "agency",
+  "showModePreviewToggle": true,
+  "phase": "auto",
+  "showPhasePreviewToggle": true,
+  "debutTimestamp": "2026-11-23T20:14:01.254Z",
+  "materialTheme": "obsidian-gold",
+  "customColors": {
+    "obsidian": "#060609",
+    "porcelain": "#f4efe6",
+    "gold": "#d6b26b",
+    "cinnabar": "#c8373b",
+    "wisteria": "#8e84b8"
+  },
+  "creator": {
+    "showCreatorNotch": true,
+    "creditPrefix": "CONCEPT BY",
+    "nameFirst": "YAKI",
+    "nameLast": "FUYUMI",
+    "commissionKicker": "CUSTOM BUILDS",
+    "commissionLabel": "HIRE ON CONTRA",
+    "commissionUrl": "https://contra.com",
+    "portfolioUrl": "https://contra.com"
+  },
+  "duo": {
+    "partnerIds": [
+      "魔女",
+      "icegirl-live2d"
+    ],
+    "unitFirst": "SOLSTICE",
+    "unitLast": "DUET",
+    "nativeFirst": "双",
+    "nativeLast": "月",
+    "unitTitle": "DUO UNIT  SYNCHRONIZED STAGE",
+    "accentA": "#d6b26b",
+    "accentB": "#8e84b8",
+    "bio": [
+      "Two synchronized Live2D talents performing together on one interactive stage.",
+      "Co-op streams, twin karaoke nights, and shared lore broadcasts."
+    ],
+    "specs": [
+      {
+        "label": "UNIT DEBUT",
+        "value": "NOVEMBER 02",
+        "revealPhase": "always"
+      },
+      {
+        "label": "UNIT TYPE",
+        "value": "DUAL LIVE2D",
+        "revealPhase": "always",
+        "featured": true
+      },
+      {
+        "label": "UNIT MARK",
+        "value": "双月",
+        "revealPhase": "always",
+        "featured": true
+      },
+      {
+        "label": "LANGUAGES",
+        "value": "ENGLISH, JAPANESE",
+        "revealPhase": "always"
+      },
+      {
+        "label": "STREAM FOCUS",
+        "value": "CO-OP, VOCAL DUETS",
+        "revealPhase": "live"
+      },
+      {
+        "label": "FAN NAME",
+        "value": "ECLIPSE",
+        "revealPhase": "live"
+      }
+    ],
+    "traits": [
+      {
+        "label": "DUET SIGNATURE",
+        "value": "Acoustic covers and co-op variety gauntlets",
+        "revealPhase": "live"
+      },
+      {
+        "label": "FAN GUIDELINES",
+        "value": "Pair illustrations and clips welcome under official tags",
+        "revealPhase": "always"
+      }
+    ],
+    "hashtags": [
+      {
+        "label": "GENERAL",
+        "tag": "#SolsticeDuet"
+      },
+      {
+        "label": "LIVE STREAM",
+        "tag": "#SolsticeLive"
+      },
+      {
+        "label": "FAN ART",
+        "tag": "#SolsticeArt"
+      },
+      {
+        "label": "CLIPS",
+        "tag": "#SolsticeClips"
+      }
+    ],
+    "predebutLine": "TWIN SEALS UNLOCK AT DEBUT",
+    "media": {
+      "videoTitle": "DUO DEBUT TEASER",
+      "liveVideoTitle": "SOLSTICE DUET PV",
+      "youtubeId": "",
+      "videoUrl": "",
+      "voiceCues": [
+        {
+          "id": "duo-greet",
+          "label": "TWIN GREETING",
+          "audioUrl": ""
+        },
+        {
+          "id": "duo-banter",
+          "label": "BANTER",
+          "audioUrl": ""
+        }
+      ]
+    },
+    "schedule": [
+      {
+        "day": "FRI",
+        "utcHour": 13,
+        "utcMinute": 30,
+        "show": "TWIN CO-OP SANCTUARY"
+      },
+      {
+        "day": "SUN",
+        "utcHour": 12,
+        "utcMinute": 0,
+        "show": "ACOUSTIC DUET NIGHT"
+      }
+    ],
+    "links": [
+      {
+        "id": "youtube",
+        "label": "YOUTUBE",
+        "url": "https://youtube.com"
+      },
+      {
+        "id": "twitch",
+        "label": "TWITCH",
+        "url": "https://twitch.tv"
+      },
+      {
+        "id": "x",
+        "label": "X",
+        "url": "https://x.com"
+      },
+      {
+        "id": "discord",
+        "label": "DISCORD",
+        "url": "https://discord.com"
+      }
+    ]
+  },
+  "agency": {
+    "name": "V:UNIT",
+    "unit": "FIRST GENERATION",
+    "introSubtitle": "OFFICIAL VTUBER AGENCY",
+    "introSummary": [
+      "A curated midnight broadcasting house uniting Live2D storytellers and vocalists.",
+      "Select any talent medallion to inspect their full Live2D showcase."
+    ],
+    "overviewSpecs": [
+      {
+        "label": "FOUNDED",
+        "value": "2026",
+        "revealPhase": "always"
+      },
+      {
+        "label": "ROSTER",
+        "value": "FIRST GENERATION",
+        "revealPhase": "always",
+        "featured": true
+      },
+      {
+        "label": "TALENTS",
+        "value": "4 ACTIVE",
+        "revealPhase": "always",
+        "featured": true
+      },
+      {
+        "label": "LANGUAGES",
+        "value": "EN, JP, CN",
+        "revealPhase": "always"
+      },
+      {
+        "label": "STAGE FORMAT",
+        "value": "LIVE2D SHOWCASE",
+        "revealPhase": "always"
+      },
+      {
+        "label": "AUDITIONS",
+        "value": "OPEN FOR GEN II",
+        "revealPhase": "always"
+      }
+    ],
+    "news": [
+      {
+        "date": "NOV 19",
+        "category": "SHOWCASE",
+        "headline": "FIRST GENERATION LIVE2D STAGE NOW LIVE"
+      },
+      {
+        "date": "NOV 12",
+        "category": "MUSIC",
+        "headline": "OFFICIAL AGENCY ANTHEM PV IN PRODUCTION"
+      },
+      {
+        "date": "NOV 04",
+        "category": "AUDITION",
+        "headline": "SECOND GENERATION CASTING NOW OPEN"
+      }
+    ],
+    "auditionTitle": "SECOND GENERATION AUDITIONS",
+    "auditionBody": "Seeking distinct storytellers, vocalists, and bilingual broadcasters with original concepts.",
+    "media": {
+      "videoTitle": "AGENCY TEASER PV",
+      "liveVideoTitle": "LUNARIS OFFICIAL PV",
+      "youtubeId": "",
+      "videoUrl": ""
+    },
+    "officialLinks": [
+      {
+        "id": "youtube",
+        "label": "OFFICIAL YOUTUBE",
+        "url": "https://youtube.com"
+      },
+      {
+        "id": "x",
+        "label": "OFFICIAL X",
+        "url": "https://x.com"
+      },
+      {
+        "id": "bilibili",
+        "label": "OFFICIAL BILIBILI",
+        "url": "https://bilibili.com"
+      },
+      {
+        "id": "discord",
+        "label": "COMMUNITY DISCORD",
+        "url": "https://discord.com"
+      },
+      {
+        "id": "booth",
+        "label": "OFFICIAL BOOTH",
+        "url": "https://booth.pm"
+      }
+    ],
+    "hiddenModelIds": [],
+    "talents": [
+      {
+        "id": "zombie",
+        "folderMatch": "Zombie",
+        "modelUrl": "/Zombie/Zombie.model3.json",
+        "iconUrl": "/Zombie/icon.webp",
+        "firstName": "LING",
+        "lastName": "SHI",
+        "nativeFirst": "鈴",
+        "nativeLast": "屍",
+        "unitTitle": "OFFICIAL TALENT",
+        "accentA": "#c8373b",
+        "accentB": "#d6b26b",
+        "bio": [
+          "Unemployed 1840s jiangshi trying to learn what taxes are before the landlord calls an exorcist"
+        ],
+        "specs": [
+          {
+            "label": "DEBUT DATE",
+            "value": "DECEMBER 31",
+            "revealPhase": "always"
+          },
+          {
+            "label": "SPECIES",
+            "value": "JIANGSHI",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "OSHI MARK",
+            "value": "🔔🏷️",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "LANGUAGES",
+            "value": "ENGLISH, JAPANESE",
+            "revealPhase": "always"
+          },
+          {
+            "label": "BIRTHDAY",
+            "value": "DECEMBER 31",
+            "revealPhase": "live"
+          },
+          {
+            "label": "HEIGHT",
+            "value": "155 CM",
+            "revealPhase": "live"
+          },
+          {
+            "label": "STREAM FOCUS",
+            "value": "VARIETY, VOCAL",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN NAME",
+            "value": "HOPPY",
+            "revealPhase": "live"
+          },
+          {
+            "label": "CHARACTER DESIGN",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          },
+          {
+            "label": "LIVE2D RIG",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          }
+        ],
+        "traits": [
+          {
+            "label": "LIKES",
+            "value": "Oolong tea, midnight streams, acoustic singing",
+            "revealPhase": "live"
+          },
+          {
+            "label": "DISLIKES",
+            "value": "Early mornings, slow internet",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN GUIDELINES",
+            "value": "Fan art and stream clips welcome using official tags",
+            "revealPhase": "always"
+          }
+        ],
+        "hashtags": [
+          {
+            "label": "FAN ART",
+            "tag": "#LINGSHIArt"
+          },
+          {
+            "label": "CLIPS",
+            "tag": "#LINGSHIClips"
+          }
+        ],
+        "predebutLine": "SEALED UNTIL DEBUT",
+        "media": {
+          "videoTitle": "DEBUT TEASER",
+          "liveVideoTitle": "ORIGIN PV",
+          "youtubeId": "",
+          "videoUrl": "",
+          "voiceCues": [
+            {
+              "id": "greet",
+              "label": "GREETING",
+              "audioUrl": ""
+            },
+            {
+              "id": "laugh",
+              "label": "LAUGH",
+              "audioUrl": ""
+            },
+            {
+              "id": "whisper",
+              "label": "WHISPER",
+              "audioUrl": ""
+            }
+          ]
+        },
+        "expressions": [
+          {
+            "id": "angry",
+            "label": "Angry",
+            "category": "face",
+            "file": "expressions/angry.exp3.json"
+          },
+          {
+            "id": "black",
+            "label": "Blackened",
+            "category": "face",
+            "file": "expressions/black.exp3.json"
+          },
+          {
+            "id": "clothe",
+            "label": "Robe",
+            "category": "outfit",
+            "file": "expressions/clothe.exp3.json"
+          },
+          {
+            "id": "dark",
+            "label": "Darkened",
+            "category": "face",
+            "file": "expressions/dark.exp3.json"
+          },
+          {
+            "id": "hat",
+            "label": "Hat",
+            "category": "outfit",
+            "file": "expressions/hat.exp3.json"
+          },
+          {
+            "id": "heart",
+            "label": "Heart",
+            "category": "eyes",
+            "file": "expressions/heart.exp3.json"
+          },
+          {
+            "id": "kirakira",
+            "label": "Pleading",
+            "category": "auto",
+            "file": "expressions/kirakira.exp3.json"
+          },
+          {
+            "id": "red",
+            "label": "Shy",
+            "category": "face",
+            "file": "expressions/red.exp3.json"
+          },
+          {
+            "id": "sad",
+            "label": "Sad",
+            "category": "face",
+            "file": "expressions/sad.exp3.json"
+          },
+          {
+            "id": "star",
+            "label": "Star",
+            "category": "eyes",
+            "file": "expressions/star.exp3.json"
+          },
+          {
+            "id": "symbol",
+            "label": "Annoyed",
+            "category": "face",
+            "file": "expressions/symbol.exp3.json"
+          },
+          {
+            "id": "talisman",
+            "label": "Talisman",
+            "category": "face",
+            "file": "expressions/talisman.exp3.json"
+          },
+          {
+            "id": "tears",
+            "label": "Tearing Up",
+            "category": "eyes",
+            "file": "expressions/tears.exp3.json"
+          }
+        ],
+        "schedule": [
+          {
+            "day": "TUE",
+            "utcHour": 13,
+            "utcMinute": 0,
+            "show": "LATE NIGHT TALK"
+          },
+          {
+            "day": "THU",
+            "utcHour": 14,
+            "utcMinute": 0,
+            "show": "FEATURED GAME"
+          },
+          {
+            "day": "SAT",
+            "utcHour": 12,
+            "utcMinute": 0,
+            "show": "ACOUSTIC KARAOKE"
+          }
+        ],
+        "credits": [
+          {
+            "role": "ARTWORK",
+            "creator": "OFFICIAL STUDIO"
+          },
+          {
+            "role": "LIVE2D RIG",
+            "creator": "OFFICIAL STUDIO"
+          }
+        ],
+        "links": [
+          {
+            "id": "youtube",
+            "label": "YOUTUBE",
+            "url": "https://youtube.com"
+          },
+          {
+            "id": "twitch",
+            "label": "TWITCH",
+            "url": "https://twitch.tv"
+          },
+          {
+            "id": "x",
+            "label": "X",
+            "url": "https://x.com"
+          },
+          {
+            "id": "discord",
+            "label": "DISCORD",
+            "url": "https://discord.com"
+          },
+          {
+            "id": "booth",
+            "label": "BOOTH",
+            "url": "https://booth.pm"
+          }
+        ],
+        "shortBio": "Unemployed 1840s jiangshi trying to learn what taxes are before the landlord calls an exorcist",
+        "debutTimestamp": "2026-12-13T14:00:00Z"
+      },
+      {
+        "id": "narielle",
+        "folderMatch": "Narielle",
+        "modelUrl": "/Narielle/Narielle.model3.json",
+        "iconUrl": "/Narielle/icon.webp",
+        "firstName": "POKO",
+        "lastName": "KUSURIYA",
+        "nativeFirst": "ポコ",
+        "nativeLast": "薬屋",
+        "unitTitle": "OFFICIAL TALENT",
+        "accentA": "#8e84b8",
+        "accentB": "#d6b26b",
+        "bio": [
+          "Damp sea-unicorn brewing salty mystery potions by eye",
+          "Do not ask what the bubbles are"
+        ],
+        "specs": [
+          {
+            "label": "DEBUT DATE",
+            "value": "DECEMBER 11",
+            "revealPhase": "always"
+          },
+          {
+            "label": "SPECIES",
+            "value": "SPIRIT",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "OSHI MARK",
+            "value": "🦄🫧",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "LANGUAGES",
+            "value": "ENGLISH, JAPANESE",
+            "revealPhase": "always"
+          },
+          {
+            "label": "BIRTHDAY",
+            "value": "DECEMBER 11",
+            "revealPhase": "live"
+          },
+          {
+            "label": "HEIGHT",
+            "value": "160 CM",
+            "revealPhase": "live"
+          },
+          {
+            "label": "STREAM FOCUS",
+            "value": "VARIETY, VOCAL",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN NAME",
+            "value": "SEAFOAMS",
+            "revealPhase": "live"
+          },
+          {
+            "label": "CHARACTER DESIGN",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          },
+          {
+            "label": "LIVE2D RIG",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          }
+        ],
+        "traits": [
+          {
+            "label": "LIKES",
+            "value": "Oolong tea, midnight streams, acoustic singing",
+            "revealPhase": "live"
+          },
+          {
+            "label": "DISLIKES",
+            "value": "Early mornings, slow internet",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN GUIDELINES",
+            "value": "Fan art and stream clips welcome using official tags",
+            "revealPhase": "always"
+          }
+        ],
+        "hashtags": [
+          {
+            "label": "GENERAL",
+            "tag": "#POKOKUSURIYAVT"
+          },
+          {
+            "label": "LIVE STREAM",
+            "tag": "#POKOKUSURIYALive"
+          },
+          {
+            "label": "FAN ART",
+            "tag": "#POKOKUSURIYAArt"
+          },
+          {
+            "label": "CLIPS",
+            "tag": "#POKOKUSURIYAClips"
+          }
+        ],
+        "predebutLine": "SEALED UNTIL DEBUT",
+        "media": {
+          "videoTitle": "DEBUT TEASER",
+          "liveVideoTitle": "ORIGIN PV",
+          "youtubeId": "",
+          "videoUrl": "",
+          "voiceCues": [
+            {
+              "id": "greet",
+              "label": "GREETING",
+              "audioUrl": ""
+            },
+            {
+              "id": "laugh",
+              "label": "LAUGH",
+              "audioUrl": ""
+            },
+            {
+              "id": "whisper",
+              "label": "WHISPER",
+              "audioUrl": ""
+            }
+          ]
+        },
+        "expressions": [
+          {
+            "id": "arm updown",
+            "label": "",
+            "category": "auto",
+            "file": "arm updown.exp3.json"
+          },
+          {
+            "id": "blush",
+            "label": "",
+            "category": "auto",
+            "file": "blush.exp3.json"
+          },
+          {
+            "id": "chibi onoff",
+            "label": "",
+            "category": "auto",
+            "file": "chibi onoff.exp3.json"
+          },
+          {
+            "id": "closed eyes",
+            "label": "",
+            "category": "auto",
+            "file": "closed eyes.exp3.json"
+          },
+          {
+            "id": "color change 1",
+            "label": "",
+            "category": "auto",
+            "file": "color change 1.exp3.json"
+          },
+          {
+            "id": "color change 2",
+            "label": "",
+            "category": "auto",
+            "file": "color change 2.exp3.json"
+          },
+          {
+            "id": "color change 3",
+            "label": "",
+            "category": "auto",
+            "file": "color change 3.exp3.json"
+          },
+          {
+            "id": "color eyes 1",
+            "label": "",
+            "category": "auto",
+            "file": "color eyes 1.exp3.json"
+          },
+          {
+            "id": "color eyes 2",
+            "label": "",
+            "category": "auto",
+            "file": "color eyes 2.exp3.json"
+          },
+          {
+            "id": "color eyes 3",
+            "label": "",
+            "category": "auto",
+            "file": "color eyes 3.exp3.json"
+          },
+          {
+            "id": "color hair 1",
+            "label": "",
+            "category": "auto",
+            "file": "color hair 1.exp3.json"
+          },
+          {
+            "id": "color hair 2",
+            "label": "",
+            "category": "auto",
+            "file": "color hair 2.exp3.json"
+          },
+          {
+            "id": "color hair 3",
+            "label": "",
+            "category": "auto",
+            "file": "color hair 3.exp3.json"
+          },
+          {
+            "id": "cry",
+            "label": "",
+            "category": "auto",
+            "file": "cry.exp3.json"
+          },
+          {
+            "id": "empty eyes",
+            "label": "",
+            "category": "auto",
+            "file": "empty eyes.exp3.json"
+          },
+          {
+            "id": "heart eyes",
+            "label": "",
+            "category": "auto",
+            "file": "heart eyes.exp3.json"
+          },
+          {
+            "id": "scared",
+            "label": "",
+            "category": "auto",
+            "file": "scared.exp3.json"
+          },
+          {
+            "id": "squeezed eyes",
+            "label": "",
+            "category": "auto",
+            "file": "squeezed eyes.exp3.json"
+          },
+          {
+            "id": "tail onoff",
+            "label": "",
+            "category": "auto",
+            "file": "tail onoff.exp3.json"
+          },
+          {
+            "id": "upset",
+            "label": "",
+            "category": "auto",
+            "file": "upset.exp3.json"
+          }
+        ],
+        "schedule": [
+          {
+            "day": "TUE",
+            "utcHour": 13,
+            "utcMinute": 0,
+            "show": "LATE NIGHT TALK"
+          },
+          {
+            "day": "THU",
+            "utcHour": 14,
+            "utcMinute": 0,
+            "show": "FEATURED GAME"
+          },
+          {
+            "day": "SAT",
+            "utcHour": 12,
+            "utcMinute": 0,
+            "show": "ACOUSTIC KARAOKE"
+          }
+        ],
+        "credits": [
+          {
+            "role": "ARTWORK",
+            "creator": "OFFICIAL STUDIO"
+          },
+          {
+            "role": "LIVE2D RIG",
+            "creator": "OFFICIAL STUDIO"
+          }
+        ],
+        "links": [
+          {
+            "id": "youtube",
+            "label": "YOUTUBE",
+            "url": "https://youtube.com"
+          },
+          {
+            "id": "twitch",
+            "label": "TWITCH",
+            "url": "https://twitch.tv"
+          },
+          {
+            "id": "x",
+            "label": "X",
+            "url": "https://x.com"
+          },
+          {
+            "id": "discord",
+            "label": "DISCORD",
+            "url": "https://discord.com"
+          },
+          {
+            "id": "booth",
+            "label": "BOOTH",
+            "url": "https://booth.pm"
+          }
+        ],
+        "shortBio": "Damp sea-unicorn brewing salty mystery potions by eye",
+        "debutTimestamp": "2026-12-10T14:00:00Z"
+      },
+      {
+        "id": "魔女",
+        "folderMatch": "魔女",
+        "modelUrl": "/%E9%AD%94%E5%A5%B3/%E9%AD%94%E5%A5%B3.model3.json",
+        "iconUrl": "/%E9%AD%94%E5%A5%B3/icon.webp",
+        "firstName": "SHIZUKU",
+        "lastName": "HOSHIMI",
+        "nativeFirst": "雫",
+        "nativeLast": "星見",
+        "unitTitle": "OFFICIAL TALENT",
+        "accentA": "#997af0",
+        "accentB": "#b27bb0",
+        "bio": [
+          "Night-owl stargazer magician with a rainwater globe staff. 60% accurate on minor inconveniences"
+        ],
+        "specs": [
+          {
+            "label": "DEBUT DATE",
+            "value": "DECEMBER 16",
+            "revealPhase": "always"
+          },
+          {
+            "label": "SPECIES",
+            "value": "DEMI-HUMAN",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "OSHI MARK",
+            "value": "💧🔮",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "LANGUAGES",
+            "value": "ENGLISH, JAPANESE",
+            "revealPhase": "always"
+          },
+          {
+            "label": "BIRTHDAY",
+            "value": "DECEMBER 16",
+            "revealPhase": "live"
+          },
+          {
+            "label": "HEIGHT",
+            "value": "158 CM",
+            "revealPhase": "live"
+          },
+          {
+            "label": "STREAM FOCUS",
+            "value": "VARIETY, VOCAL",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN NAME",
+            "value": "DEWDROPS",
+            "revealPhase": "live"
+          },
+          {
+            "label": "CHARACTER DESIGN",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          },
+          {
+            "label": "LIVE2D RIG",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          }
+        ],
+        "traits": [
+          {
+            "label": "LIKES",
+            "value": "Oolong tea, midnight streams, acoustic singing",
+            "revealPhase": "live"
+          },
+          {
+            "label": "DISLIKES",
+            "value": "Early mornings, slow internet",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN GUIDELINES",
+            "value": "Fan art and stream clips welcome using official tags",
+            "revealPhase": "always"
+          }
+        ],
+        "hashtags": [
+          {
+            "label": "GENERAL",
+            "tag": "#ShizukuHoshimiVT"
+          },
+          {
+            "label": "LIVE STREAM",
+            "tag": "#ShizukuHoshimiLive"
+          },
+          {
+            "label": "FAN ART",
+            "tag": "#ShizukuHoshimiArt"
+          },
+          {
+            "label": "CLIPS",
+            "tag": "#ShizukuHoshimiClips"
+          }
+        ],
+        "predebutLine": "SEALED UNTIL DEBUT",
+        "media": {
+          "videoTitle": "DEBUT TEASER",
+          "liveVideoTitle": "ORIGIN PV",
+          "youtubeId": "",
+          "videoUrl": "",
+          "voiceCues": [
+            {
+              "id": "greet",
+              "label": "GREETING",
+              "audioUrl": ""
+            },
+            {
+              "id": "laugh",
+              "label": "LAUGH",
+              "audioUrl": ""
+            },
+            {
+              "id": "whisper",
+              "label": "WHISPER",
+              "audioUrl": ""
+            }
+          ]
+        },
+        "expressions": [
+          {
+            "id": "cw",
+            "label": "Ghosts",
+            "category": "outfit",
+            "file": "cw.exp3.json"
+          },
+          {
+            "id": "fz",
+            "label": "Staff",
+            "category": "outfit",
+            "file": "fz.exp3.json"
+          },
+          {
+            "id": "h",
+            "label": "Dead Stare",
+            "category": "face",
+            "file": "h.exp3.json"
+          },
+          {
+            "id": "hdj",
+            "label": "Ribbon",
+            "category": "outfit",
+            "file": "hdj.exp3.json"
+          },
+          {
+            "id": "ku",
+            "label": "Tearing Up",
+            "category": "face",
+            "file": "ku.exp3.json"
+          },
+          {
+            "id": "mz",
+            "label": "Hat",
+            "category": "outfit",
+            "file": "mz.exp3.json"
+          },
+          {
+            "id": "sq",
+            "label": "Annoyed",
+            "category": "face",
+            "file": "sq.exp3.json"
+          },
+          {
+            "id": "x",
+            "label": "Heart",
+            "category": "eyes",
+            "file": "x.exp3.json"
+          },
+          {
+            "id": "xx",
+            "label": "Star",
+            "category": "eyes",
+            "file": "xx.exp3.json"
+          },
+          {
+            "id": "yj",
+            "label": "Glasses",
+            "category": "face",
+            "file": "yj.exp3.json"
+          },
+          {
+            "id": "zs1",
+            "label": "Controller",
+            "category": "outfit",
+            "file": "zs1.exp3.json"
+          },
+          {
+            "id": "zs2",
+            "label": "Microphone",
+            "category": "outfit",
+            "file": "zs2.exp3.json"
+          }
+        ],
+        "schedule": [
+          {
+            "day": "TUE",
+            "utcHour": 13,
+            "utcMinute": 0,
+            "show": "LATE NIGHT TALK"
+          },
+          {
+            "day": "THU",
+            "utcHour": 14,
+            "utcMinute": 0,
+            "show": "FEATURED GAME"
+          },
+          {
+            "day": "SAT",
+            "utcHour": 12,
+            "utcMinute": 0,
+            "show": "ACOUSTIC KARAOKE"
+          }
+        ],
+        "credits": [
+          {
+            "role": "ARTWORK",
+            "creator": "OFFICIAL STUDIO"
+          },
+          {
+            "role": "LIVE2D RIG",
+            "creator": "OFFICIAL STUDIO"
+          }
+        ],
+        "links": [
+          {
+            "id": "youtube",
+            "label": "YOUTUBE",
+            "url": "https://youtube.com"
+          },
+          {
+            "id": "twitch",
+            "label": "TWITCH",
+            "url": "https://twitch.tv"
+          },
+          {
+            "id": "x",
+            "label": "X",
+            "url": "https://x.com"
+          },
+          {
+            "id": "discord",
+            "label": "DISCORD",
+            "url": "https://discord.com"
+          },
+          {
+            "id": "booth",
+            "label": "BOOTH",
+            "url": "https://booth.pm"
+          }
+        ],
+        "shortBio": "Night-owl stargazer magician with a rainwater globe staff. 60% accurate on minor inconveniences",
+        "debutTimestamp": "2026-12-16T14:00:00Z"
+      },
+      {
+        "id": "icegirl-live2d",
+        "folderMatch": "IceGIrl Live2D",
+        "modelUrl": "/IceGIrl%20Live2D/IceGirl.model3.json",
+        "iconUrl": "/IceGIrl%20Live2D/icon.webp",
+        "firstName": "MIZORE",
+        "lastName": "YUKINO",
+        "nativeFirst": "霙",
+        "nativeLast": "雪乃",
+        "unitTitle": "OFFICIAL TALENT",
+        "accentA": "#d6b26b",
+        "accentB": "#c8373b",
+        "bio": [
+          "Fired snow spirit streaming from a walk-in freezer",
+          "Do not touch the thermostat!"
+        ],
+        "specs": [
+          {
+            "label": "DEBUT DATE",
+            "value": "JANUARY 1",
+            "revealPhase": "always"
+          },
+          {
+            "label": "SPECIES",
+            "value": "SPIRIT",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "OSHI MARK",
+            "value": "❄️🥤",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "LANGUAGES",
+            "value": "JAPANESE",
+            "revealPhase": "always"
+          },
+          {
+            "label": "BIRTHDAY",
+            "value": "JANUARY 1",
+            "revealPhase": "live"
+          },
+          {
+            "label": "HEIGHT",
+            "value": "163 CM",
+            "revealPhase": "live"
+          },
+          {
+            "label": "STREAM FOCUS",
+            "value": "VARIETY, VOCAL",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN NAME",
+            "value": "SHIVERS",
+            "revealPhase": "live"
+          },
+          {
+            "label": "CHARACTER DESIGN",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          },
+          {
+            "label": "LIVE2D RIG",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          }
+        ],
+        "traits": [
+          {
+            "label": "LIKES",
+            "value": "Oolong tea, midnight streams, acoustic singing",
+            "revealPhase": "live"
+          },
+          {
+            "label": "DISLIKES",
+            "value": "Early mornings, slow internet",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN GUIDELINES",
+            "value": "Fan art and stream clips welcome using official tags",
+            "revealPhase": "always"
+          }
+        ],
+        "hashtags": [
+          {
+            "label": "GENERAL",
+            "tag": "#MIZOREYUKINOVT"
+          },
+          {
+            "label": "LIVE STREAM",
+            "tag": "#MIZOREYUKINOLive"
+          },
+          {
+            "label": "FAN ART",
+            "tag": "#MIZOREYUKINOArt"
+          },
+          {
+            "label": "CLIPS",
+            "tag": "#MIZOREYUKINOClips"
+          }
+        ],
+        "predebutLine": "SEALED UNTIL DEBUT",
+        "media": {
+          "videoTitle": "DEBUT TEASER",
+          "liveVideoTitle": "ORIGIN PV",
+          "youtubeId": "",
+          "videoUrl": "",
+          "voiceCues": [
+            {
+              "id": "greet",
+              "label": "GREETING",
+              "audioUrl": ""
+            },
+            {
+              "id": "laugh",
+              "label": "LAUGH",
+              "audioUrl": ""
+            },
+            {
+              "id": "whisper",
+              "label": "WHISPER",
+              "audioUrl": ""
+            }
+          ]
+        },
+        "expressions": [
+          {
+            "id": "←歪嘴",
+            "label": "Left Smirk",
+            "category": "face",
+            "file": "←歪嘴.exp3.json"
+          },
+          {
+            "id": "惊讶",
+            "label": "Stunned",
+            "category": "face",
+            "file": "惊讶.exp3.json"
+          },
+          {
+            "id": "手柄",
+            "label": "Controller",
+            "category": "outfit",
+            "file": "手柄.exp3.json"
+          },
+          {
+            "id": "披发",
+            "label": "Short Hair",
+            "category": "face",
+            "file": "披发.exp3.json"
+          },
+          {
+            "id": "星星眼",
+            "label": "Star",
+            "category": "eyes",
+            "file": "星星眼.exp3.json"
+          },
+          {
+            "id": "歪嘴→",
+            "label": "Right Smirk",
+            "category": "face",
+            "file": "歪嘴→.exp3.json"
+          },
+          {
+            "id": "流泪",
+            "label": "Tearing Up",
+            "category": "eyes",
+            "file": "流泪.exp3.json"
+          },
+          {
+            "id": "爱心眼",
+            "label": "Heart",
+            "category": "eyes",
+            "file": "爱心眼.exp3.json"
+          },
+          {
+            "id": "猫耳",
+            "label": "Cat Ears",
+            "category": "outfit",
+            "file": "猫耳.exp3.json"
+          },
+          {
+            "id": "王冠",
+            "label": "Crown",
+            "category": "outfit",
+            "file": "王冠.exp3.json"
+          },
+          {
+            "id": "生气",
+            "label": "Angry",
+            "category": "face",
+            "file": "生气.exp3.json"
+          },
+          {
+            "id": "疑惑",
+            "label": "Confused",
+            "category": "face",
+            "file": "疑惑.exp3.json"
+          },
+          {
+            "id": "白眼",
+            "label": "Lost",
+            "category": "face",
+            "file": "白眼.exp3.json"
+          },
+          {
+            "id": "直播套装",
+            "label": "Setup",
+            "category": "outfit",
+            "file": "直播套装.exp3.json"
+          },
+          {
+            "id": "翅膀",
+            "label": "Wings",
+            "category": "outfit",
+            "file": "翅膀.exp3.json"
+          },
+          {
+            "id": "脸红",
+            "label": "Shy",
+            "category": "face",
+            "file": "脸红.exp3.json"
+          },
+          {
+            "id": "脸黑",
+            "label": "Sinister",
+            "category": "face",
+            "file": "脸黑.exp3.json"
+          },
+          {
+            "id": "舌头",
+            "label": "Tongue",
+            "category": "face",
+            "file": "舌头.exp3.json"
+          },
+          {
+            "id": "金钱眼",
+            "label": "Yen",
+            "category": "eyes",
+            "file": "金钱眼.exp3.json"
+          },
+          {
+            "id": "马尾",
+            "label": "Pony Tails",
+            "category": "hidden",
+            "file": "马尾.exp3.json"
+          }
+        ],
+        "schedule": [
+          {
+            "day": "TUE",
+            "utcHour": 13,
+            "utcMinute": 0,
+            "show": "LATE NIGHT TALK"
+          },
+          {
+            "day": "THU",
+            "utcHour": 14,
+            "utcMinute": 0,
+            "show": "FEATURED GAME"
+          },
+          {
+            "day": "SAT",
+            "utcHour": 12,
+            "utcMinute": 0,
+            "show": "ACOUSTIC KARAOKE"
+          }
+        ],
+        "credits": [
+          {
+            "role": "ARTWORK",
+            "creator": "OFFICIAL STUDIO"
+          },
+          {
+            "role": "LIVE2D RIG",
+            "creator": "OFFICIAL STUDIO"
+          }
+        ],
+        "links": [
+          {
+            "id": "youtube",
+            "label": "YOUTUBE",
+            "url": "https://youtube.com"
+          },
+          {
+            "id": "twitch",
+            "label": "TWITCH",
+            "url": "https://twitch.tv"
+          },
+          {
+            "id": "x",
+            "label": "X",
+            "url": "https://x.com"
+          },
+          {
+            "id": "discord",
+            "label": "DISCORD",
+            "url": "https://discord.com"
+          },
+          {
+            "id": "booth",
+            "label": "BOOTH",
+            "url": "https://booth.pm"
+          }
+        ],
+        "shortBio": "Fired snow spirit streaming from a walk-in freezer",
+        "debutTimestamp": "2026-12-07T14:00:00Z"
+      }
+    ]
+  },
+  "talent": {
+    "introLabel": "OFFICIAL TALENT PROFILE",
+    "affiliation": {
+      "type": "independent",
+      "independentTitle": "INDEPENDENT TALENT",
+      "predebutTitle": "DEBUTANT  PRE-DEBUT",
+      "agencyName": "LUNARIS PRODUCTION",
+      "unitName": "FIRST GENERATION"
+    }
+  }
+}
