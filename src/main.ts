@@ -648,9 +648,9 @@ modalFxStyle.textContent = `
       position: relative;
       z-index: 2;
       min-height: 42px;
-      padding: 0 clamp(12px, 3.6vw, 18px);
-      font-size: clamp(13px, 3.5vw, 15px);
-      letter-spacing: 0.14em;
+      padding: 0 clamp(9px, 2.8vw, 15px);
+      font-size: clamp(12px, 3.3vw, 14.5px);
+      letter-spacing: 0.12em;
       color: rgba(244, 239, 230, 0.56);
       border-radius: 999px;
       -webkit-tap-highlight-color: transparent;
@@ -2820,7 +2820,11 @@ const fxRenderer = new THREE.WebGLRenderer({
 });
 fxRenderer.setPixelRatio(uiDpr);
 fxRenderer.setSize(window.innerWidth, window.innerHeight);
+fxRenderer.setClearColor(0x000000, 0);
 fxRenderer.autoClear = false;
+if (isPortrait) {
+  fxCanvas.style.display = 'none';
+}
 
 const maxAniso = fxRenderer.capabilities.getMaxAnisotropy();
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -9785,17 +9789,20 @@ function tick(now: number): void {
     pixiApp.render();
   }
 
-  fxRenderer.clear();
-  if (!isPortrait) {
+  if (isPortrait) {
+    if (fxCanvas.style.display !== 'none') fxCanvas.style.display = 'none';
+  } else {
+    if (fxCanvas.style.display === 'none') fxCanvas.style.display = 'block';
+    fxRenderer.clear();
     if (pbrVideoBox.visible) {
       fxRenderer.render(pbrScene, uiCam);
       fxRenderer.clearDepth();
     }
     fxRenderer.render(uiScene, uiCam);
-  }
-  if (smokeInstanced.visible || agencyFxMesh.visible || (!isPortrait && fxScene.children.length > 2)) {
-    fxRenderer.clearDepth();
-    fxRenderer.render(fxScene, fxCam);
+    if (smokeInstanced.visible || agencyFxMesh.visible || fxScene.children.length > 2) {
+      fxRenderer.clearDepth();
+      fxRenderer.render(fxScene, fxCam);
+    }
   }
 }
 
