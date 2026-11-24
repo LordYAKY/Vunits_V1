@@ -3293,8 +3293,8 @@ const wallMat = new THREE.ShaderMaterial({
     uCharCenter: { value: new THREE.Vector2(0.5, 0.5) },
     uUiAnchor: { value: new THREE.Vector2(0.30, 0.55) },
     uPointer: { value: new THREE.Vector2(0, 0) },
-    uAccentA: { value: new THREE.Color(activeTalent.accentA) },
-    uAccentB: { value: new THREE.Color(activeTalent.accentB) },
+    uAccentA: { value: new THREE.Color('#f2f0ec') },
+    uAccentB: { value: new THREE.Color('#9aa0b4') },
     uTime: { value: 0 },
     uStage: { value: 0 },
     uStageVel: { value: 0 },
@@ -3654,8 +3654,8 @@ function createModelSlot(): ModelSlot {
     feetBotFrac: 0.96,
     widthAspect: 0.72,
     heightCm: 160,
-    autoAccentA: '#d6b26b',
-    autoAccentB: '#c8373b',
+    autoAccentA: '#f2f0ec',
+    autoAccentB: '#9aa0b4',
     resolvedExpressions: [],
     expressionDefs: new Map(),
     expressionWeights: new Map(),
@@ -7542,16 +7542,39 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
 
   if (token !== loadSessionToken) return;
 
-  // Disable dynamic 'single-auto' LOD on mobile/low-power devices!
-  // 'single-auto' re-decodes 4096/8192px textures on Canvas2D and calls UNPACK_FLIP_Y_WEBGL texImage2D MID-ZOOM
-  // whenever model.scale crosses 0.35 or 0.50 during expression zooms! Instead we lock a crisp one-time cap below.
+  // Start extracting the talent's signature colors IMMEDIATELY from the tiny (~15KB) icon thumbnail
+  // BEFORE downloading the multi-MB Live2D model so slow WiFi never waits for the model to show its palette!
+  const earlyIconUrl = encodeAssetPath(talent.iconUrl);
+  const earlyColorPromise = earlyIconUrl
+    ? extractModelSignatureColors(earlyIconUrl, '#f2f0ec', '#9aa0b4').then(([cA, cB]) => {
+        if (token === loadSessionToken) {
+          slot.autoAccentA = cA;
+          slot.autoAccentB = cB;
+          syncStageZeroAccent();
+        }
+        return [cA, cB] as [string, string];
+      })
+    : null;
+
+  // On mobile/low-power TBDR GPUs (Adreno/Mali/Apple), disable per-drawable HighPrecisionMask (which ping-pongs
+  // gl.bindFramebuffer 150-300 times/frame, forcing full-screen GMEM tile flush/reloads on every expression zoom!)
+  // and disable dynamic 'single-auto' LOD swaps. Single-pass 512px mask atlas stays crisp at 60-120fps!
   const lockMobileTex = isPortrait || isLowPowerDevice;
   const model = await cubismModuleRef.Live2DModel.from(safeUrl, {
     autoUpdate: !isPortrait, // On phones, update lock-stepped inside tick() right before pixiApp.render() to eliminate 120Hz/60Hz beat stutter!
     autoFocus: false,
     autoHitTest: false,
+    useHighPrecisionMask: !lockMobileTex,
     textureOptions: { lod: lockMobileTex ? false : 'single-auto' }
   });
+
+  if (lockMobileTex && model?.internalModel?.renderer && typeof model.internalModel.renderer.setClippingMaskBufferSize === 'function') {
+    try {
+      model.internalModel.renderer.setClippingMaskBufferSize(512);
+    } catch {
+      // Ignore if model uses no clipping masks
+    }
+  }
 
   if (token !== loadSessionToken) {
     if (typeof model.destroy === 'function') model.destroy();
@@ -7693,12 +7716,14 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
 
   if (token !== loadSessionToken) return;
 
-  // Prefer tiny icon thumbnail first so we never decode a 4096/8192px texture sheet onto a CPU 2D canvas!
-  const [autoA, autoB] = await extractModelSignatureColors(
-    encodeAssetPath(talent.iconUrl) || primaryTexUrl,
-    talent.accentA,
-    talent.accentB
-  );
+  // Reuse the early 15KB icon color extraction (already resolved during model download!), or fallback cleanly
+  const [autoA, autoB] = earlyColorPromise
+    ? await earlyColorPromise
+    : await extractModelSignatureColors(
+        primaryTexUrl,
+        '#f2f0ec',
+        '#9aa0b4'
+      );
   if (token !== loadSessionToken) return;
   slot.autoAccentA = autoA;
   slot.autoAccentB = autoB;
@@ -8407,9 +8432,9 @@ async function bootLive2D(): Promise<void> {
   ]);
 
   const redrawVisibleUi = () => {
-    bgTimerLayer.redraw();
     navLayer.redraw();
     if (isPortrait) return;
+    bgTimerLayer.redraw();
     for (const mg of morphGlyphs) mg.redraw();
     for (const dm of duoMemberGlyphs) dm.redraw();
     for (const jg of jpGlyphs) jg.redraw();
@@ -8535,10 +8560,10 @@ let transPulse = 1.0;
 let smoothSilhouette = activePhase === 'predebut' ? 1.0 : 0.0;
 
 const STAGE_THEMES = [
-  { a: new THREE.Color('#c8c4d4'), b: new THREE.Color('#7b829e'), amb: [0.07, 0.07, 0.10] as const, dir: [-0.55, -0.60] as const },
-  { a: new THREE.Color('#7b829e'), b: new THREE.Color('#c8c4d4'), amb: [0.07, 0.08, 0.12] as const, dir: [0.55, -0.55] as const },
-  { a: new THREE.Color('#c43a3e'), b: new THREE.Color('#c8c4d4'), amb: [0.11, 0.05, 0.07] as const, dir: [-0.60, -0.50] as const },
-  { a: new THREE.Color('#c8c4d4'), b: new THREE.Color('#7b829e'), amb: [0.07, 0.08, 0.11] as const, dir: [0.50, -0.70] as const }
+  { a: new THREE.Color('#f2f0ec'), b: new THREE.Color('#9aa0b4'), amb: [0.07, 0.07, 0.10] as const, dir: [-0.55, -0.60] as const },
+  { a: new THREE.Color('#9aa0b4'), b: new THREE.Color('#f2f0ec'), amb: [0.07, 0.08, 0.12] as const, dir: [0.55, -0.55] as const },
+  { a: new THREE.Color('#e4e2ea'), b: new THREE.Color('#9aa0b4'), amb: [0.09, 0.06, 0.08] as const, dir: [-0.60, -0.50] as const },
+  { a: new THREE.Color('#f2f0ec'), b: new THREE.Color('#9aa0b4'), amb: [0.07, 0.08, 0.11] as const, dir: [0.50, -0.70] as const }
 ];
 
 const curAccentA = STAGE_THEMES[0].a.clone();
@@ -8546,25 +8571,25 @@ const curAccentB = STAGE_THEMES[0].b.clone();
 
 function syncStageZeroAccent(): void {
   if (isHubView()) {
-    // Editorial Sumi-Ink, Moonlit Silver & Hanko Vermilion Agency Palette
-    const talA = primarySlot.autoAccentA || activeTalent?.accentA || '#c8c4d4';
-    const talB = primarySlot.autoAccentB || activeTalent?.accentB || '#7b829e';
-    STAGE_THEMES[0].a.set('#c8c4d4');
-    STAGE_THEMES[0].b.set('#7b829e');
+    // Clean neutral porcelain-white & moonlit-slate Agency Palette (zero gold flash before model palette resolves)
+    const talA = primarySlot.autoAccentA || '#f2f0ec';
+    const talB = primarySlot.autoAccentB || '#9aa0b4';
+    STAGE_THEMES[0].a.set('#f2f0ec');
+    STAGE_THEMES[0].b.set('#9aa0b4');
     STAGE_THEMES[1].a.set(talA);
     STAGE_THEMES[1].b.set(talB);
     STAGE_THEMES[2].a.set('#c43a3e');
-    STAGE_THEMES[2].b.set('#c8c4d4');
-    STAGE_THEMES[3].a.set('#7b829e');
-    STAGE_THEMES[3].b.set('#c8c4d4');
+    STAGE_THEMES[2].b.set('#e8e6ee');
+    STAGE_THEMES[3].a.set('#9aa0b4');
+    STAGE_THEMES[3].b.set('#f2f0ec');
     return;
   }
 
   const activeSlot =
     activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model ? secondarySlot : primarySlot;
 
-  const autoA = activeSlot.autoAccentA || activeTalent.accentA;
-  const autoB = activeSlot.autoAccentB || activeTalent.accentB;
+  const autoA = activeSlot.autoAccentA || '#f2f0ec';
+  const autoB = activeSlot.autoAccentB || '#9aa0b4';
 
   // Harmonize all 4 stage backgrounds softly with the active model's auto-detected theme palette
   STAGE_THEMES[0].a.set(autoA);
@@ -8646,7 +8671,6 @@ function switchDuoStagePartner(nextIdx: 0 | 1, openMemberProfile = false): void 
     }
     talentSummonClock = 0.08;
     syncStageZeroAccent();
-    if (activePhase === 'predebut') bgTimerLayer.redraw();
     syncDuoSwitcherActiveInPlace();
     renderMobileDeck();
     return;
@@ -8678,7 +8702,6 @@ async function switchAgencyHubTalent(idx: number): Promise<void> {
     syncMobileTalentDrawerActive();
     syncStageZeroAccent();
     renderMobileDeck();
-    if (activePhase === 'predebut') bgTimerLayer.redraw();
     agencySwapDissolve = 1.0;
     await mountModelsForCurrentMode();
     syncStageZeroAccent();
@@ -8736,7 +8759,7 @@ async function enterAgencyTalent(idx: number): Promise<void> {
   talentUiGroup.visible = !isPortrait;
   hubUiGroup.visible = false;
   syncStageZeroAccent();
-  if (activePhase === 'predebut') bgTimerLayer.redraw();
+  if (!isPortrait && activePhase === 'predebut') bgTimerLayer.redraw();
   redrawAllTalentPanels();
 
   await mountModelsForCurrentMode();
@@ -9352,17 +9375,26 @@ function tick(now: number): void {
   }
 
   if (activePhase === 'predebut') {
-    countdownAccum += dt;
-    if (countdownAccum >= 1.0) {
-      countdownAccum = 0;
-      bgTimerLayer.redraw();
-      if (isPortrait) {
-        const cdEl = document.getElementById('m-live-countdown');
-        if (cdEl) cdEl.textContent = getCountdownString();
-      } else if (isHubView() && targetStage === 1) {
-        hubTalentsInfoLayer.redraw();
-      } else if (!isHubView() && targetStage === 1) {
-        s1PanelLayer.redraw();
+    if (isPortrait) {
+      // On phones, NEVER redraw hidden background timer textures; ONLY tick the visible Teaser countdown text when mounted!
+      if (!isHubView() && targetStage === 1) {
+        countdownAccum += dt;
+        if (countdownAccum >= 1.0) {
+          countdownAccum = 0;
+          const cdEl = document.getElementById('m-live-countdown');
+          if (cdEl) cdEl.textContent = getCountdownString();
+        }
+      }
+    } else {
+      countdownAccum += dt;
+      if (countdownAccum >= 1.0) {
+        countdownAccum = 0;
+        bgTimerLayer.redraw();
+        if (isHubView() && targetStage === 1) {
+          hubTalentsInfoLayer.redraw();
+        } else if (!isHubView() && targetStage === 1) {
+          s1PanelLayer.redraw();
+        }
       }
     }
   }
@@ -9801,13 +9833,12 @@ function tick(now: number): void {
             area: 440 * 400
           };
 
-          // Calibrated close-up zoom (1.95x..2.75x): frames expressions cleanly inside upper showcase
-          // while cutting zoomed alpha-overdraw by ~40% vs 3.45x so Adreno/Mali stays locked at 60-120fps!
+          // Calibrated close-up zoom (-10% gentler framing: 1.75x..2.48x) centered cleanly in the upper showcase
           const targetScreenX = W * 0.50;
           const targetScreenY = H * 0.265;
           targetScale = Math.min(
-            activeStageSlot.baseScale * 2.75,
-            Math.max(activeStageSlot.baseScale * 1.95, (W * 0.72) / Math.max(195, reg.spanLocal))
+            activeStageSlot.baseScale * 2.48,
+            Math.max(activeStageSlot.baseScale * 1.75, (W * 0.65) / Math.max(205, reg.spanLocal))
           );
           targetX = targetScreenX - reg.cxLocal * targetScale;
           targetY = targetScreenY - reg.cyLocal * targetScale;
@@ -9945,8 +9976,8 @@ function tick(now: number): void {
 
   const teaserProximity = Math.max(0, 1.0 - Math.abs(smoothStage - 1.0));
   const teaserFocus = THREE.MathUtils.smoothstep(teaserProximity, 0.12, 0.88);
-  const bgTimerBlur = teaserFocus;
-  const bgTimerAlpha = smoothSilhouette * s0MetaAppear * lerp(0.14, 0.035, teaserFocus);
+  const bgTimerBlur = isPortrait ? 0 : teaserFocus;
+  const bgTimerAlpha = isPortrait ? 0 : smoothSilhouette * s0MetaAppear * lerp(0.14, 0.035, teaserFocus);
 
   wallMat.uniforms.uTime.value = elapsed;
   wallMat.uniforms.uStage.value = smoothStage;
