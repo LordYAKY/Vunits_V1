@@ -455,6 +455,18 @@ modalFxStyle.textContent = `
   #agency-roster-bar .dn-card.is-active {
     transform: translate3d(0, -5px, 0);
   }
+  @property --pill-angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+  @keyframes pillRimOrbit {
+    0% { --pill-angle: 0deg; }
+    100% { --pill-angle: 360deg; }
+  }
+  #top-right-nav .nav-pill-glider {
+    display: none;
+  }
   @media (max-width: 860px), (max-aspect-ratio: 10/11) {
     #video-modal {
       padding: 14px !important;
@@ -466,66 +478,178 @@ modalFxStyle.textContent = `
     #creator-notch {
       top: max(10px, env(safe-area-inset-top));
       left: 14px;
-      right: auto;
+      right: 14px;
+      width: auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
       gap: 8px;
       padding: 2px 0;
     }
     .cn-inline {
-      font-size: 11px;
-      letter-spacing: 0.10em;
+      width: 100%;
+      justify-content: space-between;
+      font-size: clamp(10px, 2.75vw, 12px);
+      letter-spacing: 0.09em;
       gap: 4px;
+      white-space: nowrap;
     }
     .cn-cta-label {
-      margin-left: 6px;
+      margin-left: auto;
+      padding-left: 8px;
     }
     .cn-demo-note {
       display: none !important;
     }
     #top-left-dock {
-      top: max(10px, env(safe-area-inset-top));
-      right: 14px;
+      top: max(30px, calc(env(safe-area-inset-top) + 22px));
+      left: 14px;
+      right: auto;
       bottom: auto;
-      left: auto;
-      gap: 10px;
+      gap: 12px;
     }
     #top-left-dock #phase-toggle,
     #top-left-dock #mode-toggle {
       font-size: 10.5px !important;
-      color: rgba(242, 240, 236, 0.56) !important;
+      color: rgba(242, 240, 236, 0.50) !important;
     }
+    /* Tactile Frosted-Obsidian Liquid-Glass Bottom Pill Dock with Specular Rim Shader */
     #top-right-nav {
+      --nav-acc-a: #c8c4d4;
+      --nav-acc-b: #7b829e;
       top: auto;
-      bottom: max(12px, env(safe-area-inset-bottom));
+      bottom: max(14px, env(safe-area-inset-bottom));
       left: 50%;
       right: auto;
-      transform: translate3d(-50%, 8px, 0);
-      gap: 16px;
-      padding: 8px 18px;
-      background: rgba(8, 8, 13, 0.78);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(200, 196, 212, 0.16);
+      transform: translate3d(-50%, 10px, 0);
+      gap: 4px;
+      padding: 6px 8px;
+      min-height: 54px;
+      max-width: calc(100vw - 20px);
       border-radius: 999px;
+      background:
+        radial-gradient(120% 180% at 50% -40%, rgba(255, 255, 255, 0.12), transparent 58%),
+        linear-gradient(180deg, rgba(20, 20, 30, 0.84) 0%, rgba(9, 9, 14, 0.92) 100%);
+      backdrop-filter: blur(22px) saturate(1.45);
+      -webkit-backdrop-filter: blur(22px) saturate(1.45);
+      border: 1px solid rgba(242, 240, 236, 0.13);
+      box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.68),
+        0 4px 14px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.45);
       white-space: nowrap;
+      isolation: isolate;
+    }
+    /* Rotating Specular Iridescent Rim Light (GPU-composited shader border) */
+    #top-right-nav::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1.25px;
+      background: conic-gradient(
+        from var(--pill-angle),
+        transparent 0deg,
+        transparent 215deg,
+        var(--nav-acc-b) 252deg,
+        var(--nav-acc-a) 285deg,
+        rgba(255, 255, 255, 0.88) 302deg,
+        var(--nav-acc-a) 320deg,
+        transparent 356deg
+      );
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      opacity: 0.72;
+      pointer-events: none;
+      animation: pillRimOrbit 7.5s linear infinite;
+    }
+    /* Subtle Liquid Glass Dome Meniscus Reflection */
+    #top-right-nav::after {
+      content: "";
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      top: 1px;
+      height: 46%;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0) 100%);
+      pointer-events: none;
+      z-index: 0;
     }
     #top-right-nav.is-visible {
       transform: translate3d(-50%, 0, 0);
     }
+    #top-right-nav .nav-pill-glider {
+      display: block;
+      position: absolute;
+      top: 6px;
+      left: 0;
+      height: calc(100% - 12px);
+      border-radius: 999px;
+      background:
+        radial-gradient(90% 120% at 50% 0%, rgba(255, 255, 255, 0.22), transparent 65%),
+        linear-gradient(180deg, rgba(242, 240, 236, 0.16) 0%, rgba(200, 196, 212, 0.06) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        0 4px 16px rgba(0, 0, 0, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        0 0 18px color-mix(in srgb, var(--nav-acc-a) 32%, transparent);
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0;
+      transition:
+        transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.22s ease;
+    }
+    #top-right-nav .nav-pill-glider::after {
+      content: "";
+      position: absolute;
+      left: 24%;
+      right: 24%;
+      bottom: 2px;
+      height: 2px;
+      border-radius: 99px;
+      background: linear-gradient(90deg, transparent, var(--nav-acc-a), #ffffff, var(--nav-acc-a), transparent);
+      opacity: 0.92;
+    }
     #top-right-nav button {
-      font-size: 12.5px;
+      position: relative;
+      z-index: 2;
+      min-height: 42px;
+      padding: 0 clamp(12px, 3.6vw, 18px);
+      font-size: clamp(13px, 3.5vw, 15px);
       letter-spacing: 0.14em;
-      padding: 4px 2px;
+      color: rgba(244, 239, 230, 0.56);
+      border-radius: 999px;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 0.22s ease, transform 0.14s ease, text-shadow 0.25s ease;
+    }
+    #top-right-nav.is-compact-5 button {
+      padding: 0 clamp(8px, 2.4vw, 13px);
+      font-size: clamp(12px, 3.1vw, 14px);
+      letter-spacing: 0.11em;
+    }
+    #top-right-nav button:active {
+      transform: scale(0.95);
+    }
+    #top-right-nav button.is-active {
+      color: #ffffff;
+      text-shadow: 0 0 14px color-mix(in srgb, var(--nav-acc-a) 68%, rgba(255, 255, 255, 0.5));
     }
     #duo-notch {
-      top: max(38px, calc(env(safe-area-inset-top) + 30px));
+      top: max(54px, calc(env(safe-area-inset-top) + 46px));
       right: 12px;
       flex-direction: row;
       gap: 8px;
     }
     .dn-card,
     #agency-roster-bar .dn-card {
-      width: 54px;
-      height: 64px;
+      width: 52px;
+      height: 62px;
     }
     .dn-card:hover,
     .dn-card.is-active {
@@ -536,7 +660,7 @@ modalFxStyle.textContent = `
     }
     .ag-pager-btn {
       width: 24px;
-      height: 56px;
+      height: 54px;
     }
   }
   .dn-clip {
@@ -2895,10 +3019,31 @@ function makeGlyphMaterial(tex: THREE.Texture, side: -1 | 1) {
   });
 }
 
-// Fixed Compact Top-Right Navigation HUD (Rock-solid, zero scroll-fly)
+// Fixed Compact Top-Right Navigation HUD (Desktop) / Liquid-Obsidian Bottom Pill Dock (Portrait)
 const topRightNav = document.createElement('nav');
 topRightNav.id = 'top-right-nav';
+const navPillGlider = document.createElement('span');
+navPillGlider.className = 'nav-pill-glider';
+navPillGlider.setAttribute('aria-hidden', 'true');
+topRightNav.appendChild(navPillGlider);
 document.body.appendChild(topRightNav);
+
+let lastNavSignature = '';
+
+function syncNavPillGlider(): void {
+  const activeBtn = topRightNav.querySelector('button.is-active') as HTMLButtonElement | null;
+  if (!activeBtn || !isPortraitViewport()) {
+    navPillGlider.style.opacity = '0';
+    return;
+  }
+  const left = activeBtn.offsetLeft;
+  const width = activeBtn.offsetWidth;
+  if (width > 0) {
+    navPillGlider.style.width = `${width}px`;
+    navPillGlider.style.transform = `translate3d(${left}px, 0, 0)`;
+    navPillGlider.style.opacity = '1';
+  }
+}
 
 const navLayer = {
   redraw: () => {
@@ -2930,23 +3075,38 @@ const navLayer = {
           { label: 'LINKS', active: targetStage === 3, action: 'nav', target: 3 }
         ];
 
-    topRightNav.innerHTML = '';
-    for (const item of items) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = item.label;
-      if (item.active) btn.classList.add('is-active');
-      if (item.action === 'backToRoster') btn.classList.add('is-back');
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        if (item.action === 'backToRoster') {
-          void returnToAgencyRoster();
-        } else if (item.target !== undefined) {
-          goToStage(item.target);
-        }
+    topRightNav.classList.toggle('is-compact-5', items.length >= 5);
+    const sig = items.map((x) => `${x.label}:${x.action}:${x.target ?? ''}`).join('|');
+
+    if (sig !== lastNavSignature) {
+      lastNavSignature = sig;
+      topRightNav.querySelectorAll('button').forEach((b) => b.remove());
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = item.label;
+        if (item.active) btn.classList.add('is-active');
+        if (item.action === 'backToRoster') btn.classList.add('is-back');
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (item.action === 'backToRoster') {
+            void returnToAgencyRoster();
+          } else if (item.target !== undefined) {
+            goToStage(item.target);
+          }
+        });
+        topRightNav.appendChild(btn);
+      }
+    } else {
+      const btns = topRightNav.querySelectorAll('button');
+      items.forEach((item, idx) => {
+        const btn = btns[idx];
+        if (!btn) return;
+        btn.classList.toggle('is-active', item.active);
+        btn.classList.toggle('is-back', item.action === 'backToRoster');
       });
-      topRightNav.appendChild(btn);
     }
+    requestAnimationFrame(syncNavPillGlider);
   }
 };
 
@@ -3212,9 +3372,10 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
       cursorY += denseLore ? 28 : 38;
     }
 
-    const availSpecH = Math.max(420, h - cursorY - 52);
+    const availSpecH = Math.max(420, h - cursorY - (isPortraitViewport() ? 110 : 52));
     const specRows = Math.max(1, Math.ceil(primarySpecs.length / 2));
-    const rowGap = Math.min(activeMode === 'duo' ? 142 : 148, Math.floor(availSpecH / specRows));
+    const maxRowGap = isPortraitViewport() ? 124 : activeMode === 'duo' ? 142 : 148;
+    const rowGap = Math.min(maxRowGap, Math.floor(availSpecH / specRows));
     primarySpecs.forEach((sp, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
@@ -3325,26 +3486,27 @@ const s1PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
+  const portrait = isPortraitViewport();
 
   if (activePhase === 'predebut') {
     setTracking(ctx, '4px');
-    ctx.font = '700 38px "Barlow Condensed", sans-serif';
+    ctx.font = `700 ${portrait ? 34 : 38}px "Barlow Condensed", sans-serif`;
     ctx.fillStyle = '#c8c4d4';
-    ctx.fillText('PRE-DEBUT TEASER', 60, 95);
+    ctx.fillText('PRE-DEBUT TEASER', 60, portrait ? 32 : 95);
     setTracking(ctx, '0px');
 
-    ctx.font = '800 195px "Barlow Condensed", sans-serif';
+    ctx.font = `800 ${portrait ? 132 : 195}px "Barlow Condensed", sans-serif`;
     ctx.fillStyle = '#f2f0ec';
-    ctx.fillText('COUNTDOWN', 55, 145);
+    ctx.fillText('COUNTDOWN', 55, portrait ? 72 : 145);
 
-    ctx.font = '800 98px "Barlow Condensed", sans-serif';
+    ctx.font = `800 ${portrait ? 86 : 98}px "Barlow Condensed", sans-serif`;
     ctx.fillStyle = '#c43a3e';
-    ctx.fillText(getCountdownString(), 60, 365);
+    ctx.fillText(getCountdownString(), 60, portrait ? 216 : 365);
 
     setTracking(ctx, '4px');
-    ctx.font = '700 34px "Barlow Condensed", sans-serif';
+    ctx.font = `700 ${portrait ? 32 : 34}px "Barlow Condensed", sans-serif`;
     ctx.fillStyle = 'rgba(244, 239, 230, 0.74)';
-    ctx.fillText(activeMode === 'duo' ? SITE_CONFIG.duo.predebutLine : activeTalent.predebutLine, 60, 495);
+    ctx.fillText(activeMode === 'duo' ? SITE_CONFIG.duo.predebutLine : activeTalent.predebutLine, 60, portrait ? 324 : 495);
     setTracking(ctx, '0px');
   } else {
     expButtonUvMap.clear();
@@ -3356,50 +3518,54 @@ const s1PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
         : 'EXPRESSIONS';
 
     setTracking(ctx, '4px');
-    ctx.font = '700 38px "Barlow Condensed", sans-serif';
+    ctx.font = `700 ${portrait ? 34 : 38}px "Barlow Condensed", sans-serif`;
     ctx.fillStyle = '#c8c4d4';
-    ctx.fillText(formKicker, 72, 24);
+    ctx.fillText(formKicker, 64, portrait ? 18 : 24);
     setTracking(ctx, '0px');
 
-    ctx.font = '800 196px "Barlow Condensed", sans-serif';
+    ctx.font = `800 ${portrait ? 134 : 196}px "Barlow Condensed", sans-serif`;
     ctx.fillStyle = '#f4efe6';
-    ctx.fillText('FORM', 66, 60);
+    ctx.fillText('FORM', 60, portrait ? 56 : 60);
 
-    let cursorY = 286;
+    let cursorY = portrait ? 212 : 286;
 
     const groups = categorizeExpressions(formSlot.resolvedExpressions);
     const totalCount = formSlot.resolvedExpressions.length;
-    const cols = totalCount > 13 ? 3 : 2;
-    const colW = cols === 3 ? 386 : 485;
-    const fontSize = totalCount > 16 ? 42 : totalCount > 13 ? 46 : 54;
-    const rowStep = totalCount > 16 ? 60 : totalCount > 13 ? 66 : 74;
-    const groupGap = totalCount > 16 ? 26 : 36;
+    const cols = portrait ? (totalCount > 10 ? 3 : 2) : totalCount > 13 ? 3 : 2;
+    const colW = cols === 3 ? 392 : 560;
+    const fontSize = portrait
+      ? totalCount > 16 ? 46 : totalCount > 10 ? 52 : 58
+      : totalCount > 16 ? 42 : totalCount > 13 ? 46 : 54;
+    const rowStep = portrait
+      ? totalCount > 16 ? 70 : totalCount > 10 ? 78 : 86
+      : totalCount > 16 ? 60 : totalCount > 13 ? 66 : 74;
+    const groupGap = portrait ? (totalCount > 14 ? 26 : 34) : totalCount > 16 ? 26 : 36;
 
     let actBoxIdx = 0;
 
     for (const grp of groups) {
       setTracking(ctx, '4px');
-      ctx.font = '700 28px "Barlow Condensed", sans-serif';
+      ctx.font = `700 ${portrait ? 30 : 28}px "Barlow Condensed", sans-serif`;
       ctx.fillStyle = 'rgba(200, 196, 212, 0.78)';
-      ctx.fillText(grp.title, 72, cursorY);
+      ctx.fillText(grp.title, 64, cursorY);
       setTracking(ctx, '0px');
-      cursorY += 36;
+      cursorY += portrait ? 40 : 36;
 
       grp.items.forEach((item, idx) => {
         const col = idx % cols;
         const row = Math.floor(idx / cols);
-        const x = 72 + col * colW;
+        const x = 64 + col * colW;
         const y = cursorY + row * rowStep;
         const act = formSlot.activeExpSet.has(item.id);
 
         ctx.font = `800 ${fontSize}px "Barlow Condensed", sans-serif`;
-        ctx.fillStyle = act ? '#c43a3e' : 'rgba(242, 240, 236, 0.80)';
+        ctx.fillStyle = act ? '#c43a3e' : 'rgba(242, 240, 236, 0.86)';
         ctx.fillText(item.label, x, y);
 
         const tw = ctx.measureText(item.label).width;
-        const bw = Math.min(colW - 18, tw + 40);
-        const bh = rowStep - 8;
-        addHit(1, item.id, 'exp', w, h, x - 12, y - 6, bw, bh);
+        const bw = Math.min(colW - 14, Math.max(portrait ? 220 : 120, tw + 48));
+        const bh = portrait ? rowStep - 4 : rowStep - 8;
+        addHit(1, item.id, 'exp', w, h, x - 14, y - 8, bw, bh);
 
         const uvCx = (x + tw * 0.45) / w;
         const uvCy = 1.0 - (y + fontSize * 0.48) / h;
@@ -3427,8 +3593,94 @@ const s2PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   clearStageHits(2);
   for (let i = 0; i < 12; i++) mediaActiveBoxes[i].set(-1, -1, -1, -1);
 
-  ctx.textAlign = 'right';
+  const portrait = isPortraitViewport();
+  const mediaCfg = getActiveMediaConfig();
   ctx.textBaseline = 'top';
+
+  if (portrait) {
+    // Full-width left-aligned mobile layout leaving clean lower slot (y=720..1240) for the 3D video slab
+    ctx.textAlign = 'left';
+    setTracking(ctx, '4px');
+    ctx.font = '700 34px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#c8c4d4';
+    ctx.fillText(activePhase === 'predebut' ? 'PREVIEW AND BROADCAST' : 'VOICE SAMPLES AND SCHEDULE', 64, 18);
+    setTracking(ctx, '0px');
+
+    ctx.font = '800 132px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#f2f0ec';
+    ctx.fillText('MEDIA', 60, 56);
+
+    if (activePhase === 'predebut') {
+      setTracking(ctx, '3px');
+      ctx.font = '700 36px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = 'rgba(242, 240, 236, 0.65)';
+      ctx.fillText('VOICE SAMPLES UNLOCK AT DEBUT', 64, 216);
+      setTracking(ctx, '0px');
+    } else {
+      const cues = mediaCfg.voiceCues;
+      const cueFont = cues.length > 3 ? 48 : 56;
+      const cueGap = cues.length > 3 ? 42 : 58;
+      let cueX = 64;
+      let actIdx = 0;
+
+      cues.forEach((cue) => {
+        const isAct = activeCueId === cue.id;
+        const barBaseY = 216 + cueFont * 0.50;
+        const heights = isAct ? [14, 28, 18] : [10, 20, 13];
+        ctx.save();
+        ctx.strokeStyle = isAct ? '#c43a3e' : '#c8c4d4';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        for (let b = 0; b < 3; b++) {
+          const bx = cueX + b * 8;
+          const bh = heights[b] * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(bx, barBaseY - bh);
+          ctx.lineTo(bx, barBaseY + bh);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        const labelX = cueX + 34;
+        ctx.textAlign = 'left';
+        ctx.font = `800 ${cueFont}px "Barlow Condensed", sans-serif`;
+        ctx.fillStyle = isAct ? '#c43a3e' : '#f2f0ec';
+        ctx.fillText(cue.label, labelX, 216);
+        const cw = ctx.measureText(cue.label).width;
+        const totalW = cw + 42;
+
+        addHit(2, cue.id, 'voiceCue', w, h, cueX - 10, 204, totalW + 24, 82, { audioUrl: cue.audioUrl });
+        if (isAct && actIdx < 12) {
+          mediaActiveBoxes[actIdx++].copy(toUvRect(w, h, cueX - 12, 202, totalW + 28, 86));
+        }
+        cueX += totalW + cueGap;
+      });
+    }
+
+    getActiveSchedule().slice(0, 4).forEach((row, i) => {
+      const y = 324 + i * 74;
+      const localTime = formatLocalScheduleTime(row.utcHour, row.utcMinute);
+
+      ctx.textAlign = 'left';
+      ctx.font = '800 46px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = '#c43a3e';
+      ctx.fillText(row.day, 64, y);
+
+      ctx.font = '800 46px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = '#c8c4d4';
+      ctx.fillText(localTime, 195, y);
+
+      ctx.textAlign = 'right';
+      setTracking(ctx, '2px');
+      ctx.font = '700 44px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = 'rgba(244, 239, 230, 0.90)';
+      ctx.fillText(row.show, 1216, y + 2);
+      setTracking(ctx, '0px');
+    });
+    return;
+  }
+
+  ctx.textAlign = 'right';
 
   setTracking(ctx, '4px');
   ctx.font = '700 38px "Barlow Condensed", sans-serif';
@@ -3440,7 +3692,6 @@ const s2PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   ctx.fillStyle = '#f2f0ec';
   ctx.fillText('MEDIA', 1205, 95);
 
-  const mediaCfg = getActiveMediaConfig();
   if (activePhase === 'predebut') {
     setTracking(ctx, '3px');
     ctx.font = '700 36px "Barlow Condensed", sans-serif';
@@ -3545,37 +3796,42 @@ const s3PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   clearStageHits(3);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
+  const portrait = isPortraitViewport();
 
   setTracking(ctx, '4px');
-  ctx.font = '700 38px "Barlow Condensed", sans-serif';
+  ctx.font = `700 ${portrait ? 34 : 38}px "Barlow Condensed", sans-serif`;
   ctx.fillStyle = '#c8c4d4';
-  ctx.fillText('SANCTUARY', 60, 48);
+  ctx.fillText('SANCTUARY', 64, portrait ? 18 : 48);
   setTracking(ctx, '0px');
 
-  ctx.font = '800 205px "Barlow Condensed", sans-serif';
+  ctx.font = `800 ${portrait ? 136 : 205}px "Barlow Condensed", sans-serif`;
   ctx.fillStyle = '#f4efe6';
-  ctx.fillText('LINKS', 55, 92);
+  ctx.fillText('LINKS', 60, portrait ? 56 : 92);
 
-  ctx.font = '600 35px "Barlow", "Zen Kaku Gothic New", sans-serif';
+  ctx.font = `600 ${portrait ? 34 : 35}px "Barlow", "Zen Kaku Gothic New", sans-serif`;
   ctx.fillStyle = 'rgba(244, 239, 230, 0.86)';
   ctx.fillText(
     activeMode === 'duo'
       ? 'Official unit streams, shared broadcasts, and fan community.'
       : 'Official channels, live streams, and fan community.',
-    60,
-    314
+    64,
+    portrait ? 210 : 314
   );
 
   const displayLinks = getActiveLinks().slice(0, 12);
   const rowsCount = Math.ceil(displayLinks.length / 2);
-  const startY = 432;
-  const rowStep = rowsCount <= 3 ? 175 : rowsCount === 4 ? 148 : rowsCount === 5 ? 122 : 104;
-  const linkFontSize = rowsCount <= 3 ? 60 : rowsCount === 4 ? 54 : 46;
+  const startY = portrait ? 326 : 432;
+  const rowStep = portrait
+    ? rowsCount <= 3 ? 168 : rowsCount === 4 ? 146 : rowsCount === 5 ? 124 : 108
+    : rowsCount <= 3 ? 175 : rowsCount === 4 ? 148 : rowsCount === 5 ? 122 : 104;
+  const linkFontSize = portrait
+    ? rowsCount <= 3 ? 62 : rowsCount === 4 ? 56 : 48
+    : rowsCount <= 3 ? 60 : rowsCount === 4 ? 54 : 46;
 
   displayLinks.forEach((lnk, i) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
-    const x = 96 + col * 545;
+    const x = 96 + col * 565;
     const y = startY + row * rowStep;
 
     drawPlatformIcon(ctx, lnk.id, x, y);
@@ -3587,7 +3843,7 @@ const s3PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
     ctx.fillText(lnk.label, x + 56, y + 2);
 
     const tw = ctx.measureText(lnk.label).width;
-    addHit(3, lnk.id, 'link', w, h, x - 40, y - 48, Math.min(500, tw + 120), 96, { url: lnk.url });
+    addHit(3, lnk.id, 'link', w, h, x - 44, y - 52, Math.min(540, Math.max(portrait ? 360 : 200, tw + 130)), 104, { url: lnk.url });
   });
 });
 
@@ -4498,6 +4754,7 @@ let videoLeftX = -0.82;
 let videoLeftY = -2 * SECTION_STEP_Y - 0.58;
 let hubVideoX = 0.88;
 let hubVideoY = -2 * SECTION_STEP_Y;
+let portraitPanelTopNorm = 0.50;
 
 function layoutMargins(): void {
   const halfH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV * 0.5)) * uiCam.position.z;
@@ -4506,6 +4763,20 @@ function layoutMargins(): void {
   const halfW = Math.min(rawHalfW, halfH * 1.88);
   const portrait = isPortraitViewport();
   isPortrait = portrait;
+  const vhPx = Math.max(1, window.innerHeight);
+
+  // Exact aspect-safe lower editorial zone on phones & portrait tablets (strictly above 54px pill dock, below character face)
+  const pillSafeWorld = (2 * halfH) * (92 / vhPx);
+  const bottomSafeY = -halfH + pillSafeWorld;
+  const topPanelLimitY = portrait
+    ? uiCam.aspect > 0.62
+      ? -halfH * 0.05 // iPad Mini / wide portrait
+      : uiCam.aspect > 0.50
+      ? -halfH * 0.02 // iPhone SE / shorter 16:9 phones
+      : halfH * 0.02 // Tall modern phones (S20 Ultra, A51, iPhone 15)
+    : -halfH * 0.11;
+  const availPanelH = Math.max(0.55, topPanelLimitY - bottomSafeY);
+  portraitPanelTopNorm = THREE.MathUtils.clamp(0.5 - topPanelLimitY / (2 * halfH) - 0.03, 0.42, 0.58);
 
   // Talent UI Layout (SOLO, DUO & AGENCY Layer 2)
   const row0Items = nameWords.filter((c) => c.row === 0);
@@ -4517,7 +4788,7 @@ function layoutMargins(): void {
   );
   const isDuoCenterIntro = activeMode === 'duo' || portrait;
   const introScale = portrait
-    ? Math.min(halfH * 0.28, (halfW * 1.62) / maxIntroWidthUnits)
+    ? Math.min(halfH * 0.25, (halfW * 1.56) / maxIntroWidthUnits)
     : Math.min(
         halfH * (isDuoCenterIntro ? 0.50 : 0.56),
         halfW * (isDuoCenterIntro ? 0.30 : 0.34),
@@ -4543,7 +4814,7 @@ function layoutMargins(): void {
     mg.introScale = introScale;
     const x = mg.row === 0 ? row0Xs[mg.colIdx] : row1Xs[mg.colIdx];
     const y = portrait
-      ? (mg.row === 0 ? -halfH * 0.18 + introScale * 0.34 : -halfH * 0.18 - introScale * 0.44)
+      ? (mg.row === 0 ? -halfH * 0.20 + introScale * 0.34 : -halfH * 0.20 - introScale * 0.44)
       : (mg.row === 0 ? introScale * 0.32 : -introScale * 0.46);
     mg.introPos.set(x, y, 0);
   });
@@ -4551,18 +4822,18 @@ function layoutMargins(): void {
   const labelScale = introScale * 0.44;
   introLabelMesh.scale.set(labelScale, labelScale, 1);
   if (isDuoCenterIntro) {
-    introLabelMesh.position.set(0, (portrait ? -halfH * 0.18 : 0) + introScale * 0.92, 0);
+    introLabelMesh.position.set(0, (portrait ? -halfH * 0.20 : 0) + introScale * 0.92, 0);
   } else {
     introLabelMesh.position.set(introRightEdge - (1200 / 200) * labelScale * 0.5, introScale * 0.92, 0);
   }
 
-  // Adaptive vertical hero name scaling — on portrait, frame neatly in upper-left margin beside the model
-  const safeTopY = portrait ? halfH * 0.70 : halfH * 0.68;
-  const safeBotY = portrait ? halfH * 0.08 : -halfH * 0.62;
-  const safeSpanY = safeTopY - safeBotY;
+  // Adaptive vertical hero name scaling — on portrait, stays strictly between the 2-row top HUD and the lower panel top!
+  const safeTopY = portrait ? halfH * 0.66 : halfH * 0.68;
+  const safeBotY = portrait ? Math.max(halfH * 0.14, topPanelLimitY + halfH * 0.16) : -halfH * 0.62;
+  const safeSpanY = Math.max(0.28, safeTopY - safeBotY);
   const safeCenterY = (safeTopY + safeBotY) * 0.5;
-  const col1X = portrait ? -halfW * 0.85 : -halfW * 0.87;
-  const col2X = portrait ? -halfW * 0.69 : -halfW * 0.68;
+  const col1X = portrait ? -halfW * (uiCam.aspect > 0.62 ? 0.80 : 0.84) : -halfW * 0.87;
+  const col2X = portrait ? -halfW * (uiCam.aspect > 0.62 ? 0.66 : 0.68) : -halfW * 0.68;
 
   const layoutPairedColumns = (
     glyphs: MorphGlyph[],
@@ -4575,19 +4846,19 @@ function layoutMargins(): void {
     const c1 = Math.max(1, words.filter((w) => w.row === 1).length);
     const maxC = Math.max(c0, c1);
     const baseScale = Math.min(
-      halfH * (portrait ? 0.19 : maxCapH),
-      halfW * (portrait ? 0.28 : 0.22),
-      safeSpanY / (stepRatio * maxC + 0.28)
+      halfH * (portrait ? 0.175 : maxCapH),
+      halfW * (portrait ? 0.26 : 0.22),
+      safeSpanY / (stepRatio * maxC + 0.34)
     );
 
     let scale0 = baseScale;
     let scale1 = baseScale;
     if (c0 >= c1 * 1.45) {
-      const targetScale = (safeSpanY * 0.84) / (stepRatio * c1 + 0.28);
-      scale1 = Math.min(halfH * ((portrait ? 0.22 : maxCapH) + 0.05), halfW * (portrait ? 0.30 : 0.23), baseScale * 1.68, targetScale);
+      const targetScale = (safeSpanY * 0.84) / (stepRatio * c1 + 0.34);
+      scale1 = Math.min(halfH * ((portrait ? 0.20 : maxCapH) + 0.05), halfW * (portrait ? 0.28 : 0.23), baseScale * 1.68, targetScale);
     } else if (c1 >= c0 * 1.45) {
-      const targetScale = (safeSpanY * 0.84) / (stepRatio * c0 + 0.28);
-      scale0 = Math.min(halfH * ((portrait ? 0.22 : maxCapH) + 0.05), halfW * (portrait ? 0.30 : 0.23), baseScale * 1.68, targetScale);
+      const targetScale = (safeSpanY * 0.84) / (stepRatio * c0 + 0.34);
+      scale0 = Math.min(halfH * ((portrait ? 0.20 : maxCapH) + 0.05), halfW * (portrait ? 0.28 : 0.23), baseScale * 1.68, targetScale);
     }
 
     const step0 = scale0 * stepRatio;
@@ -4618,35 +4889,41 @@ function layoutMargins(): void {
   }
 
   if (portrait) {
-    // Vertical mobile split: upper ~52% showcases the Live2D model; lower ~48% holds crisp full-width editorial panels
-    const pPanelW = Math.min(halfW * 1.88, halfH * 0.98);
-    const pMetaH = pPanelW * (1260 / 1280);
-    s0MetaMesh.scale.set(pMetaH, pMetaH, 1);
-    s0MetaMesh.position.set(0, -halfH * 0.43, 0);
-
-    const pAffilH = pPanelW * (180 / 1280);
+    // Portrait aspect-calibrated editorial box: guaranteed strictly between topPanelLimitY and bottomSafeY on ALL phones & tablets
+    const maxPortraitW = Math.min(halfW * 1.88, halfH * 1.16);
+    // Stage 0 Profile: affil (180/1280) + meta content (~1120/1280) = 1.015 aspect ratio
+    const pProfileW = Math.min(maxPortraitW, availPanelH / 0.96);
+    const pAffilH = pProfileW * (180 / 1280);
+    const pMetaH = pProfileW * (1260 / 1280);
     affilMesh.scale.set(pAffilH, pAffilH, 1);
-    affilMesh.position.set(0, s0MetaMesh.position.y + pMetaH * 0.5 + pAffilH * 0.42, 0);
+    affilMesh.position.set(0, topPanelLimitY - pAffilH * 0.46, 0);
+    s0MetaMesh.scale.set(pMetaH, pMetaH, 1);
+    s0MetaMesh.position.set(0, affilMesh.position.y - pAffilH * 0.44 - pMetaH * 0.5, 0);
 
-    const pStageW = Math.min(halfW * 1.88, halfH * 0.96);
+    // Stage 1 (FORM), Stage 2 (MEDIA), Stage 3 (LINKS): anchor top cleanly at topPanelLimitY
+    const pStageW = Math.min(maxPortraitW, availPanelH / 0.94);
+    const pStageCenterY = topPanelLimitY - pStageW * 0.5;
     laterStagePanels[0].mesh.scale.set(pStageW, pStageW, 1);
-    laterStagePanels[0].mesh.position.set(0, -1 * SECTION_STEP_Y - halfH * 0.36, 0);
+    laterStagePanels[0].mesh.position.set(0, -1 * SECTION_STEP_Y + pStageCenterY, 0);
 
     laterStagePanels[1].mesh.scale.set(pStageW, pStageW, 1);
-    laterStagePanels[1].mesh.position.set(0, -2 * SECTION_STEP_Y - halfH * 0.34, 0);
+    laterStagePanels[1].mesh.position.set(0, -2 * SECTION_STEP_Y + pStageCenterY, 0);
 
     laterStagePanels[2].mesh.scale.set(pStageW, pStageW, 1);
-    laterStagePanels[2].mesh.position.set(0, -3 * SECTION_STEP_Y - halfH * 0.36, 0);
+    laterStagePanels[2].mesh.position.set(0, -3 * SECTION_STEP_Y + pStageCenterY, 0);
 
+    // Center 3D video slab strictly inside the reserved bottom open band of Stage 1 (predebut) & Stage 2 (media)
     videoRightX = 0;
-    videoRightY = -1 * SECTION_STEP_Y - halfH * 0.56;
+    videoRightY = -1 * SECTION_STEP_Y + Math.max(bottomSafeY + 0.22, topPanelLimitY - pStageW * 0.62);
     videoLeftX = 0;
-    videoLeftY = -2 * SECTION_STEP_Y - halfH * 0.62;
+    videoLeftY = -2 * SECTION_STEP_Y + Math.max(bottomSafeY + 0.22, topPanelLimitY - pStageW * 0.72);
 
-    // Agency Hub portrait stack (centered, full width)
-    const hubFullH = Math.min(halfH * 0.92, (halfW * 1.90) / (1680 / 1140));
+    // Agency Hub portrait stack (centered, full width, never colliding with top HUD or bottom pill)
+    const hubTopSafe = halfH * 0.74;
+    const hubAvailH = Math.max(0.8, hubTopSafe - bottomSafeY);
+    const hubFullH = Math.min(hubAvailH * 0.88, (maxPortraitW) / (1680 / 1140));
     hubOverviewMesh.scale.set(hubFullH, hubFullH, 1);
-    hubOverviewMesh.position.set(0, -halfH * 0.06, 0);
+    hubOverviewMesh.position.set(0, (hubTopSafe + bottomSafeY) * 0.5, 0);
 
     const overviewScaleY = hubFullH / 1140;
     const agIntroH = overviewScaleY * 620;
@@ -4660,26 +4937,26 @@ function layoutMargins(): void {
       tr.mesh.position.set(0, overviewTitleCenterY, 0);
     }
 
-    const agInfoW = Math.min(halfW * 1.88, halfH * 0.94 * (1280 / 1180));
+    const agInfoW = Math.min(maxPortraitW, availPanelH / (1180 / 1280));
     const agInfoH = agInfoW * (1180 / 1280);
     hubTalentsInfoMesh.scale.set(agInfoH, agInfoH, 1);
-    hubTalentsInfoMesh.position.set(0, -1 * SECTION_STEP_Y - halfH * 0.38, 0);
+    hubTalentsInfoMesh.position.set(0, -1 * SECTION_STEP_Y + topPanelLimitY - agInfoH * 0.5, 0);
 
-    const hubBroadcastSide = Math.min(halfW * 1.86, halfH * 0.88);
+    const hubBroadcastSide = Math.min(maxPortraitW, hubAvailH * 0.44);
     hubBroadcastMesh.scale.set(hubBroadcastSide, hubBroadcastSide, 1);
-    hubBroadcastMesh.position.set(0, -2 * SECTION_STEP_Y + halfH * 0.24, 0);
+    hubBroadcastMesh.position.set(0, -2 * SECTION_STEP_Y + hubTopSafe - hubBroadcastSide * 0.52, 0);
 
     hubVideoX = 0;
-    hubVideoY = -2 * SECTION_STEP_Y - halfH * 0.28;
+    hubVideoY = -2 * SECTION_STEP_Y - halfH * 0.14;
 
-    const brRightW = Math.min(halfW * 1.84, halfH * 0.90);
+    const brRightW = Math.min(maxPortraitW, hubAvailH * 0.58);
     const brRightH = brRightW * (620 / 1280);
     hubBroadcastRightMesh.scale.set(brRightH, brRightH, 1);
-    hubBroadcastRightMesh.position.set(0, -2 * SECTION_STEP_Y - halfH * 0.64, 0);
+    hubBroadcastRightMesh.position.set(0, -2 * SECTION_STEP_Y + bottomSafeY + brRightH * 0.54, 0);
 
-    const hubOffH = Math.min(halfH * 0.94, (halfW * 1.90) / (1680 / 1140));
+    const hubOffH = Math.min(hubAvailH * 0.88, maxPortraitW / (1680 / 1140));
     hubOfficialMesh.scale.set(hubOffH, hubOffH, 1);
-    hubOfficialMesh.position.set(0, -3 * SECTION_STEP_Y - halfH * 0.04, 0);
+    hubOfficialMesh.position.set(0, -3 * SECTION_STEP_Y + (hubTopSafe + bottomSafeY) * 0.5, 0);
     return;
   }
 
@@ -7113,8 +7390,9 @@ window.addEventListener('click', (e) => {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const prevPortrait = isPortrait;
   const nextPortrait = isPortraitViewport();
-  if (nextPortrait && !isPortrait) {
+  if (nextPortrait && !prevPortrait) {
     unloadCloseupModel();
   }
   isPortrait = nextPortrait;
@@ -7143,6 +7421,13 @@ window.addEventListener('resize', () => {
   fxCam.updateProjectionMatrix();
   layoutMargins();
   fitAllLoadedSlots();
+  if (prevPortrait !== nextPortrait) {
+    s0MetaLayer.redraw();
+    s1PanelLayer.redraw();
+    s2PanelLayer.redraw();
+    s3PanelLayer.redraw();
+  }
+  requestAnimationFrame(syncNavPillGlider);
   if (mainLayer) {
     mainLayer.filterArea = new Rectangle(0, 0, w, h);
   }
@@ -7335,6 +7620,7 @@ function tick(now: number): void {
     topRightNav.classList.add('is-visible');
     duoNotch.classList.add('is-visible');
     agencyRosterBar.classList.add('is-visible');
+    requestAnimationFrame(syncNavPillGlider);
     creatorNotch.classList.add('is-visible');
   }
 
@@ -7471,6 +7757,18 @@ function tick(now: number): void {
   const colorDamp = 1 - Math.exp(-dt * 2.5);
   curAccentA.lerp(theme.a, colorDamp);
   curAccentB.lerp(theme.b, colorDamp);
+  if (isPortrait) {
+    const hexA = `#${theme.a.getHexString()}`;
+    const hexB = `#${theme.b.getHexString()}`;
+    if (topRightNav.dataset.accA !== hexA) {
+      topRightNav.dataset.accA = hexA;
+      topRightNav.style.setProperty('--nav-acc-a', hexA);
+    }
+    if (topRightNav.dataset.accB !== hexB) {
+      topRightNav.dataset.accB = hexB;
+      topRightNav.style.setProperty('--nav-acc-b', hexB);
+    }
+  }
 
   const camWorldY = -smoothStage * SECTION_STEP_Y;
   uiCam.position.y = camWorldY;
@@ -7617,13 +7915,15 @@ function tick(now: number): void {
           !isHubView() && targetStage === 1 && activePhase === 'live' && activeStageSlot.activeExpSet.size > 0;
         portraitExpFocusMix += ((portraitOnFormExp ? 1 : 0) - portraitExpFocusMix) * (1 - Math.exp(-dt * 5.2));
 
-        const basePZ = (activeMode === 'agency' && isHubView() ? 1.18 : 1.32) * wideDamp;
+        const pAspect = W / Math.max(1, H);
+        const aspectZoomComp = pAspect > 0.62 ? 1.18 : pAspect > 0.50 ? 1.24 : 1.32;
+        const basePZ = (activeMode === 'agency' && isHubView() ? 1.14 : aspectZoomComp) * wideDamp;
         const formZoomBoost = 1.0 + portraitExpFocusMix * 0.16;
         const settledZoom = basePZ * formZoomBoost;
-        const introZoom = 1.62 * wideDamp;
+        const introZoom = (aspectZoomComp + 0.24) * wideDamp;
         const finalZoom = lerp(introZoom, settledZoom, settleT);
 
-        const settledTopFrac = lerp(0.085, 0.055, portraitExpFocusMix);
+        const settledTopFrac = lerp(pAspect > 0.50 ? 0.082 : 0.072, 0.052, portraitExpFocusMix);
         const settledModelY = H * (settledTopFrac - (activeStageSlot.headTopFrac - 0.20) * finalZoom);
         const introModelY = H * (0.06 - (activeStageSlot.headTopFrac - 0.20) * introZoom);
         const finalModelY = THREE.MathUtils.clamp(
@@ -7728,10 +8028,10 @@ function tick(now: number): void {
   const veilStability = inDuoCenterPhase ? 1.0 : 1.0 - smoothstepJS(0.05, 0.34, stageDist);
   if (isPortrait) {
     cu.uUiVeilRect[0] = 0.0;
-    cu.uUiVeilRect[1] = 0.48;
+    cu.uUiVeilRect[1] = portraitPanelTopNorm;
     cu.uUiVeilRect[2] = 1.0;
     cu.uUiVeilRect[3] = 0.99;
-    cu.uUiVeilStrength = (isHubView() ? hubStageVis[1] : s0MetaAppear) * veilStability * 0.92;
+    cu.uUiVeilStrength = (isHubView() ? hubStageVis[1] : s0MetaAppear) * veilStability * 0.94;
   } else {
     const veilTargetX0 = inDuoCenterPhase ? 0.34 : uiOnLeft ? 0.0 : 0.56;
     const veilTargetX1 = inDuoCenterPhase ? 0.66 : uiOnLeft ? 0.475 : 1.0;
