@@ -772,7 +772,7 @@ modalFxStyle.textContent = `
       flex-wrap: wrap;
       gap: 10px;
     }
-    /* Desktop-Caliber Liquid-Porcelain & Lead-Accent Naming Shader adapted for Horizontal Mobile */
+    /* Desktop-Caliber Liquid-Porcelain & Lead-Accent Naming Shader adapted for Horizontal Mobile (Zero filter cost) */
     .m-title {
       font-family: "Barlow Condensed", sans-serif;
       font-size: clamp(30px, 8.6vw, 40px);
@@ -793,7 +793,6 @@ modalFxStyle.textContent = `
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 2px 14px color-mix(in srgb, var(--m-acc-a) 28%, rgba(0, 0, 0, 0.6)));
       animation: mobileNameSheen 8.5s ease-in-out infinite;
     }
     .m-title .m-lead {
@@ -808,7 +807,6 @@ modalFxStyle.textContent = `
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 0 12px color-mix(in srgb, var(--m-acc-a) 55%, transparent));
       animation: mobileNameSheen 5.5s ease-in-out infinite;
     }
     .m-native {
@@ -821,7 +819,6 @@ modalFxStyle.textContent = `
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--m-acc-b) 42%, transparent));
       animation: mobileNameSheen 7s ease-in-out infinite;
     }
     /* Frameless Editorial Underline Tabs (Zero Pill Wrapper) */
@@ -867,8 +864,6 @@ modalFxStyle.textContent = `
       overscroll-behavior: contain;
       padding-top: 12px;
       scrollbar-width: none;
-      -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 90%, transparent 100%);
-      mask-image: linear-gradient(180deg, #000 0%, #000 90%, transparent 100%);
     }
     .m-scroll::-webkit-scrollbar {
       display: none;
@@ -986,15 +981,14 @@ modalFxStyle.textContent = `
       background: linear-gradient(90deg, transparent, var(--m-acc-a), transparent);
     }
     @keyframes flameFilament {
-      0% { background-position: 0% 50%; opacity: 0.86; }
-      38% { background-position: 65% 50%; opacity: 1.0; }
-      72% { background-position: 130% 50%; opacity: 0.90; }
-      100% { background-position: 200% 50%; opacity: 0.86; }
+      0%, 100% { transform: scaleX(0.96); opacity: 0.68; }
+      45% { transform: scaleX(1.04); opacity: 0.90; }
+      75% { transform: scaleX(0.99); opacity: 0.76; }
     }
     @keyframes flameLickA {
-      0%, 100% { transform: translate3d(-2%, 0, 0) scaleY(0.88) scaleX(0.98); opacity: 0.72; }
-      33% { transform: translate3d(2%, -2px, 0) scaleY(1.18) scaleX(1.03); opacity: 0.96; }
-      66% { transform: translate3d(-1%, -1px, 0) scaleY(0.96) scaleX(1.01); opacity: 0.80; }
+      0%, 100% { transform: translate3d(-1.5%, 0, 0) scaleY(0.84) scaleX(0.97); opacity: 0.46; }
+      38% { transform: translate3d(1.5%, -1.5px, 0) scaleY(1.16) scaleX(1.03); opacity: 0.72; }
+      70% { transform: translate3d(-0.8%, -0.5px, 0) scaleY(0.95) scaleX(1.00); opacity: 0.54; }
     }
     .m-exp-grid {
       display: grid;
@@ -1003,7 +997,7 @@ modalFxStyle.textContent = `
       row-gap: 6px;
       padding-bottom: 14px;
     }
-    /* Frameless Soft-Burning Flame-Line Expression Triggers (Zero Diamonds, Zero Particles, 60fps GPU) */
+    /* Frameless Ethereal Flame-Line Expression Triggers (Faded Ends, Zero Blur Filter Cost, 100% GPU Transform/Opacity) */
     .m-exp-btn {
       position: relative;
       min-height: 48px;
@@ -1025,37 +1019,40 @@ modalFxStyle.textContent = `
       -webkit-tap-highlight-color: transparent;
       transition: transform 0.16s ease, color 0.26s ease, text-shadow 0.28s ease;
     }
-    /* Subtle Rising Soft Flame Plume Layer (Hidden until active) */
+    /* Ethereal Feathered Rising Flame Plume (Pure radial alpha falloff — zero expensive CSS blur filter!) */
     .m-exp-btn::before {
       content: "";
       position: absolute;
-      left: 12%;
-      right: 12%;
-      bottom: 3px;
-      height: 20px;
+      left: 6%;
+      right: 6%;
+      bottom: 2px;
+      height: 22px;
       pointer-events: none;
       z-index: -1;
       opacity: 0;
       transform-origin: 50% 100%;
+      will-change: transform, opacity;
       background:
-        radial-gradient(22% 95% at 24% 100%, rgba(224, 92, 52, 0.56) 0%, rgba(196, 58, 62, 0.24) 55%, transparent 100%),
-        radial-gradient(28% 110% at 50% 100%, rgba(255, 198, 126, 0.62) 0%, rgba(218, 72, 54, 0.34) 48%, transparent 100%),
-        radial-gradient(22% 92% at 76% 100%, rgba(214, 76, 52, 0.52) 0%, rgba(176, 42, 48, 0.22) 56%, transparent 100%);
-      filter: blur(3.5px);
-      transition: opacity 0.32s ease;
+        radial-gradient(24% 88% at 32% 100%, rgba(214, 72, 52, 0.42) 0%, rgba(182, 42, 48, 0.14) 55%, transparent 100%),
+        radial-gradient(30% 100% at 50% 100%, rgba(255, 198, 134, 0.48) 0%, rgba(218, 76, 54, 0.22) 48%, transparent 100%),
+        radial-gradient(24% 86% at 68% 100%, rgba(210, 68, 50, 0.38) 0%, rgba(176, 40, 46, 0.12) 55%, transparent 100%);
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.9) 28%, rgba(0, 0, 0, 0.9) 72%, transparent 100%);
+      mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.9) 28%, rgba(0, 0, 0, 0.9) 72%, transparent 100%);
+      transition: opacity 0.34s ease;
     }
-    /* Baseline Molten Flame Filament */
+    /* Ethereal Tapered Molten Baseline (Softly fades to 0% opacity at both ends!) */
     .m-exp-btn::after {
       content: "";
       position: absolute;
-      left: 18%;
-      right: 18%;
+      left: 16%;
+      right: 16%;
       bottom: 3px;
       height: 1.5px;
       border-radius: 99px;
       pointer-events: none;
-      background: linear-gradient(90deg, transparent, rgba(242, 240, 236, 0.12), transparent);
-      transition: left 0.3s ease, right 0.3s ease, height 0.26s ease, box-shadow 0.3s ease, opacity 0.26s ease;
+      will-change: transform, opacity;
+      background: linear-gradient(90deg, transparent 0%, rgba(242, 240, 236, 0.10) 50%, transparent 100%);
+      transition: left 0.32s ease, right 0.32s ease, opacity 0.28s ease;
     }
     .m-exp-btn:active {
       transform: scale(0.96);
@@ -1063,32 +1060,28 @@ modalFxStyle.textContent = `
     .m-exp-btn.is-active {
       color: #fff8f2;
       text-shadow:
-        0 2px 10px rgba(224, 82, 56, 0.50),
-        0 0 22px rgba(255, 186, 118, 0.24);
+        0 2px 10px rgba(224, 82, 56, 0.44),
+        0 0 20px rgba(255, 186, 118, 0.20);
     }
     .m-exp-btn.is-active::before {
-      opacity: 1;
-      animation: flameLickA 2.2s ease-in-out infinite;
+      opacity: 0.72;
+      animation: flameLickA 2.4s ease-in-out infinite;
     }
     .m-exp-btn.is-active::after {
-      left: 10%;
-      right: 10%;
-      height: 2px;
+      left: 8%;
+      right: 8%;
+      height: 1.75px;
       background: linear-gradient(
         90deg,
         transparent 0%,
-        rgba(170, 36, 42, 0.85) 16%,
-        #e0583c 34%,
-        #ffd8a8 50%,
-        #e0583c 66%,
-        rgba(170, 36, 42, 0.85) 84%,
+        rgba(176, 42, 46, 0.16) 14%,
+        rgba(224, 86, 58, 0.68) 32%,
+        rgba(255, 218, 168, 0.88) 50%,
+        rgba(224, 86, 58, 0.68) 68%,
+        rgba(176, 42, 46, 0.16) 86%,
         transparent 100%
       );
-      background-size: 200% 100%;
-      box-shadow:
-        0 0 8px rgba(224, 88, 60, 0.72),
-        0 -2px 14px rgba(255, 168, 96, 0.36);
-      animation: flameFilament 2.6s linear infinite;
+      animation: flameFilament 2.6s ease-in-out infinite;
     }
     /* Clean Inline 16:9 Phone Video Player (Plays Directly In Place — Zero Popup, Zero AI Slop) */
     .m-video-stage {
@@ -2880,8 +2873,8 @@ function computeViewportScales() {
   const compact = isLowPowerDevice || portrait;
   // Soft atmospheric backgrounds cap cleanly (0.5 on phones = 4x fewer pixels shaded, visually identical soft gradient)
   const bgScale = Math.min(rawDpr, portrait ? 0.50 : compact ? 0.78 : 1.0, (portrait ? 540 : compact ? 960 : 1600) / w);
-  // Live2D stays crisp on phones while keeping GPU fillrate fast on 1440p/120Hz phones (e.g. Oppo Find X2 Pro)
-  const l2dScale = Math.min(rawDpr, portrait ? 1.25 : compact ? 1.15 : 1.25, (portrait ? 780 : compact ? 1440 : 2400) / w);
+  // Live2D at 1.0x logical DPR on phone eliminates zoomed expression alpha-overdraw stutter on Adreno/Mali GPUs!
+  const l2dScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.15 : 1.25, (portrait ? 540 : compact ? 1440 : 2400) / w);
   // Crisp UI typography stays readable without blowing mobile fillrate
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
   return { bgScale, l2dScale, uiScale };
@@ -7870,7 +7863,12 @@ async function bootLive2D(): Promise<void> {
   cubismModuleRef = cubismPkg;
 
   pixiApp.ticker.stop();
-  Ticker.shared.maxFPS = isLowPowerDevice ? 60 : 100;
+  if (isPortrait) {
+    // Prevent Pixi's shared ticker from spinning a competing second RAF loop on mobile!
+    Ticker.shared.stop();
+  } else {
+    Ticker.shared.maxFPS = isLowPowerDevice ? 60 : 100;
+  }
 
   closeupLayer = new Container();
   closeupLayer.visible = false;
@@ -8625,6 +8623,8 @@ window.addEventListener('resize', () => {
   wallMat.uniforms.uQuality.value = adaptiveQuality;
   if (primarySlot.model?.automator) primarySlot.model.automator.autoUpdate = !isPortrait;
   if (secondarySlot.model?.automator) secondarySlot.model.automator.autoUpdate = !isPortrait;
+  if (isPortrait) Ticker.shared.stop();
+  else Ticker.shared.start();
   const nextScales = computeViewportScales();
   bgDpr = nextScales.bgScale;
   dpr = nextScales.l2dScale;
@@ -8696,6 +8696,7 @@ let lastFrameMs = 0;
 let elapsed = 0;
 let mainScanPulse = 0;
 let portraitExpFocusMix = 0;
+let portraitWallFrame = 0;
 let fpsLowAccum = 0;
 let runtimeDowngraded = isLowPowerDevice;
 
@@ -9908,8 +9909,11 @@ function tick(now: number): void {
     (m.uAccentB.value as THREE.Color).copy(curAccentB);
   }
 
-  renderer.clear();
-  renderer.render(wallScene, orthoCam);
+  // On phones, render slow-drifting silk background at half-rate so Live2D gets maximum GPU bandwidth on every single frame!
+  if (!isPortrait || (portraitWallFrame++ & 1) === 0) {
+    renderer.clear();
+    renderer.render(wallScene, orthoCam);
+  }
   if (!isPortrait && bgSmokeMat.uniforms.uVis.value > 0.004) {
     renderer.clearDepth();
     renderer.render(bgSmokeScene, bgSmokeCam);
