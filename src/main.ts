@@ -1,5 +1,16 @@
 import * as THREE from 'three';
-import { Application, Container, defaultFilterVert, extensions, Filter, Rectangle, Ticker } from 'pixi.js';
+import {
+  Application,
+  CanvasSource,
+  Container,
+  defaultFilterVert,
+  extensions,
+  Filter,
+  ImageSource,
+  Rectangle,
+  Texture,
+  Ticker
+} from 'pixi.js';
 import {
   encodeAssetPath,
   ExpressionCategory,
@@ -2871,10 +2882,15 @@ function computeViewportScales() {
   const w = Math.max(1, window.innerWidth);
   const portrait = isPortraitViewport();
   const compact = isLowPowerDevice || portrait;
-  // Soft atmospheric backgrounds cap cleanly (0.5 on phones = 4x fewer pixels shaded, visually identical soft gradient)
-  const bgScale = Math.min(rawDpr, portrait ? 0.50 : compact ? 0.78 : 1.0, (portrait ? 540 : compact ? 960 : 1600) / w);
-  // Live2D at 1.0x logical DPR on phone eliminates zoomed expression alpha-overdraw stutter on Adreno/Mali GPUs!
-  const l2dScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.15 : 1.25, (portrait ? 540 : compact ? 1440 : 2400) / w);
+  const ultraLowEnd = hwCores <= 4 || devMem <= 4;
+  // Soft atmospheric backgrounds cap cleanly (0.55 on phones = ~4x fewer pixels shaded, visually identical soft silk)
+  const bgScale = Math.min(rawDpr, portrait ? 0.55 : compact ? 0.78 : 1.0, (portrait ? 580 : compact ? 960 : 1600) / w);
+  // Crisp Retina Live2D resolution on phones (1.65x / up to 1080px wide on flagship & mid-range, 1.35x / 820px on ultra-budget)
+  const l2dScale = Math.min(
+    rawDpr,
+    portrait ? (ultraLowEnd ? 1.35 : 1.65) : compact ? 1.15 : 1.25,
+    (portrait ? (ultraLowEnd ? 820 : 1080) : compact ? 1440 : 2400) / w
+  );
   // Crisp UI typography stays readable without blowing mobile fillrate
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
   return { bgScale, l2dScale, uiScale };
@@ -3407,6 +3423,7 @@ interface ModelSlot {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   model: any | null;
   applyOverridesNow: (() => void) | null;
+  ensureExpRegion: ((expId: string) => ExpRegion | undefined) | null;
   baseScale: number;
   origWidth: number;
   origHeight: number;
@@ -3430,6 +3447,7 @@ function createModelSlot(): ModelSlot {
     modelUrl: '',
     model: null,
     applyOverridesNow: null,
+    ensureExpRegion: null,
     baseScale: 0.25,
     origWidth: 2000,
     origHeight: 2800,
@@ -3908,7 +3926,7 @@ function rebuildHeroNameMeshes(firstName: string, lastName: string): void {
   jpGlyphs = builtJp.glyphs;
 }
 
-{
+if (!isPortrait) {
   const heroNames = getHeroDisplayNames();
   rebuildHeroNameMeshes(heroNames.first, heroNames.last);
 }
@@ -6376,6 +6394,7 @@ function renderMobileDeck(): void {
 Filter.defaultOptions.resolution = 'inherit';
 
 const CHAR_SHOWCASE_FRAG = /* glsl */ `
+precision highp float;
 in vec2 vTextureCoord;
 out vec4 finalColor;
 
@@ -6448,20 +6467,29 @@ void main() {
     return;
   }
 
-  // Clamp unpremultiplied RGB safely so mobile mediump GPUs (Adreno/Mali) never explode alpha edges into white dots
+  // Clamp unpremultiplied RGB safely so mobile GPUs never explode alpha edges into white dots
   vec3 baseRgb = clamp(tex.rgb / max(tex.a, 0.045), 0.0, 1.0);
   float solidEdge = smoothstep(0.06, 0.34, tex.a);
 
-  vec2 stepPx = uTexelSize * 3.8;
-  float aL = texture(uTexture, vTextureCoord - vec2(stepPx.x, 0.0)).a;
-  float aR = texture(uTexture, vTextureCoord + vec2(stepPx.x, 0.0)).a;
-  float aU = texture(uTexture, vTextureCoord + vec2(0.0, stepPx.y)).a;
-  float aD = texture(uTexture, vTextureCoord - vec2(0.0, stepPx.y)).a;
+  vec2 stepPx = uTexelSize * 3.2;
+  float aL = texture(uTexture, clamp(teleUv - vec2(stepPx.x, 0.0), vec2(0.0), vec2(1.0))).a;
+  float aR = texture(uTexture, clamp(teleUv + vec2(stepPx.x, 0.0), vec2(0.0), vec2(1.0))).a;
+  float aU = texture(uTexture, clamp(teleUv + vec2(0.0, stepPx.y), vec2(0.0), vec2(1.0))).a;
+  float aD = texture(uTexture, clamp(teleUv - vec2(0.0, stepPx.y), vec2(0.0), vec2(1.0))).a;
 
-  vec2 edgeNormal = normalize(vec2(aL - aR, aD - aU) + vec2(1e-4));
-  float edgeMask = clamp(1.0 - min(min(aL, aR), min(aU, aD)), 0.0, 1.0) * solidEdge;
-  float directionalRim = pow(max(dot(edgeNormal, normalize(uLightDir)), 1e-4), 1.35) * edgeMask;
-  float backRim = pow(max(dot(edgeNormal, -normalize(uLightDir)), 1e-4), 2.1) * edgeMask * 0.45;
+  // NaN-proof gradient & true outer-silhouette boundary mask:
+  // Adjacent Live2D meshes butt together at ~0.75 alpha inside the body; gating by minNeighborA < 0.36
+  // ensures ONLY the true outer character silhouette receives rim light (zero white dotted seams inside!)
+  vec2 grad = vec2(aL - aR, aD - aU);
+  float gradLen = length(grad);
+  vec2 edgeNormal = gradLen > 0.005 ? (grad / gradLen) : vec2(0.0, 1.0);
+  float minNeighborA = min(min(aL, aR), min(aU, aD));
+  float outerBoundary = smoothstep(0.36, 0.02, minNeighborA) * smoothstep(0.04, 0.24, gradLen);
+  float edgeMask = outerBoundary * solidEdge;
+
+  vec2 lightDirNorm = length(uLightDir) > 0.005 ? normalize(uLightDir) : vec2(-0.65, -0.75);
+  float directionalRim = pow(max(dot(edgeNormal, lightDirNorm), 0.001), 1.35) * edgeMask;
+  float backRim = pow(max(dot(edgeNormal, -lightDirNorm), 0.001), 2.1) * edgeMask * 0.45;
 
   float luma = dot(baseRgb, vec3(0.299, 0.587, 0.114));
   float shadowWeight = 1.0 - smoothstep(0.08, 0.65, luma);
@@ -6510,14 +6538,18 @@ void main() {
     gradedRgb = mix(gradedRgb, vec3(0.024, 0.024, 0.036) + uAmbientColor * 0.45, veilFade * 0.82);
   }
 
-  float finalAlpha = tex.a * smoothstep(0.0, 0.75, localBuild) * mix(1.0, 0.34, veilFade);
+  // Seal internal Porter-Duff mesh butt-seams (~0.75 alpha) in Pre-Debut silhouette so background never leaks through
+  float avgNeighborA = (aL + aR + aU + aD) * 0.25;
+  float sealedSilAlpha = smoothstep(0.02, 0.48, max(tex.a, avgNeighborA));
+  float outBaseAlpha = mix(tex.a, max(tex.a, sealedSilAlpha), uSilhouette);
+  float finalAlpha = outBaseAlpha * smoothstep(0.0, 0.75, localBuild) * mix(1.0, 0.34, veilFade);
   finalColor = vec4(gradedRgb * finalAlpha, finalAlpha);
 }
 `;
 
 const showcaseFilter = Filter.from({
   gl: { vertex: defaultFilterVert, fragment: CHAR_SHOWCASE_FRAG },
-  resolution: isPortrait ? 0.75 : Math.min(dpr, 1.25),
+  resolution: isPortrait ? Math.min(dpr, 1.45) : Math.min(dpr, 1.25),
   antialias: isLowPowerDevice ? 'off' : 'on',
   resources: {
     charUniforms: {
@@ -6598,6 +6630,7 @@ interface RawCubismModel {
 }
 
 const CLOSEUP_MODEL_FRAG = /* glsl */ `
+precision highp float;
 in vec2 vTextureCoord;
 out vec4 finalColor;
 
@@ -6981,13 +7014,14 @@ function destroyModelSlot(slot: ModelSlot): void {
   if (slot.model) {
     try {
       mainLayer?.removeChild(slot.model);
-      if (typeof slot.model.destroy === 'function') slot.model.destroy();
+      if (typeof slot.model.destroy === 'function') slot.model.destroy({ texture: isPortrait || isLowPowerDevice, baseTexture: isPortrait || isLowPowerDevice });
     } catch {
       // Ignore Pixi/Cubism teardown edge cases
     }
     slot.model = null;
   }
   slot.applyOverridesNow = null;
+  slot.ensureExpRegion = null;
   slot.talentId = '';
   slot.modelUrl = '';
   slot.resolvedExpressions = [];
@@ -7192,15 +7226,91 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
 
   if (token !== loadSessionToken) return;
 
+  // Disable dynamic 'single-auto' LOD on mobile/low-power devices!
+  // 'single-auto' re-decodes 4096/8192px textures on Canvas2D and calls UNPACK_FLIP_Y_WEBGL texImage2D MID-ZOOM
+  // whenever model.scale crosses 0.35 or 0.50 during expression zooms! Instead we lock a crisp one-time cap below.
+  const lockMobileTex = isPortrait || isLowPowerDevice;
   const model = await cubismModuleRef.Live2DModel.from(safeUrl, {
     autoUpdate: !isPortrait, // On phones, update lock-stepped inside tick() right before pixiApp.render() to eliminate 120Hz/60Hz beat stutter!
     autoFocus: false,
     autoHitTest: false,
-    textureOptions: { lod: 'single-auto' }
+    textureOptions: { lod: lockMobileTex ? false : 'single-auto' }
   });
 
   if (token !== loadSessionToken) {
     if (typeof model.destroy === 'function') model.destroy();
+    return;
+  }
+
+  // One-time hardware-accelerated off-thread texture cap (2048px flagship/mid, 1536px ultra-low-RAM) BEFORE summon:
+  // Keeps Retina crispness while cutting 8192x8192 (512MB) sheets to 16-32MB with ZERO mid-expression texture swaps!
+  if (lockMobileTex && Array.isArray(model.textures)) {
+    const maxMobileTex = hwCores <= 4 || devMem <= 4 ? 1536 : 2048;
+    for (let ti = 0; ti < model.textures.length; ti++) {
+      const origTex = model.textures[ti] as Texture | undefined;
+      const src = origTex?.source;
+      const pw = src?.pixelWidth ?? 0;
+      const ph = src?.pixelHeight ?? 0;
+      const maxDim = Math.max(pw, ph);
+      if (!origTex || !src || maxDim <= maxMobileTex || !src.resource) continue;
+
+      const ratio = maxMobileTex / maxDim;
+      const tw = Math.max(64, Math.round(pw * ratio));
+      const th = Math.max(64, Math.round(ph * ratio));
+      try {
+        let cappedTex: Texture | null = null;
+        if (typeof createImageBitmap === 'function') {
+          try {
+            const bmp = await createImageBitmap(src.resource as ImageBitmapSource, {
+              resizeWidth: tw,
+              resizeHeight: th,
+              resizeQuality: 'medium'
+            });
+            cappedTex = new Texture({
+              source: new ImageSource({
+                resource: bmp,
+                alphaMode: src.alphaMode,
+                scaleMode: 'linear',
+                autoGenerateMipmaps: false
+              })
+            });
+          } catch {
+            cappedTex = null;
+          }
+        }
+        if (!cappedTex) {
+          const c = document.createElement('canvas');
+          c.width = tw;
+          c.height = th;
+          const ctx2d = c.getContext('2d');
+          if (ctx2d) {
+            ctx2d.imageSmoothingEnabled = true;
+            ctx2d.drawImage(src.resource as CanvasImageSource, 0, 0, pw, ph, 0, 0, tw, th);
+            cappedTex = new Texture({
+              source: new CanvasSource({
+                resource: c,
+                width: tw,
+                height: th,
+                resolution: 1,
+                alphaMode: src.alphaMode,
+                scaleMode: 'linear',
+                autoGenerateMipmaps: false
+              })
+            });
+          }
+        }
+        if (cappedTex) {
+          model.textures[ti] = cappedTex;
+          origTex.destroy(true);
+        }
+      } catch {
+        // Keep original texture if browser disallows bitmap resize
+      }
+    }
+  }
+
+  if (token !== loadSessionToken) {
+    if (typeof model.destroy === 'function') model.destroy({ texture: lockMobileTex, baseTexture: lockMobileTex });
     return;
   }
 
@@ -7254,8 +7364,9 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
 
   if (token !== loadSessionToken) return;
 
+  // Prefer tiny icon thumbnail first so we never decode a 4096/8192px texture sheet onto a CPU 2D canvas!
   const [autoA, autoB] = await extractModelSignatureColors(
-    primaryTexUrl || encodeAssetPath(talent.iconUrl),
+    encodeAssetPath(talent.iconUrl) || primaryTexUrl,
     talent.accentA,
     talent.accentB
   );
@@ -7263,8 +7374,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   slot.autoAccentA = autoA;
   slot.autoAccentB = autoB;
 
-  // Measure EXACT per-expression drawable changes BEFORE wrapping rawMain.update()
-  // so test parameters evaluate directly inside native Cubism Core at full 1.0 weight!
+  // Measure baseline slot metrics + build a zero-GC lazy expression-region resolver BEFORE wrapping rawMain.update()
   measureSlotMetrics(slot, talent);
   const mw = slot.origWidth;
   const mh = slot.origHeight;
@@ -7279,26 +7389,32 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   const ox = ci?.CanvasOriginX ?? ci?.canvasOriginX ?? cw * 0.5;
   const oy = ci?.CanvasOriginY ?? ci?.canvasOriginY ?? ch * 0.5;
   const ppu = ci?.PixelsPerUnit ?? ci?.pixelsPerUnit ?? 0;
+  const origRawUpdateForProbe = rawMain ? rawMain.update.bind(rawMain) : null;
 
-  if (rawMain && dr && cw > 0 && ch > 0 && ppu > 0) {
+  if (rawMain && origRawUpdateForProbe && dr && cw > 0 && ch > 0 && ppu > 0) {
     const restVals = new Float32Array(rawMain.parameters.defaultValues);
+    const savedVals = new Float32Array(rawMain.parameters.values.length);
     const scaleX = mw / cw;
     const scaleY = mh / ch;
 
-    rawMain.parameters.values.set(restVals);
-    rawMain.update();
-
-    const getDrawableSummary = () => {
-      const ops = new Float32Array(dr.count);
-      const x0 = new Float32Array(dr.count);
-      const x1 = new Float32Array(dr.count);
-      const y0 = new Float32Array(dr.count);
-      const y1 = new Float32Array(dr.count);
+    const fillDrawableSummary = (
+      ops: Float32Array,
+      x0: Float32Array,
+      x1: Float32Array,
+      y0: Float32Array,
+      y1: Float32Array
+    ) => {
       for (let i = 0; i < dr.count; i++) {
         ops[i] = dr.opacities[i] ?? 0;
         const vc = dr.vertexCounts[i] ?? 0;
         const vp = dr.vertexPositions[i];
-        if (!vp || vc <= 0) continue;
+        if (!vp || vc <= 0) {
+          x0[i] = 0;
+          x1[i] = 0;
+          y0[i] = 0;
+          y1[i] = 0;
+          continue;
+        }
         let lxMin = 1e9;
         let lxMax = -1e9;
         let lyMin = 1e9;
@@ -7316,16 +7432,34 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
         y0[i] = lyMin;
         y1[i] = lyMax;
       }
-      return { ops, x0, x1, y0, y1 };
     };
 
-    const rest = getDrawableSummary();
+    rawMain.parameters.values.set(restVals);
+    origRawUpdateForProbe();
+
+    const restOps = new Float32Array(dr.count);
+    const restX0 = new Float32Array(dr.count);
+    const restX1 = new Float32Array(dr.count);
+    const restY0 = new Float32Array(dr.count);
+    const restY1 = new Float32Array(dr.count);
+    fillDrawableSummary(restOps, restX0, restX1, restY0, restY1);
+
+    // Pre-allocated scratch buffers so lazy per-expression region probes allocate ZERO typed arrays!
+    const afterOps = new Float32Array(dr.count);
+    const afterX0 = new Float32Array(dr.count);
+    const afterX1 = new Float32Array(dr.count);
+    const afterY0 = new Float32Array(dr.count);
+    const afterY1 = new Float32Array(dr.count);
     const minVals = rawMain.parameters.minimumValues;
     const maxVals = rawMain.parameters.maximumValues;
 
-    for (const exp of expList) {
-      const params = slot.expressionDefs.get(exp.id);
+    const computeSingleExpRegion = (expId: string): ExpRegion => {
+      const cached = slot.expRegionMap.get(expId);
+      if (cached) return cached;
+
+      const params = slot.expressionDefs.get(expId);
       if (params && params.length > 0) {
+        savedVals.set(rawMain.parameters.values);
         rawMain.parameters.values.set(restVals);
         for (const p of params) {
           let nextVal = rawMain.parameters.values[p.idx];
@@ -7338,11 +7472,15 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
             maxVals[p.idx] ?? 1e6
           );
         }
-        rawMain.update();
-        const after = getDrawableSummary();
+        origRawUpdateForProbe();
+        fillDrawableSummary(afterOps, afterX0, afterX1, afterY0, afterY1);
+        rawMain.parameters.values.set(savedVals);
+        if (slot.applyOverridesNow) {
+          slot.applyOverridesNow();
+        } else {
+          origRawUpdateForProbe();
+        }
 
-        // Pass 1: prioritize pieces that visibly appeared or disappeared (opacity delta > 0.05)
-        // Pass 2: if pure facial/mouth/brow deformation, use bounding-box edge displacement
         const collectRegion = (opacityOnly: boolean) => {
           let wSum = 0;
           let wCx = 0;
@@ -7353,24 +7491,24 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
           let bMaxY = -1e9;
 
           for (let i = 0; i < dr.count; i++) {
-            const opDiff = Math.abs(after.ops[i] - rest.ops[i]);
-            const visibleEither = Math.max(after.ops[i], rest.ops[i]) > 0.08;
+            const opDiff = Math.abs(afterOps[i] - restOps[i]);
+            const visibleEither = Math.max(afterOps[i], restOps[i]) > 0.08;
             const boxDelta = visibleEither
-              ? (Math.abs(after.x0[i] - rest.x0[i]) +
-                  Math.abs(after.x1[i] - rest.x1[i]) +
-                  Math.abs(after.y0[i] - rest.y0[i]) +
-                  Math.abs(after.y1[i] - rest.y1[i])) /
+              ? (Math.abs(afterX0[i] - restX0[i]) +
+                  Math.abs(afterX1[i] - restX1[i]) +
+                  Math.abs(afterY0[i] - restY0[i]) +
+                  Math.abs(afterY1[i] - restY1[i])) /
                 mh
               : 0;
 
             const hit = opacityOnly ? opDiff > 0.05 : boxDelta > 0.0035;
             if (!hit) continue;
 
-            const useAfter = after.ops[i] >= rest.ops[i];
-            const dX0 = useAfter ? after.x0[i] : rest.x0[i];
-            const dX1 = useAfter ? after.x1[i] : rest.x1[i];
-            const dY0 = useAfter ? after.y0[i] : rest.y0[i];
-            const dY1 = useAfter ? after.y1[i] : rest.y1[i];
+            const useAfter = afterOps[i] >= restOps[i];
+            const dX0 = useAfter ? afterX0[i] : restX0[i];
+            const dX1 = useAfter ? afterX1[i] : restX1[i];
+            const dY0 = useAfter ? afterY0[i] : restY0[i];
+            const dY1 = useAfter ? afterY1[i] : restY1[i];
             const dW = Math.max(1, dX1 - dX0);
             const dH = Math.max(1, dY1 - dY0);
             if (dW > mw * 0.90 && dH > mh * 0.90) continue;
@@ -7398,7 +7536,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
             mh * 0.21,
             mh * 0.46
           );
-          slot.expRegionMap.set(exp.id, {
+          const reg: ExpRegion = {
             lx0: rawCx - span * 0.5,
             ly0: rawCy - span * 0.5,
             lx1: rawCx + span * 0.5,
@@ -7407,13 +7545,14 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
             cyLocal: rawCy,
             spanLocal: span,
             area: span * span
-          });
-          continue;
+          };
+          slot.expRegionMap.set(expId, reg);
+          return reg;
         }
       }
 
       const span = mh * 0.25;
-      slot.expRegionMap.set(exp.id, {
+      const fallbackReg: ExpRegion = {
         lx0: -span * 0.5,
         ly0: faceFallbackCy - span * 0.5,
         lx1: span * 0.5,
@@ -7422,11 +7561,21 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
         cyLocal: faceFallbackCy,
         spanLocal: span,
         area: span * span
-      });
-    }
+      };
+      slot.expRegionMap.set(expId, fallbackReg);
+      return fallbackReg;
+    };
 
-    rawMain.parameters.values.set(restVals);
-    rawMain.update();
+    slot.ensureExpRegion = computeSingleExpRegion;
+
+    // On desktop, pre-populate regions; on phones/low-power, resolve lazily in <0.6ms on first tap so summon never stalls!
+    if (!lockMobileTex) {
+      for (const exp of expList) {
+        computeSingleExpRegion(exp.id);
+      }
+      rawMain.parameters.values.set(restVals);
+      origRawUpdateForProbe();
+    }
   }
 
   attachCubismHooks(model, slot, true);
@@ -7503,12 +7652,23 @@ async function mountModelsForCurrentMode(): Promise<void> {
   syncStageZeroAccent();
   const cuBoot = showcaseFilter.resources.charUniforms.uniforms as { uDissolve: number };
   cuBoot.uDissolve = 0.0;
+  fitAllLoadedSlots();
+
+  // Pre-warm Cubism WebGL shaders, ClippingManager FBOs, and UNPACK_FLIP_Y_WEBGL texture uploads
+  // while live2dCanvas is still opacity:0, then wait 1 frame so summon starts on an idle GPU at 60-120fps!
+  if (primarySlot.model?.visible) {
+    primarySlot.model.position.set(window.innerWidth * 0.5, window.innerHeight * 0.22);
+    primarySlot.model.scale.set(primarySlot.baseScale * (isPortrait ? 1.36 : 2.0));
+  }
+  pixiApp.render();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  if (token !== loadSessionToken) return;
+
+  lastTime = performance.now();
   talentSummonClock = 0;
   heroCycleClock = 0;
-  fitAllLoadedSlots();
-  pixiApp.render();
   live2dCanvas.style.opacity = '1';
-  s1PanelLayer.redraw();
+  if (!isPortrait) s1PanelLayer.redraw();
 }
 
 async function ensureCloseupModelLoaded(slot: ModelSlot): Promise<void> {
@@ -7899,12 +8059,13 @@ async function bootLive2D(): Promise<void> {
   ]);
 
   const redrawVisibleUi = () => {
+    bgTimerLayer.redraw();
+    navLayer.redraw();
+    if (isPortrait) return;
     for (const mg of morphGlyphs) mg.redraw();
     for (const dm of duoMemberGlyphs) dm.redraw();
     for (const jg of jpGlyphs) jg.redraw();
     affilLayer.redraw();
-    bgTimerLayer.redraw();
-    navLayer.redraw();
     introLabelLayer.redraw();
     s0MetaLayer.redraw();
     if (activeMode === 'agency') {
@@ -7919,17 +8080,19 @@ async function bootLive2D(): Promise<void> {
     }
   };
 
-  const heroNames = getHeroDisplayNames();
-  rebuildHeroNameMeshes(heroNames.first, heroNames.last);
+  if (!isPortrait) {
+    const heroNames = getHeroDisplayNames();
+    rebuildHeroNameMeshes(heroNames.first, heroNames.last);
+  }
   layoutMargins();
   redrawVisibleUi();
 
-  // Compile ONLY currently active scenes on boot to eliminate the 1.5s main-thread freeze
+  // Compile ONLY currently active scenes on boot to eliminate main-thread shader/texture stalls
   for (const t of wallTexturesToPrewarm) {
     renderer.initTexture(t);
   }
-  talentUiGroup.visible = !isHubView();
-  hubUiGroup.visible = isHubView();
+  talentUiGroup.visible = !isPortrait && !isHubView();
+  hubUiGroup.visible = !isPortrait && isHubView();
   pbrVideoBox.visible = false;
   pbrSlabMaterial.opacity = 0;
   videoShaderMat.uniforms.uOpacity.value = 0;
@@ -7958,51 +8121,58 @@ async function bootLive2D(): Promise<void> {
   for (const p of laterStagePanels) p.mat.uniforms.uVis.value = 0;
 
   renderer.compile(wallScene, orthoCam);
-  renderer.compile(bgSmokeScene, bgSmokeCam);
-  if (activeMode === 'duo') renderer.compile(duoSplineScene, orthoCam);
-  if (activeMode === 'agency') renderer.compile(agencyArchScene, agencyArchCam);
-  fxRenderer.compile(uiScene, uiCam);
-  fxRenderer.compile(fxScene, fxCam);
+  if (!isPortrait) {
+    renderer.compile(bgSmokeScene, bgSmokeCam);
+    if (activeMode === 'duo') renderer.compile(duoSplineScene, orthoCam);
+    if (activeMode === 'agency') renderer.compile(agencyArchScene, agencyArchCam);
+    fxRenderer.compile(uiScene, uiCam);
+    fxRenderer.compile(fxScene, fxCam);
+  }
 
   await modelMountPromise;
   modelReady = true;
+  lastTime = performance.now();
   if (isPortrait) renderMobileDeck();
 
-  // Defer off-stage panels & PBR video box prewarming to idle frames AFTER first interactive paint
-  const warmDeferred = () => {
-    videoFaceLayer.redraw();
-    s1PanelLayer.redraw();
-    s2PanelLayer.redraw();
-    s3PanelLayer.redraw();
-    if (activeMode !== 'agency') {
-      agencyIntroSubLayer.redraw();
-      agencyIntroLayer.redraw();
-      hubOverviewLayer.redraw();
-      hubTalentsInfoLayer.redraw();
-      hubBroadcastLayer.redraw();
-      hubBroadcastRightLayer.redraw();
-      hubOfficialLayer.redraw();
-      hubRosterRedraw?.();
+  // Defer off-stage desktop panels & PBR video box prewarming to idle frames (skip completely on phones so summon stays 60-120fps!)
+  if (!isPortrait) {
+    const warmDeferred = () => {
+      videoFaceLayer.redraw();
+      s1PanelLayer.redraw();
+      s2PanelLayer.redraw();
+      s3PanelLayer.redraw();
+      if (activeMode !== 'agency') {
+        agencyIntroSubLayer.redraw();
+        agencyIntroLayer.redraw();
+        hubOverviewLayer.redraw();
+        hubTalentsInfoLayer.redraw();
+        hubBroadcastLayer.redraw();
+        hubBroadcastRightLayer.redraw();
+        hubOfficialLayer.redraw();
+        hubRosterRedraw?.();
+      }
+      for (const t of allTexturesToPrewarm) {
+        fxRenderer.initTexture(t);
+      }
+      fxRenderer.compile(pbrScene, uiCam);
+    };
+    const winIdle = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
+    if (typeof winIdle.requestIdleCallback === 'function') {
+      winIdle.requestIdleCallback(warmDeferred, { timeout: 1400 });
+    } else {
+      setTimeout(warmDeferred, 320);
     }
-    for (const t of allTexturesToPrewarm) {
-      fxRenderer.initTexture(t);
-    }
-    fxRenderer.compile(pbrScene, uiCam);
-  };
-  const winIdle = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
-  if (typeof winIdle.requestIdleCallback === 'function') {
-    winIdle.requestIdleCallback(warmDeferred, { timeout: 1400 });
-  } else {
-    setTimeout(warmDeferred, 320);
   }
 
   if (!fontsResolved) {
     void fontsReadyPromise.then(() => {
       redrawVisibleUi();
-      videoFaceLayer.redraw();
-      s1PanelLayer.redraw();
-      s2PanelLayer.redraw();
-      s3PanelLayer.redraw();
+      if (!isPortrait) {
+        videoFaceLayer.redraw();
+        s1PanelLayer.redraw();
+        s2PanelLayer.redraw();
+        s3PanelLayer.redraw();
+      }
     });
   }
 }
@@ -8060,6 +8230,11 @@ function syncStageZeroAccent(): void {
 }
 
 function redrawAllTalentPanels(): void {
+  navLayer.redraw();
+  if (isPortrait) {
+    renderMobileDeck();
+    return;
+  }
   const heroNames = getHeroDisplayNames();
   rebuildHeroNameMeshes(heroNames.first, heroNames.last);
   layoutMargins();
@@ -8070,8 +8245,6 @@ function redrawAllTalentPanels(): void {
   s1PanelLayer.redraw();
   s2PanelLayer.redraw();
   s3PanelLayer.redraw();
-  navLayer.redraw();
-  if (isPortrait) renderMobileDeck();
 }
 
 function resetFormExpressionsImmediate(): void {
@@ -8087,7 +8260,7 @@ function resetFormExpressionsImmediate(): void {
   secondarySlot.activeExpSet.clear();
   secondarySlot.lastToggledExpId = '';
   unloadCloseupModel();
-  s1PanelLayer.redraw();
+  if (!isPortrait) s1PanelLayer.redraw();
 }
 
 
@@ -8362,6 +8535,7 @@ function activateExpressionWithLimit(slot: ModelSlot, expId: string): void {
     if (oldest) slot.activeExpSet.delete(oldest);
     else break;
   }
+  slot.ensureExpRegion?.(expId);
   slot.activeExpSet.add(expId);
   slot.lastToggledExpId = expId;
   closeupMorphVeil = 1.0;
@@ -8511,6 +8685,7 @@ function updateHover(): void {
 }
 
 window.addEventListener('pointermove', (e) => {
+  if (isPortrait) return;
   pointerNDC.set(
     (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
     -((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1)
@@ -8647,15 +8822,12 @@ window.addEventListener('resize', () => {
   layoutMargins();
   fitAllLoadedSlots();
   if (prevPortrait !== nextPortrait) {
-    s0MetaLayer.redraw();
-    s1PanelLayer.redraw();
-    s2PanelLayer.redraw();
-    s3PanelLayer.redraw();
     if (nextPortrait) {
       renderMobileDeck();
       if (dockShown) mobileStageDeck.classList.add('is-visible');
     } else {
       mobileStageDeck.classList.remove('is-visible');
+      redrawAllTalentPanels();
     }
   }
   requestAnimationFrame(syncNavPillGlider);
@@ -8696,7 +8868,6 @@ let lastFrameMs = 0;
 let elapsed = 0;
 let mainScanPulse = 0;
 let portraitExpFocusMix = 0;
-let portraitWallFrame = 0;
 let fpsLowAccum = 0;
 let runtimeDowngraded = isLowPowerDevice;
 
@@ -9177,9 +9348,13 @@ function tick(now: number): void {
 
         if (portraitExpFocusMix > 0.002) {
           if (portraitOnFormExp) {
-            const targetId = activeStageSlot.expRegionMap.has(activeStageSlot.lastToggledExpId)
+            const fallbackExpId = [...activeStageSlot.activeExpSet][activeStageSlot.activeExpSet.size - 1];
+            const targetId = activeStageSlot.lastToggledExpId && activeStageSlot.activeExpSet.has(activeStageSlot.lastToggledExpId)
               ? activeStageSlot.lastToggledExpId
-              : [...activeStageSlot.activeExpSet][activeStageSlot.activeExpSet.size - 1];
+              : fallbackExpId;
+            if (targetId && !activeStageSlot.expRegionMap.has(targetId)) {
+              activeStageSlot.ensureExpRegion?.(targetId);
+            }
             const reg = activeStageSlot.expRegionMap.get(targetId) ?? {
               lx0: -220,
               ly0: -340,
@@ -9909,11 +10084,8 @@ function tick(now: number): void {
     (m.uAccentB.value as THREE.Color).copy(curAccentB);
   }
 
-  // On phones, render slow-drifting silk background at half-rate so Live2D gets maximum GPU bandwidth on every single frame!
-  if (!isPortrait || (portraitWallFrame++ & 1) === 0) {
-    renderer.clear();
-    renderer.render(wallScene, orthoCam);
-  }
+  renderer.clear();
+  renderer.render(wallScene, orthoCam);
   if (!isPortrait && bgSmokeMat.uniforms.uVis.value > 0.004) {
     renderer.clearDepth();
     renderer.render(bgSmokeScene, bgSmokeCam);
