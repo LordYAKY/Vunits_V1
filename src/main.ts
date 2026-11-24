@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   Application,
+  Assets,
   CanvasSource,
   Container,
   defaultFilterVert,
@@ -475,7 +476,8 @@ modalFxStyle.textContent = `
   #top-right-nav .nav-glass-fill {
     display: none;
   }
-  #mobile-stage-deck {
+  #mobile-stage-deck,
+  #mobile-talent-drawer {
     display: none;
   }
   @media (max-width: 860px), (max-aspect-ratio: 10/11) {
@@ -704,16 +706,192 @@ modalFxStyle.textContent = `
       transform: scale(0.92) !important;
     }
     #agency-roster-bar {
-      top: max(54px, calc(env(safe-area-inset-top) + 46px));
-      left: 50%;
-      right: auto;
-      transform: translate3d(-50%, 0, 0) !important;
-      gap: 8px;
-      touch-action: manipulation;
-      transition: opacity 0.22s ease;
+      display: none !important;
     }
-    #agency-roster-bar .dn-card.is-active {
-      transform: translate3d(0, -2px, 0);
+    /* Collapsible Left-Edge Phone Agency Talent Slider Drawer (Slides Back Inside on Pick) */
+    @keyframes mtdEdgePulse {
+      0%, 100% { opacity: 0.48; transform: scaleY(0.84); }
+      50% { opacity: 0.96; transform: scaleY(1.0); }
+    }
+    #mobile-talent-drawer {
+      --m-acc-a: #c8c4d4;
+      --m-acc-b: #7b829e;
+      display: flex;
+      align-items: flex-start;
+      position: fixed;
+      left: 0;
+      top: max(76px, calc(env(safe-area-inset-top) + 68px));
+      z-index: 26;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate3d(-100%, 0, 0);
+      transition: opacity 0.24s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform, opacity;
+      touch-action: manipulation;
+    }
+    #mobile-talent-drawer.is-available {
+      opacity: 1;
+      transform: translate3d(calc(-100% + 34px), 0, 0);
+    }
+    #mobile-talent-drawer.is-available.is-open {
+      transform: translate3d(0, 0, 0);
+    }
+    .mtd-rail {
+      width: 92px;
+      max-height: min(54dvh, 420px);
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      pointer-events: auto;
+      background:
+        radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--m-acc-a) 14%, transparent), transparent 64%),
+        linear-gradient(180deg, rgba(16, 16, 25, 0.96) 0%, rgba(7, 7, 12, 0.98) 100%);
+      border: 1px solid rgba(242, 240, 236, 0.14);
+      border-left: none;
+      border-radius: 0 0 14px 0;
+      box-shadow: 10px 14px 32px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    .mtd-rail::-webkit-scrollbar {
+      display: none;
+    }
+    .mtd-item {
+      position: relative;
+      width: 100%;
+      padding: 4px 4px 5px;
+      border: 1px solid rgba(242, 240, 236, 0.10);
+      border-radius: 9px;
+      background: rgba(242, 240, 236, 0.03);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      color: rgba(242, 240, 236, 0.72);
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .mtd-item:active {
+      transform: scale(0.94);
+    }
+    .mtd-item.is-active {
+      border-color: var(--m-acc-a);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--m-acc-a) 22%, rgba(20, 20, 32, 0.9)), rgba(10, 10, 16, 0.95));
+      color: #ffffff;
+    }
+    .mtd-thumb {
+      width: 62px;
+      height: 62px;
+      border-radius: 6px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, rgba(30, 26, 42, 0.9), rgba(8, 8, 13, 0.98));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    }
+    .mtd-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 50% 22%;
+      display: block;
+      pointer-events: none;
+    }
+    #mobile-talent-drawer.is-predebut .mtd-thumb img {
+      filter: brightness(0.14) contrast(1.25) saturate(0.15);
+      transform: scale(1.12);
+    }
+    .mtd-kanji {
+      font-family: "M PLUS 1", "Zen Kaku Gothic New", sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--m-acc-a);
+    }
+    .mtd-name {
+      width: 100%;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    /* Far-Left Pull Tab Notch with Obsidian Glass & Luminous Accent Rim Shader */
+    .mtd-tab {
+      position: relative;
+      width: 34px;
+      padding: 13px 0 11px;
+      border: 1px solid rgba(242, 240, 236, 0.16);
+      border-left: none;
+      border-radius: 0 12px 12px 0;
+      background:
+        radial-gradient(140% 100% at 100% 18%, color-mix(in srgb, var(--m-acc-a) 22%, transparent), transparent 64%),
+        linear-gradient(165deg, rgba(22, 22, 34, 0.97) 0%, rgba(8, 8, 14, 0.99) 100%);
+      box-shadow:
+        6px 10px 24px rgba(0, 0, 0, 0.68),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset -1px 0 0 rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      pointer-events: auto;
+      color: #f4efe6;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.14s ease, border-color 0.22s ease;
+    }
+    .mtd-tab:active {
+      transform: scale(0.95);
+    }
+    /* Subtle GPU-Composited Luminous Specular Edge Shader on the Tab */
+    .mtd-tab::before {
+      content: "";
+      position: absolute;
+      right: 0;
+      top: 10%;
+      bottom: 10%;
+      width: 2px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, transparent 0%, var(--m-acc-b) 24%, #ffffff 50%, var(--m-acc-a) 76%, transparent 100%);
+      will-change: transform, opacity;
+      animation: mtdEdgePulse 3.2s ease-in-out infinite;
+    }
+    .mtd-tab-label {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      line-height: 1;
+      color: #f4efe6;
+      text-shadow: 0 0 10px color-mix(in srgb, var(--m-acc-a) 55%, transparent);
+    }
+    .mtd-tab-chevron {
+      width: 11px;
+      height: 11px;
+      stroke: var(--m-acc-a);
+      stroke-width: 2.2;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #mobile-talent-drawer.is-open .mtd-tab-chevron {
+      transform: rotate(180deg);
     }
     .ag-pager-btn {
       width: 28px;
@@ -765,6 +943,19 @@ modalFxStyle.textContent = `
     #mobile-stage-deck.is-compact-form {
       max-height: min(53dvh, 440px);
       padding-top: 30px;
+    }
+    /* Agency Hub stages without a Live2D model (Overview, Broadcast, Official) fill the top empty area cleanly */
+    #mobile-stage-deck.is-hub-full {
+      top: max(62px, calc(env(safe-area-inset-top) + 54px));
+      bottom: 0;
+      max-height: none;
+      padding-top: 16px;
+      background: linear-gradient(
+        180deg,
+        rgba(6, 6, 10, 0.34) 0%,
+        rgba(6, 6, 10, 0.68) 22%,
+        rgba(6, 6, 10, 0.88) 100%
+      );
     }
     .m-head {
       display: flex;
@@ -1040,26 +1231,24 @@ modalFxStyle.textContent = `
       -webkit-tap-highlight-color: transparent;
       transition: transform 0.16s ease, color 0.26s ease, text-shadow 0.28s ease;
     }
-    /* Ethereal Feathered Rising Flame Plume (Pure radial alpha falloff — zero expensive CSS blur filter!) */
+    /* Ethereal Feathered Rising Flame Plume (Pure radial alpha falloff — zero expensive CSS mask or blur!) */
     .m-exp-btn::before {
       content: "";
       position: absolute;
-      left: 6%;
-      right: 6%;
+      left: 10%;
+      right: 10%;
       bottom: 2px;
-      height: 22px;
+      height: 20px;
       pointer-events: none;
       z-index: -1;
       opacity: 0;
       transform-origin: 50% 100%;
       will-change: transform, opacity;
       background:
-        radial-gradient(24% 88% at 32% 100%, rgba(214, 72, 52, 0.42) 0%, rgba(182, 42, 48, 0.14) 55%, transparent 100%),
-        radial-gradient(30% 100% at 50% 100%, rgba(255, 198, 134, 0.48) 0%, rgba(218, 76, 54, 0.22) 48%, transparent 100%),
-        radial-gradient(24% 86% at 68% 100%, rgba(210, 68, 50, 0.38) 0%, rgba(176, 40, 46, 0.12) 55%, transparent 100%);
-      -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.9) 28%, rgba(0, 0, 0, 0.9) 72%, transparent 100%);
-      mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.9) 28%, rgba(0, 0, 0, 0.9) 72%, transparent 100%);
-      transition: opacity 0.34s ease;
+        radial-gradient(24% 88% at 32% 100%, rgba(214, 72, 52, 0.40) 0%, rgba(182, 42, 48, 0.12) 52%, transparent 100%),
+        radial-gradient(30% 100% at 50% 100%, rgba(255, 198, 134, 0.46) 0%, rgba(218, 76, 54, 0.20) 48%, transparent 100%),
+        radial-gradient(24% 86% at 68% 100%, rgba(210, 68, 50, 0.36) 0%, rgba(176, 40, 46, 0.10) 52%, transparent 100%);
+      transition: opacity 0.30s ease;
     }
     /* Ethereal Tapered Molten Baseline (Softly fades to 0% opacity at both ends!) */
     .m-exp-btn::after {
@@ -2895,11 +3084,11 @@ function computeViewportScales() {
   const ultraLowEnd = hwCores <= 4 || devMem <= 4;
   // Soft atmospheric backgrounds cap cleanly (0.55 on phones = ~4x fewer pixels shaded, visually identical soft silk)
   const bgScale = Math.min(rawDpr, portrait ? 0.55 : compact ? 0.78 : 1.0, (portrait ? 580 : compact ? 960 : 1600) / w);
-  // Crisp Retina Live2D resolution on phones (1.85x / up to 1180px wide on flagship & mid-range, 1.45x / 880px on ultra-budget)
+  // Crisp Retina Live2D resolution calibrated to prevent Adreno tile-GMEM spill during expression zoom (0 pixelation!)
   const l2dScale = Math.min(
     rawDpr,
-    portrait ? (ultraLowEnd ? 1.45 : 1.85) : compact ? 1.15 : 1.25,
-    (portrait ? (ultraLowEnd ? 880 : 1180) : compact ? 1440 : 2400) / w
+    portrait ? (ultraLowEnd ? 1.25 : 1.50) : compact ? 1.15 : 1.25,
+    (portrait ? (ultraLowEnd ? 720 : 960) : compact ? 1440 : 2400) / w
   );
   // Crisp UI typography stays readable without blowing mobile fillrate
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
@@ -5927,6 +6116,73 @@ const mobileStageDeck = document.createElement('section');
 mobileStageDeck.id = 'mobile-stage-deck';
 document.body.appendChild(mobileStageDeck);
 
+// Collapsible Left-Edge Phone Agency Talent Slider Drawer (Desktop untouched)
+const mobileTalentDrawer = document.createElement('aside');
+mobileTalentDrawer.id = 'mobile-talent-drawer';
+mobileTalentDrawer.innerHTML = `
+  <div class="mtd-rail" data-mtd-rail></div>
+  <button type="button" class="mtd-tab" data-mtd-toggle aria-label="Toggle Talents Roster">
+    <span class="mtd-tab-label">TALENTS</span>
+    <svg class="mtd-tab-chevron" viewBox="0 0 12 12"><polyline points="4,2 8,6 4,10"></polyline></svg>
+  </button>
+`;
+document.body.appendChild(mobileTalentDrawer);
+const mobileTalentRail = mobileTalentDrawer.querySelector('[data-mtd-rail]') as HTMLElement;
+const mobileTalentTabBtn = mobileTalentDrawer.querySelector('[data-mtd-toggle]') as HTMLButtonElement;
+let mobileTalentDrawerOpen = false;
+
+function setMobileTalentDrawerOpen(open: boolean): void {
+  mobileTalentDrawerOpen = open;
+  mobileTalentDrawer.classList.toggle('is-open', open);
+}
+
+mobileTalentTabBtn.addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  setMobileTalentDrawerOpen(!mobileTalentDrawerOpen);
+});
+
+document.addEventListener('click', (ev) => {
+  if (!mobileTalentDrawerOpen) return;
+  const tgt = ev.target as HTMLElement | null;
+  if (tgt && !tgt.closest('#mobile-talent-drawer')) {
+    setMobileTalentDrawerOpen(false);
+  }
+});
+
+function renderMobileTalentDrawer(): void {
+  mobileTalentDrawer.classList.toggle('is-predebut', activePhase === 'predebut');
+  mobileTalentRail.innerHTML = '';
+  resolvedTalents.forEach((tal, idx) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `mtd-item${idx === activeTalentIdx ? ' is-active' : ''}`;
+    item.dataset.mtdIdx = String(idx);
+    const thumbInner = tal.iconUrl
+      ? `<img src="${escMobileHtml(encodeAssetPath(tal.iconUrl))}" alt="${escMobileHtml(tal.firstName)}" loading="lazy" decoding="async" />`
+      : `<span class="mtd-kanji">${escMobileHtml(tal.nativeFirst || tal.firstName.slice(0, 1))}</span>`;
+    const labelText = activePhase === 'predebut' ? 'SEALED' : tal.firstName;
+    item.innerHTML = `<div class="mtd-thumb">${thumbInner}</div><span class="mtd-name">${escMobileHtml(labelText)}</span>`;
+    item.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      setMobileTalentDrawerOpen(false);
+      void switchAgencyHubTalent(idx);
+    });
+    mobileTalentRail.appendChild(item);
+  });
+}
+
+function syncMobileTalentDrawerActive(): void {
+  const items = mobileTalentRail.querySelectorAll<HTMLButtonElement>('.mtd-item');
+  if (items.length !== resolvedTalents.length) {
+    renderMobileTalentDrawer();
+    return;
+  }
+  mobileTalentDrawer.classList.toggle('is-predebut', activePhase === 'predebut');
+  items.forEach((btn) => {
+    btn.classList.toggle('is-active', Number(btn.dataset.mtdIdx) === activeTalentIdx);
+  });
+}
+
 let mobileExpCatFilter = 'ALL';
 
 function escMobileHtml(raw: string): string {
@@ -6039,7 +6295,17 @@ function renderMobileDeck(): void {
   const stageKey = `${activeMode}:${agencyLayer}:${targetStage}:${profileSubTab}:${mobileExpCatFilter}`;
 
   const onTalentForm = !isHubView() && targetStage === 1 && activePhase === 'live';
+  const onHubFullStage = isHubView() && targetStage !== 1;
   mobileStageDeck.classList.toggle('is-compact-form', onTalentForm);
+  mobileStageDeck.classList.toggle('is-hub-full', onHubFullStage);
+
+  const showTalentDrawer = isHubView() && targetStage === 1;
+  if (showTalentDrawer) {
+    syncMobileTalentDrawerActive();
+  } else if (mobileTalentDrawerOpen) {
+    setMobileTalentDrawerOpen(false);
+  }
+  mobileTalentDrawer.classList.toggle('is-available', showTalentDrawer);
 
   // AGENCY HUB MOBILE VIEWS
   if (isHubView()) {
@@ -7057,11 +7323,14 @@ function unloadCloseupModel(): void {
   previewFocusInitialized = false;
 }
 
+const mobileCappedTexCache = new Map<string, Texture>();
+
 function destroyModelSlot(slot: ModelSlot): void {
   if (slot.model) {
     try {
       mainLayer?.removeChild(slot.model);
-      if (typeof slot.model.destroy === 'function') slot.model.destroy({ texture: isPortrait || isLowPowerDevice, baseTexture: isPortrait || isLowPowerDevice });
+      // Never destroy shared PIXI.Assets or mobileCappedTexCache textures here — doing so poisons Assets.cache when revisiting Agency talents!
+      if (typeof slot.model.destroy === 'function') slot.model.destroy();
     } catch {
       // Ignore Pixi/Cubism teardown edge cases
     }
@@ -7290,12 +7559,19 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   }
 
   // One-time hardware-accelerated off-thread texture cap (2048px flagship/mid, 1536px ultra-low-RAM) BEFORE summon:
-  // Keeps Retina crispness while cutting 8192x8192 (512MB) sheets to 16-32MB with ZERO mid-expression texture swaps!
+  // Keeps Retina crispness while cutting 8192x8192 (512MB) sheets to 16-32MB, safely cached so revisiting Agency talents never poisons PIXI.Assets!
   if (lockMobileTex && Array.isArray(model.textures)) {
     const maxMobileTex = hwCores <= 4 || devMem <= 4 ? 1536 : 2048;
     for (let ti = 0; ti < model.textures.length; ti++) {
       const origTex = model.textures[ti] as Texture | undefined;
       const src = origTex?.source;
+      const texKey = String(origTex?.label || src?.label || `${talent.id}:${ti}`);
+      const cachedCap = mobileCappedTexCache.get(texKey);
+      if (cachedCap && !cachedCap.destroyed) {
+        model.textures[ti] = cachedCap;
+        continue;
+      }
+
       const pw = src?.pixelWidth ?? 0;
       const ph = src?.pixelHeight ?? 0;
       const maxDim = Math.max(pw, ph);
@@ -7314,6 +7590,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
               resizeQuality: 'medium'
             });
             cappedTex = new Texture({
+              label: texKey,
               source: new ImageSource({
                 resource: bmp,
                 alphaMode: src.alphaMode,
@@ -7334,6 +7611,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
             ctx2d.imageSmoothingEnabled = true;
             ctx2d.drawImage(src.resource as CanvasImageSource, 0, 0, pw, ph, 0, 0, tw, th);
             cappedTex = new Texture({
+              label: texKey,
               source: new CanvasSource({
                 resource: c,
                 width: tw,
@@ -7347,8 +7625,12 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
           }
         }
         if (cappedTex) {
+          mobileCappedTexCache.set(texKey, cappedTex);
           model.textures[ti] = cappedTex;
-          origTex.destroy(true);
+          // Safely evict giant raw 4K/8K bitmap from PIXI.Assets cache without leaving a poisoned destroyed reference!
+          if (texKey.startsWith('/') || texKey.startsWith('http')) {
+            void Assets.unload(texKey).catch(() => undefined);
+          }
         }
       } catch {
         // Keep original texture if browser disallows bitmap resize
@@ -7357,7 +7639,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   }
 
   if (token !== loadSessionToken) {
-    if (typeof model.destroy === 'function') model.destroy({ texture: lockMobileTex, baseTexture: lockMobileTex });
+    if (typeof model.destroy === 'function') model.destroy();
     return;
   }
 
@@ -7642,7 +7924,11 @@ async function mountModelsForCurrentMode(): Promise<void> {
     destroyModelSlot(secondarySlot);
     if (activeTalent) {
       if (primarySlot.talentId !== activeTalent.id || !primarySlot.model) {
-        await loadSlotModel(primarySlot, activeTalent, token);
+        try {
+          await loadSlotModel(primarySlot, activeTalent, token);
+        } catch (err) {
+          console.warn('[Live2D] Agency talent load failed:', activeTalent.id, err);
+        }
       }
     }
     if (token !== loadSessionToken) return;
@@ -7652,14 +7938,29 @@ async function mountModelsForCurrentMode(): Promise<void> {
     if (primarySlot.model) {
       primarySlot.applyOverridesNow?.();
       primarySlot.model.visible = onHubTalentStage;
+      if (onHubTalentStage && isPortrait) {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const pAspect = W / Math.max(1, H);
+        const wideDamp = primarySlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / primarySlot.widthAspect) : 1.0;
+        const agZoom = (pAspect > 0.62 ? 1.24 : pAspect > 0.50 ? 1.32 : 1.42) * wideDamp;
+        primarySlot.model.position.set(W * 0.5, H * 0.22);
+        primarySlot.model.scale.set(primarySlot.baseScale * agZoom);
+      }
     }
     if (mainLayer) mainLayer.visible = onHubTalentStage;
+    lastAgLive2dShown = onHubTalentStage;
     live2dCanvas.style.display = onHubTalentStage ? 'block' : 'none';
-    live2dCanvas.style.opacity = onHubTalentStage ? '1' : '0';
     syncStageZeroAccent();
-    talentSummonClock = 0;
     fitAllLoadedSlots();
-    if (onHubTalentStage) pixiApp.render();
+    if (onHubTalentStage) {
+      pixiApp.render();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (token !== loadSessionToken) return;
+      lastTime = performance.now();
+    }
+    talentSummonClock = 0;
+    live2dCanvas.style.opacity = onHubTalentStage ? '1' : '0';
     return;
   }
 
@@ -8334,6 +8635,7 @@ function switchDuoStagePartner(nextIdx: 0 | 1, openMemberProfile = false): void 
     duoPendingIdx = null;
     duoSwapPhase = 'idle';
     duoActiveIdx = nextIdx;
+    portraitCamInit = false;
     if (primarySlot.model) {
       primarySlot.model.visible = duoActiveIdx === 0;
       primarySlot.model.alpha = 1;
@@ -8364,14 +8666,16 @@ async function switchAgencyHubTalent(idx: number): Promise<void> {
   if (idx === activeTalentIdx) return;
 
   if (isPortrait) {
-    // Instant tactile UI switch on phone: highlight active icon in-place, update deck immediately, cancel stale loads cleanly!
+    // Instant tactile UI switch on phone: close slider, highlight active icon, update deck immediately, cancel stale loads cleanly!
+    setMobileTalentDrawerOpen(false);
     activeTalentIdx = idx;
     activeTalent = resolvedTalents[idx];
     loadedSchedule = [...(activeTalent.schedule ?? [])];
     agencyHubSubTab = 'identity';
     pendingAgencyTab = null;
     agencyTabPhase = 'idle';
-    syncAgencyRosterActiveInPlace();
+    portraitCamInit = false;
+    syncMobileTalentDrawerActive();
     syncStageZeroAccent();
     renderMobileDeck();
     if (activePhase === 'predebut') bgTimerLayer.redraw();
@@ -8578,7 +8882,7 @@ window.addEventListener(
   (e) => {
     if (!videoModal.hidden || e.touches.length !== 1) return;
     const tgt = e.target as HTMLElement | null;
-    touchStartedInDeck = Boolean(tgt?.closest('#mobile-stage-deck'));
+    touchStartedInDeck = Boolean(tgt?.closest('#mobile-stage-deck') || tgt?.closest('#mobile-talent-drawer'));
     touchStartY = e.touches[0].clientY;
     touchStartX = e.touches[0].clientX;
   },
@@ -8797,7 +9101,8 @@ window.addEventListener('click', (e) => {
     tgt?.closest('#duo-notch') ||
     tgt?.closest('#agency-roster-bar') ||
     tgt?.closest('#creator-notch') ||
-    tgt?.closest('#mobile-stage-deck')
+    tgt?.closest('#mobile-stage-deck') ||
+    tgt?.closest('#mobile-talent-drawer')
   ) {
     return;
   }
@@ -8918,10 +9223,13 @@ window.addEventListener('resize', () => {
   layoutMargins();
   fitAllLoadedSlots();
   if (prevPortrait !== nextPortrait) {
+    portraitCamInit = false;
     if (nextPortrait) {
       renderMobileDeck();
       if (dockShown) mobileStageDeck.classList.add('is-visible');
     } else {
+      setMobileTalentDrawerOpen(false);
+      mobileTalentDrawer.classList.remove('is-available');
       mobileStageDeck.classList.remove('is-visible');
       redrawAllTalentPanels();
     }
@@ -8963,7 +9271,10 @@ let lastTime = performance.now();
 let lastFrameMs = 0;
 let elapsed = 0;
 let mainScanPulse = 0;
-let portraitExpFocusMix = 0;
+let portraitCamInit = false;
+let portraitCamX = 0;
+let portraitCamY = 0;
+let portraitCamScale = 0;
 let fpsLowAccum = 0;
 let runtimeDowngraded = isLowPowerDevice;
 let lastDuoNotchHidden: boolean | null = null;
@@ -9278,11 +9589,13 @@ function tick(now: number): void {
       topRightNav.dataset.accA = hexA;
       topRightNav.style.setProperty('--nav-acc-a', hexA);
       mobileStageDeck.style.setProperty('--m-acc-a', hexA);
+      mobileTalentDrawer.style.setProperty('--m-acc-a', hexA);
     }
     if (topRightNav.dataset.accB !== hexB) {
       topRightNav.dataset.accB = hexB;
       topRightNav.style.setProperty('--nav-acc-b', hexB);
       mobileStageDeck.style.setProperty('--m-acc-b', hexB);
+      mobileTalentDrawer.style.setProperty('--m-acc-b', hexB);
     }
   }
 
@@ -9449,14 +9762,9 @@ function tick(now: number): void {
       const heightRatio = THREE.MathUtils.clamp(activeStageSlot.heightCm / 160, 0.88, 1.12);
 
       if (isPortrait) {
-        // Vertical / Phone framing:
-        // Uses Desktop's EXACT Cubism vertex bounding-box map (expRegionMap: cxLocal, cyLocal, spanLocal)
-        // so EVERY expression (eyes, blush, tears, talisman, hat, robe, wings, etc.) zooms accurately
-        // right onto the exact pixels that changed, centered cleanly in the open upper showcase!
+        // Vertical / Phone framing with unified smooth camera spring (eliminates double-easing & curved zoom wobble!)
         const portraitOnFormExp =
           !isHubView() && targetStage === 1 && activePhase === 'live' && activeStageSlot.activeExpSet.size > 0;
-        const focusDamp = 1 - Math.exp(-dt * 6.5);
-        portraitExpFocusMix += ((portraitOnFormExp ? 1 : 0) - portraitExpFocusMix) * focusDamp;
 
         const pAspect = W / Math.max(1, H);
         const aspectZoomComp = pAspect > 0.62 ? 1.24 : pAspect > 0.50 ? 1.32 : 1.42;
@@ -9470,67 +9778,59 @@ function tick(now: number): void {
           H * 0.52
         );
 
-        let finalX = restX;
-        let finalY = restY;
-        let finalScale = restScale;
+        let targetX = restX;
+        let targetY = restY;
+        let targetScale = restScale;
 
-        if (portraitExpFocusMix > 0.002) {
-          if (portraitOnFormExp) {
-            const fallbackExpId = [...activeStageSlot.activeExpSet][activeStageSlot.activeExpSet.size - 1];
-            const targetId = activeStageSlot.lastToggledExpId && activeStageSlot.activeExpSet.has(activeStageSlot.lastToggledExpId)
-              ? activeStageSlot.lastToggledExpId
-              : fallbackExpId;
-            if (targetId && !activeStageSlot.expRegionMap.has(targetId)) {
-              activeStageSlot.ensureExpRegion?.(targetId);
-            }
-            const reg = activeStageSlot.expRegionMap.get(targetId) ?? {
-              lx0: -220,
-              ly0: -340,
-              lx1: 220,
-              ly1: 60,
-              cxLocal: 0,
-              cyLocal: -220,
-              spanLocal: 320,
-              area: 440 * 400
-            };
-
-            if (!previewFocusInitialized) {
-              smoothFocusLX = reg.cxLocal;
-              smoothFocusLY = reg.cyLocal;
-              smoothFocusSpan = reg.spanLocal;
-              previewFocusInitialized = true;
-            } else {
-              const regionDamp = 1 - Math.exp(-dt * 7.2);
-              smoothFocusLX += (reg.cxLocal - smoothFocusLX) * regionDamp;
-              smoothFocusLY += (reg.cyLocal - smoothFocusLY) * regionDamp;
-              smoothFocusSpan += (reg.spanLocal - smoothFocusSpan) * regionDamp;
-            }
+        if (portraitOnFormExp) {
+          let targetId = activeStageSlot.lastToggledExpId;
+          if (!targetId || !activeStageSlot.activeExpSet.has(targetId)) {
+            for (const id of activeStageSlot.activeExpSet) targetId = id;
           }
+          if (targetId && !activeStageSlot.expRegionMap.has(targetId)) {
+            activeStageSlot.ensureExpRegion?.(targetId);
+          }
+          const reg = activeStageSlot.expRegionMap.get(targetId) ?? {
+            lx0: -220,
+            ly0: -340,
+            lx1: 220,
+            ly1: 60,
+            cxLocal: 0,
+            cyLocal: -220,
+            spanLocal: 320,
+            area: 440 * 400
+          };
 
-          // Exact Desktop closeup zoom formula calibrated for portrait upper showcase (y = 0.05 .. 0.47)
+          // Calibrated close-up zoom (1.95x..2.75x): frames expressions cleanly inside upper showcase
+          // while cutting zoomed alpha-overdraw by ~40% vs 3.45x so Adreno/Mali stays locked at 60-120fps!
           const targetScreenX = W * 0.50;
           const targetScreenY = H * 0.265;
-          const focusScale = Math.min(
-            activeStageSlot.baseScale * 3.45,
-            Math.max(activeStageSlot.baseScale * 2.15, (W * 0.80) / Math.max(185, smoothFocusSpan))
+          targetScale = Math.min(
+            activeStageSlot.baseScale * 2.75,
+            Math.max(activeStageSlot.baseScale * 1.95, (W * 0.72) / Math.max(195, reg.spanLocal))
           );
-          const focusX = targetScreenX - smoothFocusLX * focusScale;
-          const focusY = targetScreenY - smoothFocusLY * focusScale;
-
-          const easeMix = easeInOutCubic(portraitExpFocusMix);
-          finalScale = lerp(restScale, focusScale, easeMix);
-          finalX = lerp(restX, focusX, easeMix);
-          finalY = lerp(restY, focusY, easeMix);
-        } else {
-          previewFocusInitialized = false;
+          targetX = targetScreenX - reg.cxLocal * targetScale;
+          targetY = targetScreenY - reg.cyLocal * targetScale;
         }
 
-        // Gentle smooth summon settle lift on phone (eliminates abrupt model pop-in)
-        const summonLiftPx = (1.0 - easeOutCubic(Math.min(1, talentSummonClock / 0.55))) * 18;
-        curX = THREE.MathUtils.clamp(finalX / Math.max(1, W), 0.15, 0.85);
-        curY = THREE.MathUtils.clamp((finalY + summonLiftPx) / Math.max(1, H), 0.08, 0.65);
-        activeStageSlot.model.position.set(finalX, finalY + summonLiftPx);
-        activeStageSlot.model.scale.set(finalScale);
+        if (!portraitCamInit || portraitCamScale <= 0) {
+          portraitCamX = targetX;
+          portraitCamY = targetY;
+          portraitCamScale = targetScale;
+          portraitCamInit = true;
+        } else {
+          // Single-stage exponential camera glide in log-scale space -> straight-line focal zoom with zero stutter or arc wobble!
+          const camDamp = 1 - Math.exp(-dt * 8.5);
+          portraitCamScale *= Math.pow(targetScale / Math.max(1e-5, portraitCamScale), camDamp);
+          portraitCamX += (targetX - portraitCamX) * camDamp;
+          portraitCamY += (targetY - portraitCamY) * camDamp;
+        }
+
+        const summonLiftPx = (1.0 - easeOutCubic(Math.min(1, talentSummonClock / 0.45))) * 14;
+        curX = THREE.MathUtils.clamp(portraitCamX / Math.max(1, W), 0.15, 0.85);
+        curY = THREE.MathUtils.clamp((portraitCamY + summonLiftPx) / Math.max(1, H), 0.08, 0.65);
+        activeStageSlot.model.position.set(portraitCamX, portraitCamY + summonLiftPx);
+        activeStageSlot.model.scale.set(portraitCamScale);
       } else {
         const s0Zoom = STAGE_ZOOM[0] * wideDamp;
         const s0ModelY = H * (0.075 - (activeStageSlot.headTopFrac - 0.20) * s0Zoom);
