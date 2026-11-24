@@ -711,16 +711,16 @@ modalFxStyle.textContent = `
       right: 0;
       bottom: 0;
       z-index: 20;
-      max-height: min(56dvh, 495px);
-      padding: 46px 20px max(82px, calc(env(safe-area-inset-bottom) + 78px));
+      max-height: min(67dvh, 595px);
+      padding: 40px 20px max(82px, calc(env(safe-area-inset-bottom) + 78px));
       border: none;
       border-radius: 0;
       background: linear-gradient(
         180deg,
         rgba(6, 6, 10, 0) 0%,
-        rgba(6, 6, 10, 0.56) 14%,
-        rgba(6, 6, 10, 0.86) 34%,
-        rgba(6, 6, 10, 0.96) 100%
+        rgba(6, 6, 10, 0.44) 14%,
+        rgba(6, 6, 10, 0.75) 36%,
+        rgba(6, 6, 10, 0.86) 100%
       );
       color: #f2f0ec;
       opacity: 0;
@@ -735,8 +735,8 @@ modalFxStyle.textContent = `
       pointer-events: auto;
     }
     #mobile-stage-deck.is-compact-form {
-      max-height: min(44dvh, 365px);
-      padding-top: 34px;
+      max-height: min(53dvh, 440px);
+      padding-top: 30px;
     }
     .m-head {
       display: flex;
@@ -6135,11 +6135,26 @@ function renderMobileDeck(): void {
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
           <div class="m-exp-grid">${buttonsHtml}</div>
           <div class="m-exp-foot">
-            <span>${formSlot.activeExpSet.size} / ${MAX_ACTIVE_EXPRESSIONS} active</span>
-            ${formSlot.activeExpSet.size > 0 ? '<button type="button" class="m-clear-btn" data-m-act="clear-exp">RESET ALL</button>' : '<span>Tap to preview on model</span>'}
+            <span id="m-exp-count">${formSlot.activeExpSet.size} / ${MAX_ACTIVE_EXPRESSIONS} active</span>
+            <button type="button" class="m-clear-btn" data-m-act="clear-exp" ${formSlot.activeExpSet.size > 0 ? '' : 'hidden'}>RESET ALL</button>
+            <span id="m-exp-hint" ${formSlot.activeExpSet.size > 0 ? 'hidden' : ''}>Tap to preview on model</span>
           </div>
         </div>
       `;
+
+      const syncExpButtonsInPlace = () => {
+        const slotNow = getActiveFormSlot();
+        mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-exp]').forEach((b) => {
+          const id = b.dataset.mExp || '';
+          b.classList.toggle('is-active', slotNow.activeExpSet.has(id));
+        });
+        const cntEl = document.getElementById('m-exp-count');
+        const clrEl = mobileStageDeck.querySelector('[data-m-act="clear-exp"]') as HTMLElement | null;
+        const hintEl = document.getElementById('m-exp-hint');
+        if (cntEl) cntEl.textContent = `${slotNow.activeExpSet.size} / ${MAX_ACTIVE_EXPRESSIONS} active`;
+        if (clrEl) clrEl.hidden = slotNow.activeExpSet.size === 0;
+        if (hintEl) hintEl.hidden = slotNow.activeExpSet.size > 0;
+      };
 
       mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-ecat]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -6160,12 +6175,13 @@ function renderMobileDeck(): void {
             // Instant toggle on phone — zero flying particles!
             activateExpressionWithLimit(slotNow, expId);
           }
-          renderMobileDeck();
+          // Toggle classes in place so CSS diamond rotation & ink-seal transition animate smoothly!
+          syncExpButtonsInPlace();
         });
       });
       mobileStageDeck.querySelector('[data-m-act="clear-exp"]')?.addEventListener('click', () => {
         resetFormExpressionsImmediate();
-        renderMobileDeck();
+        syncExpButtonsInPlace();
       });
     }
   } else if (targetStage === 2) {
@@ -8498,8 +8514,8 @@ window.addEventListener('resize', () => {
   isPortrait = nextPortrait;
   adaptiveQuality = isPortrait ? 0.1 : isLowPowerDevice ? 0.4 : 1.0;
   wallMat.uniforms.uQuality.value = adaptiveQuality;
-  if (primarySlot.model) primarySlot.model.autoUpdate = !isPortrait;
-  if (secondarySlot.model) secondarySlot.model.autoUpdate = !isPortrait;
+  if (primarySlot.model?.automator) primarySlot.model.automator.autoUpdate = !isPortrait;
+  if (secondarySlot.model?.automator) secondarySlot.model.automator.autoUpdate = !isPortrait;
   const nextScales = computeViewportScales();
   bgDpr = nextScales.bgScale;
   dpr = nextScales.l2dScale;
@@ -9078,9 +9094,9 @@ function tick(now: number): void {
             }
           }
 
-          // Exact Desktop closeup zoom formula calibrated for portrait upper showcase (y = 0.06 .. 0.56)
+          // Exact Desktop closeup zoom formula calibrated for portrait upper showcase (y = 0.05 .. 0.47)
           const targetScreenX = W * 0.50;
-          const targetScreenY = H * 0.305;
+          const targetScreenY = H * 0.265;
           const focusScale = Math.min(
             activeStageSlot.baseScale * 3.45,
             Math.max(activeStageSlot.baseScale * 2.15, (W * 0.80) / Math.max(185, smoothFocusSpan))
@@ -9802,10 +9818,12 @@ function tick(now: number): void {
     // On phones, lock-step Cubism physics & expressions synchronously inside tick() right before pixiApp.render()!
     if (isPortrait) {
       const dtMs = dt * 1000;
-      if (primarySlot.model?.visible && primarySlot.model.autoUpdate === false) {
+      if (primarySlot.model?.visible) {
+        if (primarySlot.model.automator?.autoUpdate) primarySlot.model.automator.autoUpdate = false;
         primarySlot.model.update(dtMs);
       }
-      if (secondarySlot.model?.visible && secondarySlot.model.autoUpdate === false) {
+      if (secondarySlot.model?.visible) {
+        if (secondarySlot.model.automator?.autoUpdate) secondarySlot.model.automator.autoUpdate = false;
         secondarySlot.model.update(dtMs);
       }
     }
