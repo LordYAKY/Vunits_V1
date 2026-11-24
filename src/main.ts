@@ -9012,23 +9012,23 @@ function tick(now: number): void {
             targetZoomMul = 1.28; // Zoom into torso/outfit AND slide UP clearly above expression tray
             targetSlideFrac = -0.26;
           } else if (isHatExpr) {
-            targetZoomMul = 1.48; // Close-up on hat/headpiece with room below top bar
-            targetSlideFrac = 0.022;
+            targetZoomMul = 1.44; // Close-up on hat/headpiece with clean breathing room below top bar
+            targetSlideFrac = 0.06;
           } else if (reg && activeStageSlot.origHeight > 0) {
             const normY = (reg.cyLocal + activeStageSlot.origHeight * 0.5) / activeStageSlot.origHeight;
             if (normY > 0.44) {
               targetZoomMul = 1.26;
               targetSlideFrac = -0.22;
             } else if (normY < 0.16) {
-              targetZoomMul = 1.48;
-              targetSlideFrac = 0.022;
+              targetZoomMul = 1.44;
+              targetSlideFrac = 0.06;
             } else {
-              targetZoomMul = 1.68; // True close-up face & eyes so live expression changes are unmistakable!
-              targetSlideFrac = -0.025;
+              targetZoomMul = 1.68; // True close-up face & eyes centered cleanly below top bar!
+              targetSlideFrac = 0.095;
             }
           } else {
             targetZoomMul = 1.68;
-            targetSlideFrac = -0.025;
+            targetSlideFrac = 0.095;
           }
         }
         const dampExp = 1 - Math.exp(-dt * 5.8);
