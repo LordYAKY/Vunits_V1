@@ -569,8 +569,8 @@ modalFxStyle.textContent = `
       background:
         radial-gradient(120% 180% at 50% -40%, rgba(255, 255, 255, 0.12), transparent 58%),
         linear-gradient(180deg, rgba(20, 20, 30, 0.84) 0%, rgba(9, 9, 14, 0.92) 100%);
-      backdrop-filter: blur(22px) saturate(1.45);
-      -webkit-backdrop-filter: blur(22px) saturate(1.45);
+      backdrop-filter: blur(12px) saturate(1.32);
+      -webkit-backdrop-filter: blur(12px) saturate(1.32);
       border: 1px solid rgba(242, 240, 236, 0.13);
       box-shadow:
         0 18px 40px rgba(0, 0, 0, 0.68),
@@ -691,34 +691,38 @@ modalFxStyle.textContent = `
       height: 54px;
     }
 
-    /* Dedicated Phone-Only Editorial Stage Deck (Desktop Untouched) */
+    /* Frameless Editorial Phone Stage Deck (Zero Pill-Box Soup, Zero Heavy Blur Readback, Desktop Untouched) */
+    @keyframes mobileNameSheen {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
     #mobile-stage-deck {
       --m-acc-a: #c8c4d4;
       --m-acc-b: #7b829e;
       display: flex;
       flex-direction: column;
       position: fixed;
-      left: 12px;
-      right: 12px;
-      bottom: max(78px, calc(env(safe-area-inset-bottom) + 74px));
+      left: 0;
+      right: 0;
+      bottom: 0;
       z-index: 20;
-      max-height: min(46dvh, 430px);
-      padding: 16px 16px 14px;
-      border-radius: 22px;
-      background:
-        radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 54%),
-        linear-gradient(180deg, rgba(14, 14, 21, 0.72) 0%, rgba(7, 7, 11, 0.88) 100%);
-      backdrop-filter: blur(20px) saturate(1.32);
-      -webkit-backdrop-filter: blur(20px) saturate(1.32);
-      border: 1px solid rgba(242, 240, 236, 0.11);
-      box-shadow:
-        0 20px 44px rgba(0, 0, 0, 0.62),
-        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      max-height: min(56dvh, 495px);
+      padding: 46px 20px max(82px, calc(env(safe-area-inset-bottom) + 78px));
+      border: none;
+      border-radius: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(6, 6, 10, 0) 0%,
+        rgba(6, 6, 10, 0.56) 14%,
+        rgba(6, 6, 10, 0.86) 34%,
+        rgba(6, 6, 10, 0.96) 100%
+      );
       color: #f2f0ec;
       opacity: 0;
-      transform: translate3d(0, 14px, 0);
+      transform: translate3d(0, 10px, 0);
       pointer-events: none;
-      transition: opacity 0.36s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.32s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
       overflow: hidden;
     }
     #mobile-stage-deck.is-visible {
@@ -727,7 +731,8 @@ modalFxStyle.textContent = `
       pointer-events: auto;
     }
     #mobile-stage-deck.is-compact-form {
-      max-height: min(39dvh, 340px);
+      max-height: min(44dvh, 365px);
+      padding-top: 34px;
     }
     .m-head {
       display: flex;
@@ -737,13 +742,22 @@ modalFxStyle.textContent = `
       gap: 4px;
       flex: 0 0 auto;
       padding-bottom: 10px;
-      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
+      position: relative;
+    }
+    .m-head::after {
+      content: "";
+      position: absolute;
+      left: 12%;
+      right: 12%;
+      bottom: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(242, 240, 236, 0.16), transparent);
     }
     .m-kicker {
       font-family: "Barlow Condensed", sans-serif;
       font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.22em;
+      letter-spacing: 0.26em;
       text-transform: uppercase;
       color: color-mix(in srgb, var(--m-acc-a) 84%, #f2f0ec);
     }
@@ -752,55 +766,94 @@ modalFxStyle.textContent = `
       align-items: baseline;
       justify-content: center;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
     }
+    /* Desktop-Caliber Liquid-Porcelain & Lead-Accent Naming Shader adapted for Horizontal Mobile */
     .m-title {
       font-family: "Barlow Condensed", sans-serif;
-      font-size: clamp(24px, 6.8vw, 31px);
+      font-size: clamp(30px, 8.6vw, 40px);
       font-weight: 800;
-      letter-spacing: 0.08em;
-      line-height: 1;
+      letter-spacing: 0.10em;
+      line-height: 0.96;
       text-transform: uppercase;
-      color: #f4efe6;
+      background: linear-gradient(
+        118deg,
+        #dcd7e6 0%,
+        #fbf9f5 28%,
+        var(--m-acc-a) 48%,
+        #ffffff 62%,
+        #cfc9dc 82%,
+        #fbf9f5 100%
+      );
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 2px 14px color-mix(in srgb, var(--m-acc-a) 28%, rgba(0, 0, 0, 0.6)));
+      animation: mobileNameSheen 8.5s ease-in-out infinite;
+    }
+    .m-title .m-lead {
+      background: linear-gradient(
+        135deg,
+        #ffffff 0%,
+        var(--m-acc-a) 38%,
+        var(--m-acc-b) 72%,
+        #f7f4ee 100%
+      );
+      background-size: 220% 220%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 12px color-mix(in srgb, var(--m-acc-a) 55%, transparent));
+      animation: mobileNameSheen 5.5s ease-in-out infinite;
     }
     .m-native {
       font-family: "M PLUS 1", "Zen Kaku Gothic New", sans-serif;
-      font-size: clamp(13px, 3.6vw, 16px);
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      color: color-mix(in srgb, var(--m-acc-a) 85%, #ffffff);
-      opacity: 0.88;
+      font-size: clamp(14px, 4vw, 18px);
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      background: linear-gradient(125deg, var(--m-acc-a) 0%, #f4efe6 55%, var(--m-acc-b) 100%);
+      background-size: 200% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 10px color-mix(in srgb, var(--m-acc-b) 42%, transparent));
+      animation: mobileNameSheen 7s ease-in-out infinite;
     }
+    /* Frameless Editorial Underline Tabs (Zero Pill Wrapper) */
     .m-subtabs {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 22px;
       margin-top: 6px;
-      padding: 3px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(242, 240, 236, 0.09);
     }
     .m-subtab {
-      min-height: 32px;
-      padding: 0 14px;
+      position: relative;
+      min-height: 34px;
+      padding: 4px 2px;
       border: none;
-      border-radius: 999px;
       background: transparent;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 800;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: rgba(242, 240, 236, 0.56);
+      color: rgba(242, 240, 236, 0.44);
       cursor: pointer;
-      transition: background 0.2s ease, color 0.2s ease;
+      transition: color 0.2s ease;
     }
     .m-subtab.is-active {
-      background: rgba(242, 240, 236, 0.13);
-      color: #ffffff;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      color: #f4efe6;
+    }
+    .m-subtab.is-active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, var(--m-acc-a), transparent);
     }
     .m-scroll {
       flex: 1 1 auto;
@@ -808,8 +861,10 @@ modalFxStyle.textContent = `
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
       overscroll-behavior: contain;
-      padding-top: 10px;
+      padding-top: 12px;
       scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 90%, transparent 100%);
+      mask-image: linear-gradient(180deg, #000 0%, #000 90%, transparent 100%);
     }
     .m-scroll::-webkit-scrollbar {
       display: none;
@@ -818,214 +873,237 @@ modalFxStyle.textContent = `
       font-family: "Barlow", "Zen Kaku Gothic New", sans-serif;
       font-size: 13.5px;
       font-weight: 500;
-      line-height: 1.48;
+      line-height: 1.50;
       text-align: center;
-      color: rgba(242, 240, 236, 0.86);
-      margin-bottom: 12px;
-      padding: 0 4px;
+      color: rgba(242, 240, 236, 0.84);
+      margin: 0 auto 14px;
+      max-width: 340px;
     }
+    /* Frameless Hairline Editorial Spec Ledger (Zero Mini-Boxes) */
     .m-spec-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px 12px;
+      column-gap: 18px;
+      row-gap: 0;
+      padding-bottom: 14px;
     }
     .m-spec-cell {
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
-      padding: 8px 8px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(242, 240, 236, 0.06);
+      padding: 9px 4px;
+      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
     }
     .m-spec-lbl {
       font-family: "Barlow Condensed", sans-serif;
       font-size: 10.5px;
       font-weight: 700;
-      letter-spacing: 0.16em;
+      letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: rgba(242, 240, 236, 0.48);
+      color: rgba(242, 240, 236, 0.44);
     }
     .m-spec-val {
       margin-top: 2px;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 800;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.07em;
       color: #f4efe6;
       line-height: 1.15;
     }
     .m-spec-val.is-featured {
       color: var(--m-acc-a);
+      text-shadow: 0 0 14px color-mix(in srgb, var(--m-acc-a) 35%, transparent);
     }
     .m-spec-val.is-sealed {
       font-size: 13px;
       color: rgba(208, 72, 76, 0.92);
-      letter-spacing: 0.10em;
+      letter-spacing: 0.12em;
     }
     .m-note-list {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 0;
       margin-bottom: 12px;
     }
     .m-note-item {
-      padding: 9px 12px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(242, 240, 236, 0.06);
+      padding: 10px 6px;
+      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
       text-align: center;
     }
     .m-note-body {
       margin-top: 3px;
       font-family: "Barlow", "Zen Kaku Gothic New", sans-serif;
-      font-size: 13px;
-      line-height: 1.42;
+      font-size: 13.5px;
+      line-height: 1.44;
       color: rgba(242, 240, 236, 0.88);
     }
-    /* Expression Shader Buttons — Finger-Friendly, Bounded, Zero AI Slop */
+    /* Frameless Category Underline Bar + Sharp Architectural Expression Shader Blades */
     .m-cat-bar {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 18px;
       flex-wrap: nowrap;
       overflow-x: auto;
       scrollbar-width: none;
-      margin-top: 8px;
+      margin-top: 6px;
       width: 100%;
     }
     .m-cat-bar::-webkit-scrollbar {
       display: none;
     }
     .m-cat-btn {
+      position: relative;
       flex: 0 0 auto;
       min-height: 32px;
-      padding: 0 12px;
-      border-radius: 999px;
-      border: 1px solid rgba(242, 240, 236, 0.10);
-      background: rgba(255, 255, 255, 0.03);
+      padding: 4px 2px;
+      border: none;
+      background: transparent;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 800;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.18em;
       text-transform: uppercase;
-      color: rgba(242, 240, 236, 0.58);
+      color: rgba(242, 240, 236, 0.44);
       cursor: pointer;
     }
     .m-cat-btn.is-active {
-      background: rgba(242, 240, 236, 0.14);
-      border-color: rgba(242, 240, 236, 0.24);
-      color: #ffffff;
+      color: #f4efe6;
+    }
+    .m-cat-btn.is-active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, var(--m-acc-a), transparent);
     }
     .m-exp-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
+    /* Sharp Chamfered Architectural Blade Triggers (Not Generic Rounded Pill Boxes) */
     .m-exp-btn {
       position: relative;
       min-height: 46px;
-      padding: 10px 12px;
-      border-radius: 13px;
-      border: 1px solid rgba(242, 240, 236, 0.11);
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%),
-        rgba(12, 12, 18, 0.65);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      padding: 10px 14px;
+      border: none;
+      border-top: 1px solid rgba(242, 240, 236, 0.10);
+      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
+      border-left: 2px solid rgba(242, 240, 236, 0.16);
+      border-radius: 2px;
+      background: linear-gradient(90deg, rgba(242, 240, 236, 0.055) 0%, rgba(242, 240, 236, 0.015) 75%, transparent 100%);
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 800;
-      letter-spacing: 0.10em;
+      letter-spacing: 0.13em;
       text-transform: uppercase;
-      color: rgba(244, 239, 230, 0.88);
+      color: rgba(244, 239, 230, 0.84);
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
       text-align: center;
-      overflow: hidden;
       -webkit-tap-highlight-color: transparent;
-      transition: transform 0.14s ease, border-color 0.2s ease, background 0.22s ease, box-shadow 0.22s ease, color 0.2s ease;
+      transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
     }
     .m-exp-btn:active {
       transform: scale(0.97);
     }
     .m-exp-btn.is-active {
       color: #ffffff;
-      border-color: color-mix(in srgb, #c43a3e 68%, rgba(255, 255, 255, 0.35));
+      border-left: 3px solid #c43a3e;
+      border-top-color: rgba(196, 58, 62, 0.42);
+      border-bottom-color: rgba(196, 58, 62, 0.24);
       background:
-        radial-gradient(110% 140% at 50% 0%, rgba(196, 58, 62, 0.30), transparent 68%),
-        linear-gradient(180deg, rgba(196, 58, 62, 0.22) 0%, rgba(24, 12, 16, 0.86) 100%);
-      box-shadow:
-        0 6px 18px rgba(196, 58, 62, 0.24),
-        inset 0 1px 0 rgba(255, 224, 224, 0.26);
+        linear-gradient(105deg, rgba(196, 58, 62, 0.30) 0%, rgba(196, 58, 62, 0.10) 48%, rgba(200, 196, 212, 0.06) 100%);
+      text-shadow: 0 0 12px rgba(255, 196, 198, 0.45);
     }
     .m-exp-foot {
-      margin-top: 8px;
+      margin-top: 10px;
+      padding: 0 2px 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       font-family: "Barlow", sans-serif;
       font-size: 11.5px;
-      color: rgba(242, 240, 236, 0.46);
-      padding: 0 2px;
+      color: rgba(242, 240, 236, 0.44);
     }
     .m-clear-btn {
       border: none;
       background: transparent;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 800;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.16em;
       text-transform: uppercase;
-      color: rgba(208, 72, 76, 0.92);
+      color: #d64b4f;
       padding: 4px 6px;
       cursor: pointer;
     }
-    /* Touch-Friendly Media Card, Voice Pills & Schedule */
+    /* Crisp Architectural Media Player Card, Frameless Voice Cues & Schedule */
     .m-video-card {
       position: relative;
       width: 100%;
-      aspect-ratio: 16 / 8.5;
-      border-radius: 15px;
+      aspect-ratio: 16 / 8.2;
+      border-radius: 4px;
       border: 1px solid rgba(242, 240, 236, 0.14);
       background:
-        radial-gradient(85% 95% at 50% 35%, color-mix(in srgb, var(--m-acc-a) 18%, transparent), transparent 72%),
-        linear-gradient(160deg, rgba(22, 22, 32, 0.92) 0%, rgba(9, 9, 14, 0.96) 100%);
-      box-shadow:
-        0 10px 26px rgba(0, 0, 0, 0.46),
-        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        radial-gradient(75% 90% at 50% 40%, color-mix(in srgb, var(--m-acc-a) 22%, transparent), transparent 72%),
+        linear-gradient(165deg, rgba(18, 18, 28, 0.94) 0%, rgba(8, 8, 13, 0.98) 100%);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.50);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 9px;
       cursor: pointer;
       padding: 14px;
       margin-bottom: 12px;
       -webkit-tap-highlight-color: transparent;
       transition: transform 0.16s ease, border-color 0.2s ease;
     }
+    .m-video-card::before,
+    .m-video-card::after {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      pointer-events: none;
+    }
+    .m-video-card::before {
+      top: -1px;
+      left: -1px;
+      border-top: 1.5px solid var(--m-acc-a);
+      border-left: 1.5px solid var(--m-acc-a);
+    }
+    .m-video-card::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 1.5px solid var(--m-acc-a);
+      border-right: 1.5px solid var(--m-acc-a);
+    }
     .m-video-card:active {
       transform: scale(0.985);
-      border-color: rgba(242, 240, 236, 0.34);
+      border-color: var(--m-acc-a);
     }
     .m-play-ring {
-      width: 48px;
-      height: 48px;
+      width: 46px;
+      height: 46px;
       border-radius: 50%;
-      border: 1.5px solid rgba(242, 240, 236, 0.65);
-      background: rgba(242, 240, 236, 0.08);
+      border: 1.5px solid rgba(242, 240, 236, 0.72);
+      background: rgba(242, 240, 236, 0.06);
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 0 22px color-mix(in srgb, var(--m-acc-a) 26%, transparent);
     }
     .m-play-ring svg {
-      width: 18px;
-      height: 18px;
+      width: 17px;
+      height: 17px;
       fill: #f4efe6;
       transform: translateX(1.5px);
     }
@@ -1033,7 +1111,7 @@ modalFxStyle.textContent = `
       font-family: "Barlow Condensed", sans-serif;
       font-size: 20px;
       font-weight: 800;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.16em;
       text-transform: uppercase;
       color: #f4efe6;
     }
@@ -1041,30 +1119,30 @@ modalFxStyle.textContent = `
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 8px;
+      gap: 18px;
       margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
     }
     .m-voice-btn {
-      min-height: 42px;
-      padding: 0 14px;
-      border-radius: 999px;
-      border: 1px solid rgba(242, 240, 236, 0.13);
-      background: rgba(255, 255, 255, 0.04);
+      min-height: 40px;
+      padding: 4px 6px;
+      border: none;
+      background: transparent;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 14px;
+      font-size: 16px;
       font-weight: 800;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
-      color: #f4efe6;
+      color: rgba(244, 239, 230, 0.86);
       display: inline-flex;
       align-items: center;
       gap: 8px;
       cursor: pointer;
     }
     .m-voice-btn.is-active {
-      border-color: rgba(196, 58, 62, 0.72);
-      background: rgba(196, 58, 62, 0.22);
-      color: #ffffff;
+      color: #d64b4f;
+      text-shadow: 0 0 12px rgba(196, 58, 62, 0.45);
     }
     .m-eq {
       display: inline-flex;
@@ -1075,7 +1153,7 @@ modalFxStyle.textContent = `
     .m-eq i {
       display: block;
       width: 2.5px;
-      border-radius: 2px;
+      border-radius: 1px;
       background: currentColor;
     }
     .m-eq i:nth-child(1) { height: 6px; }
@@ -1084,101 +1162,98 @@ modalFxStyle.textContent = `
     .m-sched-list {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      padding-bottom: 12px;
     }
     .m-sched-row {
       display: grid;
       grid-template-columns: 44px 54px minmax(0, 1fr);
       align-items: center;
       gap: 8px;
-      padding: 8px 11px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(242, 240, 236, 0.06);
+      padding: 9px 2px;
+      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
       font-family: "Barlow Condensed", sans-serif;
     }
     .m-sched-day {
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 800;
       color: #c43a3e;
       letter-spacing: 0.08em;
     }
     .m-sched-time {
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 700;
       color: var(--m-acc-a);
     }
     .m-sched-show {
-      font-size: 14.5px;
+      font-size: 15.5px;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.07em;
       color: rgba(244, 239, 230, 0.92);
       text-align: right;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    /* Generous Centered Links Grid with Crisp Brand Icons */
+    /* Frameless Architectural 2-Column Links Grid (Large Touch Targets, Zero Pill Boxes) */
     .m-links-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      column-gap: 16px;
+      row-gap: 4px;
+      padding-bottom: 14px;
     }
     .m-link-card {
-      min-height: 52px;
-      padding: 10px 14px;
-      border-radius: 14px;
-      border: 1px solid rgba(242, 240, 236, 0.12);
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%),
-        rgba(12, 12, 18, 0.65);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      min-height: 54px;
+      padding: 10px 8px;
+      border: none;
+      border-bottom: 1px solid rgba(242, 240, 236, 0.11);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 11px;
       text-decoration: none;
       color: #f4efe6;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 16px;
+      font-size: 18px;
       font-weight: 800;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
       -webkit-tap-highlight-color: transparent;
-      transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+      transition: transform 0.14s ease, border-color 0.2s ease, color 0.2s ease;
     }
     .m-link-card:active {
-      transform: scale(0.97);
-      border-color: var(--m-acc-a);
-      background: rgba(242, 240, 236, 0.10);
+      transform: scale(0.96);
+      border-bottom-color: var(--m-acc-a);
+      color: var(--m-acc-a);
     }
     .m-link-card svg {
-      width: 20px;
-      height: 20px;
+      width: 21px;
+      height: 21px;
       flex: 0 0 auto;
-      fill: #f4efe6;
+      fill: currentColor;
     }
     .m-countdown {
       text-align: center;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 32px;
+      font-size: 34px;
       font-weight: 800;
-      letter-spacing: 0.10em;
+      letter-spacing: 0.12em;
       color: #c43a3e;
       margin: 4px 0 8px;
     }
     .m-cta-btn {
       width: 100%;
       min-height: 46px;
-      margin-top: 10px;
-      border-radius: 13px;
-      border: 1px solid color-mix(in srgb, var(--m-acc-a) 45%, rgba(255, 255, 255, 0.2));
-      background: linear-gradient(180deg, rgba(242, 240, 236, 0.14), rgba(200, 196, 212, 0.06));
+      margin-top: 12px;
+      border: none;
+      border-top: 1px solid rgba(242, 240, 236, 0.16);
+      border-bottom: 1px solid rgba(242, 240, 236, 0.16);
+      background: linear-gradient(90deg, transparent, rgba(242, 240, 236, 0.09), transparent);
       color: #ffffff;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 800;
-      letter-spacing: 0.16em;
+      letter-spacing: 0.20em;
       text-transform: uppercase;
       cursor: pointer;
     }
@@ -2714,12 +2789,12 @@ function computeViewportScales() {
   const w = Math.max(1, window.innerWidth);
   const portrait = isPortraitViewport();
   const compact = isLowPowerDevice || portrait;
-  // Soft atmospheric backgrounds cap cleanly (0.78 on mid/mobile = ~40% less fillrate, indistinguishable on dark smoke)
-  const bgScale = Math.min(rawDpr, compact ? 0.78 : 1.0, (compact ? 960 : 1600) / w);
-  // Live2D stays sharp while protecting mobile tile GPUs from 3x DPR overdraw
-  const l2dScale = Math.min(rawDpr, portrait ? 1.1 : compact ? 1.15 : 1.25, (compact ? 1440 : 2400) / w);
+  // Soft atmospheric backgrounds cap cleanly (0.65 on phones = huge Adreno/Mali GPU savings, indistinguishable on dark smoke)
+  const bgScale = Math.min(rawDpr, portrait ? 0.65 : compact ? 0.78 : 1.0, (portrait ? 720 : compact ? 960 : 1600) / w);
+  // Live2D stays razor crisp on phones without blowing 3.5x HiDPI fillrate (e.g. Oppo Find X2 Pro 1440x3168)
+  const l2dScale = Math.min(rawDpr, portrait ? 1.5 : compact ? 1.15 : 1.25, (portrait ? 960 : compact ? 1440 : 2400) / w);
   // Crisp UI typography stays readable without blowing mobile fillrate
-  const uiScale = Math.min(rawDpr, portrait ? 1.5 : compact ? 1.4 : 1.75, (compact ? 1800 : 2880) / w);
+  const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
   return { bgScale, l2dScale, uiScale };
 }
 
@@ -5711,6 +5786,12 @@ function escMobileHtml(raw: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function formatLeadShaderName(raw: string): string {
+  const clean = String(raw ?? '').trim();
+  if (!clean) return '';
+  return `<span class="m-lead">${escMobileHtml(clean.slice(0, 1))}</span>${escMobileHtml(clean.slice(1))}`;
+}
+
 function makeBrandSvg(id: string): string {
   const pathStr = OFFICIAL_BRAND_PATHS[id.toLowerCase()] ?? OFFICIAL_BRAND_PATHS.booth;
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pathStr}"/></svg>`;
@@ -5928,7 +6009,7 @@ function renderMobileDeck(): void {
       <div class="m-head">
         <div class="m-kicker">${escMobileHtml(kickerText)}</div>
         <div class="m-title-row">
-          <span class="m-title">${escMobileHtml(displayName)}</span>
+          <span class="m-title">${formatLeadShaderName(displayName)}</span>
           ${displayNative ? `<span class="m-native">${escMobileHtml(displayNative)}</span>` : ''}
         </div>
         <div class="m-subtabs">
@@ -6206,12 +6287,14 @@ void main() {
   }
 
   vec4 tex = texture(uTexture, teleUv);
-  if (tex.a < 0.004) {
+  if (tex.a < 0.012) {
     finalColor = vec4(0.0);
     return;
   }
 
-  vec3 baseRgb = tex.rgb / max(tex.a, 0.001);
+  // Clamp unpremultiplied RGB safely so mobile mediump GPUs (Adreno/Mali) never explode alpha edges into white dots
+  vec3 baseRgb = clamp(tex.rgb / max(tex.a, 0.045), 0.0, 1.0);
+  float solidEdge = smoothstep(0.06, 0.34, tex.a);
 
   vec2 stepPx = uTexelSize * 3.8;
   float aL = texture(uTexture, vTextureCoord - vec2(stepPx.x, 0.0)).a;
@@ -6220,7 +6303,7 @@ void main() {
   float aD = texture(uTexture, vTextureCoord - vec2(0.0, stepPx.y)).a;
 
   vec2 edgeNormal = normalize(vec2(aL - aR, aD - aU) + vec2(1e-4));
-  float edgeMask = clamp(1.0 - min(min(aL, aR), min(aU, aD)), 0.0, 1.0);
+  float edgeMask = clamp(1.0 - min(min(aL, aR), min(aU, aD)), 0.0, 1.0) * solidEdge;
   float directionalRim = pow(max(dot(edgeNormal, normalize(uLightDir)), 1e-4), 1.35) * edgeMask;
   float backRim = pow(max(dot(edgeNormal, -normalize(uLightDir)), 1e-4), 2.1) * edgeMask * 0.45;
 
@@ -6278,8 +6361,8 @@ void main() {
 
 const showcaseFilter = Filter.from({
   gl: { vertex: defaultFilterVert, fragment: CHAR_SHOWCASE_FRAG },
-  resolution: Math.min(dpr, 1.25),
-  antialias: 'on',
+  resolution: isPortrait ? 0.75 : Math.min(dpr, 1.25),
+  antialias: isLowPowerDevice ? 'off' : 'on',
   resources: {
     charUniforms: {
       uViewport: { value: new Float32Array([window.innerWidth * dpr, window.innerHeight * dpr]), type: 'vec2<f32>' },
@@ -7631,7 +7714,8 @@ async function bootLive2D(): Promise<void> {
   closeupLayer.filterArea = new Rectangle(0, 0, Math.max(64, Math.round(window.innerWidth * 0.365)), window.innerHeight);
 
   mainLayer = new Container();
-  mainLayer.filters = [showcaseFilter];
+  // On live phones, bypass offscreen FBO filter so Live2D renders natively at full 60fps with zero Adreno edge seams
+  mainLayer.filters = isPortrait && activePhase === 'live' ? [] : [showcaseFilter];
   mainLayer.filterArea = new Rectangle(0, 0, window.innerWidth, window.innerHeight);
 
   pixiApp.stage.addChild(closeupLayer);
@@ -8437,7 +8521,7 @@ window.addEventListener('resize', () => {
 // ============================================================================
 // 8. MAIN CHOREOGRAPHY LOOP (SOLO, DUO, AGENCY HUB & TALENT STAGES)
 // ============================================================================
-let introClock = 0;
+let introClock = isPortrait ? 10 : 0;
 let heroCycleClock = 0;
 let countdownAccum = 0;
 let dockShown = false;
@@ -8446,6 +8530,7 @@ let lastFrameMs = 0;
 let elapsed = 0;
 let mainScanPulse = 0;
 let portraitExpFocusMix = 0;
+let portraitExpZoom = 1.0;
 let portraitExpSlideY = 0;
 let fpsLowAccum = 0;
 let runtimeDowngraded = isLowPowerDevice;
@@ -8899,15 +8984,15 @@ function tick(now: number): void {
       const heightRatio = THREE.MathUtils.clamp(activeStageSlot.heightCm / 160, 0.88, 1.12);
 
       if (isPortrait) {
-        // Vertical / Phone framing: model stays rock-solid in view with ZERO scroll stutter;
-        // on Stage 1 (FORM), smoothly slides vertically up/down based on which expression region is active
-        // (e.g. hat/head slides gently down, outfit/robe slides smoothly up into full clear view!).
+        // Vertical / Phone framing: model stays rock-solid on scroll with ZERO stutter;
+        // on Stage 1 (FORM), smoothly ZOOMS IN right onto the active expression region
+        // (close-up face/eyes, hat/headpiece, or zoomed outfit/robe slid up into clear view!).
         const portraitOnFormExp =
           !isHubView() && targetStage === 1 && activePhase === 'live' && activeStageSlot.activeExpSet.size > 0;
         portraitExpFocusMix += ((portraitOnFormExp ? 1 : 0) - portraitExpFocusMix) * (1 - Math.exp(-dt * 5.2));
 
         let targetSlideFrac = 0;
-        let targetZoomDelta = 0;
+        let targetZoomMul = 1.0;
         if (portraitOnFormExp) {
           const activeExpId = activeStageSlot.lastToggledExpId || [...activeStageSlot.activeExpSet].slice(-1)[0] || '';
           const expMeta = activeStageSlot.resolvedExpressions.find((e) => e.id === activeExpId);
@@ -8920,48 +9005,46 @@ function tick(now: number): void {
           const isHatExpr = /hat|crown|ear|horn|hair|ribbon|bow|head/.test(lbl);
 
           if (isOutfitExpr) {
-            targetSlideFrac = -0.14; // Slide model UP so outfit/robe sits cleanly above expression tray
-            targetZoomDelta = -0.04;
+            targetZoomMul = 1.28; // Zoom into torso/outfit AND slide UP clearly above expression tray
+            targetSlideFrac = -0.26;
           } else if (isHatExpr) {
-            targetSlideFrac = 0.032; // Slide gently DOWN so hat/headpiece has clean room below top bar
-            targetZoomDelta = 0.05;
+            targetZoomMul = 1.48; // Close-up on hat/headpiece with room below top bar
+            targetSlideFrac = 0.022;
           } else if (reg && activeStageSlot.origHeight > 0) {
             const normY = (reg.cyLocal + activeStageSlot.origHeight * 0.5) / activeStageSlot.origHeight;
             if (normY > 0.44) {
-              targetSlideFrac = -0.12;
-              targetZoomDelta = -0.02;
+              targetZoomMul = 1.26;
+              targetSlideFrac = -0.22;
             } else if (normY < 0.16) {
-              targetSlideFrac = 0.03;
-              targetZoomDelta = 0.06;
+              targetZoomMul = 1.48;
+              targetSlideFrac = 0.022;
             } else {
-              targetSlideFrac = 0.0;
-              targetZoomDelta = 0.10; // Subtle face/eye focus zoom
+              targetZoomMul = 1.68; // True close-up face & eyes so live expression changes are unmistakable!
+              targetSlideFrac = -0.025;
             }
           } else {
-            targetSlideFrac = 0.0;
-            targetZoomDelta = 0.10;
+            targetZoomMul = 1.68;
+            targetSlideFrac = -0.025;
           }
         }
-        portraitExpSlideY += (targetSlideFrac - portraitExpSlideY) * (1 - Math.exp(-dt * 5.6));
+        const dampExp = 1 - Math.exp(-dt * 5.8);
+        portraitExpZoom += (targetZoomMul - portraitExpZoom) * dampExp;
+        portraitExpSlideY += (targetSlideFrac - portraitExpSlideY) * dampExp;
 
         const pAspect = W / Math.max(1, H);
-        const aspectZoomComp = pAspect > 0.62 ? 1.18 : pAspect > 0.50 ? 1.24 : 1.32;
-        const basePZ = (activeMode === 'agency' && isHubView() ? 1.14 : aspectZoomComp) * wideDamp;
-        const settledZoom = basePZ * (1.0 + portraitExpFocusMix * targetZoomDelta);
-        const introZoom = (aspectZoomComp + 0.18) * wideDamp;
-        const finalZoom = lerp(introZoom, settledZoom, settleT);
+        const aspectZoomComp = pAspect > 0.62 ? 1.24 : pAspect > 0.50 ? 1.32 : 1.42;
+        const basePZ = (activeMode === 'agency' && isHubView() ? 1.18 : aspectZoomComp) * wideDamp;
+        const finalZoom = basePZ * portraitExpZoom;
 
-        const baseTopFrac = pAspect > 0.50 ? 0.082 : 0.072;
-        const settledModelY = H * (baseTopFrac + portraitExpSlideY - (activeStageSlot.headTopFrac - 0.20) * finalZoom);
-        const introModelY = H * (0.06 - (activeStageSlot.headTopFrac - 0.20) * introZoom);
+        const baseTopFrac = pAspect > 0.50 ? 0.072 : 0.062;
         const finalModelY = THREE.MathUtils.clamp(
-          lerp(introModelY, settledModelY, settleT),
-          -H * 0.14,
-          H * 0.56
+          H * (baseTopFrac + portraitExpSlideY - (activeStageSlot.headTopFrac - 0.20) * finalZoom),
+          -H * 0.42,
+          H * 0.58
         );
 
         curX = 0.5;
-        curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.10, 0.62);
+        curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.08, 0.62);
         activeStageSlot.model.position.set(W * 0.5, finalModelY);
         activeStageSlot.model.scale.set(activeStageSlot.baseScale * finalZoom);
       } else {
@@ -9661,24 +9744,42 @@ function tick(now: number): void {
   }
 
   if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
-    // Tighten mainLayer filterArea to the character strip instead of shading empty transparent corners
-    if (mainLayer && activeMode !== 'duo') {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const halfBand = isPortrait ? vw * 0.5 : Math.min(vw * 0.42, vh * 0.58);
-      const cxPx = curX * vw;
-      const fx0 = Math.max(0, Math.floor(cxPx - halfBand));
-      const fx1 = Math.min(vw, Math.ceil(cxPx + halfBand));
-      const fw = Math.max(64, fx1 - fx0);
-      if (
-        Math.abs(mainLayer.filterArea.x - fx0) > 6 ||
-        Math.abs(mainLayer.filterArea.width - fw) > 6 ||
-        mainLayer.filterArea.height !== vh
-      ) {
-        mainLayer.filterArea.x = fx0;
-        mainLayer.filterArea.y = 0;
-        mainLayer.filterArea.width = fw;
-        mainLayer.filterArea.height = vh;
+    if (mainLayer) {
+      // Keep Live2D offscreen filter disabled on live phones (eliminates Adreno MSAA lag & white dotty edge seams!)
+      const needShowcaseFilter = !isPortrait || activePhase === 'predebut';
+      const hasFilter = Boolean(mainLayer.filters && mainLayer.filters.length > 0);
+      if (needShowcaseFilter && !hasFilter) {
+        mainLayer.filters = [showcaseFilter];
+      } else if (!needShowcaseFilter && hasFilter) {
+        mainLayer.filters = [];
+      }
+      if (needShowcaseFilter && !isPortrait && activeMode !== 'duo') {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const halfBand = Math.min(vw * 0.42, vh * 0.58);
+        const cxPx = curX * vw;
+        const fx0 = Math.max(0, Math.floor(cxPx - halfBand));
+        const fx1 = Math.min(vw, Math.ceil(cxPx + halfBand));
+        const fw = Math.max(64, fx1 - fx0);
+        if (
+          Math.abs(mainLayer.filterArea.x - fx0) > 6 ||
+          Math.abs(mainLayer.filterArea.width - fw) > 6 ||
+          mainLayer.filterArea.height !== vh
+        ) {
+          mainLayer.filterArea.x = fx0;
+          mainLayer.filterArea.y = 0;
+          mainLayer.filterArea.width = fw;
+          mainLayer.filterArea.height = vh;
+        }
+      } else if (needShowcaseFilter && isPortrait) {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        if (mainLayer.filterArea.x !== 0 || mainLayer.filterArea.width !== vw || mainLayer.filterArea.height !== vh) {
+          mainLayer.filterArea.x = 0;
+          mainLayer.filterArea.y = 0;
+          mainLayer.filterArea.width = vw;
+          mainLayer.filterArea.height = vh;
+        }
       }
     }
     pixiApp.render();
