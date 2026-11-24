@@ -467,13 +467,52 @@ modalFxStyle.textContent = `
   #top-right-nav .nav-pill-glider {
     display: none;
   }
+  #mobile-stage-deck {
+    display: none;
+  }
   @media (max-width: 860px), (max-aspect-ratio: 10/11) {
     #video-modal {
-      padding: 14px !important;
+      padding: 16px !important;
     }
     #video-modal > div,
     #video-modal .video-shell {
-      width: 96vw !important;
+      width: 100% !important;
+      max-width: 540px !important;
+      gap: 12px !important;
+    }
+    #video-modal .video-top {
+      padding: 0 2px;
+    }
+    #video-title {
+      font-size: 18px !important;
+      letter-spacing: 0.14em !important;
+    }
+    #video-close {
+      min-height: 40px !important;
+      padding: 8px 14px !important;
+      font-size: 14px !important;
+      border: 1px solid rgba(242, 240, 236, 0.16) !important;
+      border-radius: 999px !important;
+      background: rgba(20, 20, 30, 0.72) !important;
+      color: #f2f0ec !important;
+    }
+    #video-frame {
+      border-radius: 16px !important;
+      border: 1px solid rgba(242, 240, 236, 0.15) !important;
+      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+    }
+    .video-placeholder {
+      min-height: 0 !important;
+      padding: 20px 16px !important;
+      gap: 8px !important;
+    }
+    .video-placeholder-title {
+      font-size: clamp(26px, 7.5vw, 38px) !important;
+      letter-spacing: 0.12em !important;
+    }
+    .video-placeholder-sub {
+      font-size: 12px !important;
+      letter-spacing: 0.24em !important;
     }
     #creator-notch {
       top: max(10px, env(safe-area-inset-top));
@@ -590,13 +629,13 @@ modalFxStyle.textContent = `
       height: calc(100% - 12px);
       border-radius: 999px;
       background:
-        radial-gradient(90% 120% at 50% 0%, rgba(255, 255, 255, 0.22), transparent 65%),
-        linear-gradient(180deg, rgba(242, 240, 236, 0.16) 0%, rgba(200, 196, 212, 0.06) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.18);
+        radial-gradient(90% 120% at 50% 0%, rgba(255, 255, 255, 0.20), transparent 65%),
+        linear-gradient(180deg, rgba(242, 240, 236, 0.15) 0%, rgba(200, 196, 212, 0.05) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       box-shadow:
         0 4px 16px rgba(0, 0, 0, 0.36),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28),
-        0 0 18px color-mix(in srgb, var(--nav-acc-a) 32%, transparent);
+        inset 0 1px 0 rgba(255, 255, 255, 0.24),
+        0 0 18px color-mix(in srgb, var(--nav-acc-a) 28%, transparent);
       pointer-events: none;
       z-index: 1;
       opacity: 0;
@@ -604,17 +643,6 @@ modalFxStyle.textContent = `
         transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
         width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
         opacity 0.22s ease;
-    }
-    #top-right-nav .nav-pill-glider::after {
-      content: "";
-      position: absolute;
-      left: 24%;
-      right: 24%;
-      bottom: 2px;
-      height: 2px;
-      border-radius: 99px;
-      background: linear-gradient(90deg, transparent, var(--nav-acc-a), #ffffff, var(--nav-acc-a), transparent);
-      opacity: 0.92;
     }
     #top-right-nav button {
       position: relative;
@@ -661,6 +689,498 @@ modalFxStyle.textContent = `
     .ag-pager-btn {
       width: 24px;
       height: 54px;
+    }
+
+    /* Dedicated Phone-Only Editorial Stage Deck (Desktop Untouched) */
+    #mobile-stage-deck {
+      --m-acc-a: #c8c4d4;
+      --m-acc-b: #7b829e;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: max(78px, calc(env(safe-area-inset-bottom) + 74px));
+      z-index: 20;
+      max-height: min(46dvh, 430px);
+      padding: 16px 16px 14px;
+      border-radius: 22px;
+      background:
+        radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 54%),
+        linear-gradient(180deg, rgba(14, 14, 21, 0.72) 0%, rgba(7, 7, 11, 0.88) 100%);
+      backdrop-filter: blur(20px) saturate(1.32);
+      -webkit-backdrop-filter: blur(20px) saturate(1.32);
+      border: 1px solid rgba(242, 240, 236, 0.11);
+      box-shadow:
+        0 20px 44px rgba(0, 0, 0, 0.62),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      color: #f2f0ec;
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+      pointer-events: none;
+      transition: opacity 0.36s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+    #mobile-stage-deck.is-visible {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      pointer-events: auto;
+    }
+    #mobile-stage-deck.is-compact-form {
+      max-height: min(39dvh, 340px);
+    }
+    .m-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
+    }
+    .m-kicker {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: color-mix(in srgb, var(--m-acc-a) 84%, #f2f0ec);
+    }
+    .m-title-row {
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .m-title {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: clamp(24px, 6.8vw, 31px);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      text-transform: uppercase;
+      color: #f4efe6;
+    }
+    .m-native {
+      font-family: "M PLUS 1", "Zen Kaku Gothic New", sans-serif;
+      font-size: clamp(13px, 3.6vw, 16px);
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: color-mix(in srgb, var(--m-acc-a) 85%, #ffffff);
+      opacity: 0.88;
+    }
+    .m-subtabs {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(242, 240, 236, 0.09);
+    }
+    .m-subtab {
+      min-height: 32px;
+      padding: 0 14px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(242, 240, 236, 0.56);
+      cursor: pointer;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    .m-subtab.is-active {
+      background: rgba(242, 240, 236, 0.13);
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .m-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding-top: 10px;
+      scrollbar-width: none;
+    }
+    .m-scroll::-webkit-scrollbar {
+      display: none;
+    }
+    .m-lore {
+      font-family: "Barlow", "Zen Kaku Gothic New", sans-serif;
+      font-size: 13.5px;
+      font-weight: 500;
+      line-height: 1.48;
+      text-align: center;
+      color: rgba(242, 240, 236, 0.86);
+      margin-bottom: 12px;
+      padding: 0 4px;
+    }
+    .m-spec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
+    }
+    .m-spec-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 8px 8px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(242, 240, 236, 0.06);
+    }
+    .m-spec-lbl {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(242, 240, 236, 0.48);
+    }
+    .m-spec-val {
+      margin-top: 2px;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #f4efe6;
+      line-height: 1.15;
+    }
+    .m-spec-val.is-featured {
+      color: var(--m-acc-a);
+    }
+    .m-spec-val.is-sealed {
+      font-size: 13px;
+      color: rgba(208, 72, 76, 0.92);
+      letter-spacing: 0.10em;
+    }
+    .m-note-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .m-note-item {
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(242, 240, 236, 0.06);
+      text-align: center;
+    }
+    .m-note-body {
+      margin-top: 3px;
+      font-family: "Barlow", "Zen Kaku Gothic New", sans-serif;
+      font-size: 13px;
+      line-height: 1.42;
+      color: rgba(242, 240, 236, 0.88);
+    }
+    /* Expression Shader Buttons — Finger-Friendly, Bounded, Zero AI Slop */
+    .m-cat-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-top: 8px;
+      width: 100%;
+    }
+    .m-cat-bar::-webkit-scrollbar {
+      display: none;
+    }
+    .m-cat-btn {
+      flex: 0 0 auto;
+      min-height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(242, 240, 236, 0.10);
+      background: rgba(255, 255, 255, 0.03);
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(242, 240, 236, 0.58);
+      cursor: pointer;
+    }
+    .m-cat-btn.is-active {
+      background: rgba(242, 240, 236, 0.14);
+      border-color: rgba(242, 240, 236, 0.24);
+      color: #ffffff;
+    }
+    .m-exp-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .m-exp-btn {
+      position: relative;
+      min-height: 46px;
+      padding: 10px 12px;
+      border-radius: 13px;
+      border: 1px solid rgba(242, 240, 236, 0.11);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%),
+        rgba(12, 12, 18, 0.65);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      color: rgba(244, 239, 230, 0.88);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.14s ease, border-color 0.2s ease, background 0.22s ease, box-shadow 0.22s ease, color 0.2s ease;
+    }
+    .m-exp-btn:active {
+      transform: scale(0.97);
+    }
+    .m-exp-btn.is-active {
+      color: #ffffff;
+      border-color: color-mix(in srgb, #c43a3e 68%, rgba(255, 255, 255, 0.35));
+      background:
+        radial-gradient(110% 140% at 50% 0%, rgba(196, 58, 62, 0.30), transparent 68%),
+        linear-gradient(180deg, rgba(196, 58, 62, 0.22) 0%, rgba(24, 12, 16, 0.86) 100%);
+      box-shadow:
+        0 6px 18px rgba(196, 58, 62, 0.24),
+        inset 0 1px 0 rgba(255, 224, 224, 0.26);
+    }
+    .m-exp-foot {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: "Barlow", sans-serif;
+      font-size: 11.5px;
+      color: rgba(242, 240, 236, 0.46);
+      padding: 0 2px;
+    }
+    .m-clear-btn {
+      border: none;
+      background: transparent;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(208, 72, 76, 0.92);
+      padding: 4px 6px;
+      cursor: pointer;
+    }
+    /* Touch-Friendly Media Card, Voice Pills & Schedule */
+    .m-video-card {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 8.5;
+      border-radius: 15px;
+      border: 1px solid rgba(242, 240, 236, 0.14);
+      background:
+        radial-gradient(85% 95% at 50% 35%, color-mix(in srgb, var(--m-acc-a) 18%, transparent), transparent 72%),
+        linear-gradient(160deg, rgba(22, 22, 32, 0.92) 0%, rgba(9, 9, 14, 0.96) 100%);
+      box-shadow:
+        0 10px 26px rgba(0, 0, 0, 0.46),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      padding: 14px;
+      margin-bottom: 12px;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.16s ease, border-color 0.2s ease;
+    }
+    .m-video-card:active {
+      transform: scale(0.985);
+      border-color: rgba(242, 240, 236, 0.34);
+    }
+    .m-play-ring {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(242, 240, 236, 0.65);
+      background: rgba(242, 240, 236, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 22px color-mix(in srgb, var(--m-acc-a) 26%, transparent);
+    }
+    .m-play-ring svg {
+      width: 18px;
+      height: 18px;
+      fill: #f4efe6;
+      transform: translateX(1.5px);
+    }
+    .m-video-lbl {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #f4efe6;
+    }
+    .m-voice-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .m-voice-btn {
+      min-height: 42px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(242, 240, 236, 0.13);
+      background: rgba(255, 255, 255, 0.04);
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #f4efe6;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .m-voice-btn.is-active {
+      border-color: rgba(196, 58, 62, 0.72);
+      background: rgba(196, 58, 62, 0.22);
+      color: #ffffff;
+    }
+    .m-eq {
+      display: inline-flex;
+      align-items: center;
+      gap: 2.5px;
+      height: 14px;
+    }
+    .m-eq i {
+      display: block;
+      width: 2.5px;
+      border-radius: 2px;
+      background: currentColor;
+    }
+    .m-eq i:nth-child(1) { height: 6px; }
+    .m-eq i:nth-child(2) { height: 13px; }
+    .m-eq i:nth-child(3) { height: 9px; }
+    .m-sched-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .m-sched-row {
+      display: grid;
+      grid-template-columns: 44px 54px minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(242, 240, 236, 0.06);
+      font-family: "Barlow Condensed", sans-serif;
+    }
+    .m-sched-day {
+      font-size: 15px;
+      font-weight: 800;
+      color: #c43a3e;
+      letter-spacing: 0.08em;
+    }
+    .m-sched-time {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--m-acc-a);
+    }
+    .m-sched-show {
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: rgba(244, 239, 230, 0.92);
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    /* Generous Centered Links Grid with Crisp Brand Icons */
+    .m-links-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .m-link-card {
+      min-height: 52px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(242, 240, 236, 0.12);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%),
+        rgba(12, 12, 18, 0.65);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-decoration: none;
+      color: #f4efe6;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .m-link-card:active {
+      transform: scale(0.97);
+      border-color: var(--m-acc-a);
+      background: rgba(242, 240, 236, 0.10);
+    }
+    .m-link-card svg {
+      width: 20px;
+      height: 20px;
+      flex: 0 0 auto;
+      fill: #f4efe6;
+    }
+    .m-countdown {
+      text-align: center;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0.10em;
+      color: #c43a3e;
+      margin: 4px 0 8px;
+    }
+    .m-cta-btn {
+      width: 100%;
+      min-height: 46px;
+      margin-top: 10px;
+      border-radius: 13px;
+      border: 1px solid color-mix(in srgb, var(--m-acc-a) 45%, rgba(255, 255, 255, 0.2));
+      background: linear-gradient(180deg, rgba(242, 240, 236, 0.14), rgba(200, 196, 212, 0.06));
+      color: #ffffff;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
     }
   }
   .dn-clip {
@@ -5088,6 +5608,7 @@ function triggerVoiceCue(id: string, audioUrl?: string): void {
       activeCueId = '';
       activeAudioEl = null;
       s2PanelLayer.redraw();
+      if (isPortrait) renderMobileDeck();
     };
     activeAudioEl = el;
     void el.play();
@@ -5172,6 +5693,445 @@ document.getElementById('video-close')?.addEventListener('click', closeVideoPlay
 videoModal.addEventListener('click', (e) => {
   if (e.target === videoModal) closeVideoPlayer();
 });
+
+// ============================================================================
+// 5B. DEDICATED PHONE-ONLY EDITORIAL STAGE DECK (Desktop/Landscape 100% Untouched)
+// ============================================================================
+const mobileStageDeck = document.createElement('section');
+mobileStageDeck.id = 'mobile-stage-deck';
+document.body.appendChild(mobileStageDeck);
+
+let mobileExpCatFilter = 'ALL';
+
+function escMobileHtml(raw: string): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function makeBrandSvg(id: string): string {
+  const pathStr = OFFICIAL_BRAND_PATHS[id.toLowerCase()] ?? OFFICIAL_BRAND_PATHS.booth;
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pathStr}"/></svg>`;
+}
+
+function renderMobileDeck(): void {
+  if (!isPortraitViewport()) {
+    mobileStageDeck.classList.remove('is-visible');
+    return;
+  }
+
+  const prevScrollEl = mobileStageDeck.querySelector('.m-scroll') as HTMLElement | null;
+  const keepScrollTop = prevScrollEl?.dataset.stageKey === `${activeMode}:${agencyLayer}:${targetStage}:${profileSubTab}:${mobileExpCatFilter}`
+    ? prevScrollEl.scrollTop
+    : 0;
+  const stageKey = `${activeMode}:${agencyLayer}:${targetStage}:${profileSubTab}:${mobileExpCatFilter}`;
+
+  const onTalentForm = !isHubView() && targetStage === 1 && activePhase === 'live';
+  mobileStageDeck.classList.toggle('is-compact-form', onTalentForm);
+
+  // AGENCY HUB MOBILE VIEWS
+  if (isHubView()) {
+    if (targetStage === 0) {
+      const specsHtml = (SITE_CONFIG.agency.overviewSpecs ?? [])
+        .map(
+          (sp) => `
+          <div class="m-spec-cell">
+            <span class="m-spec-lbl">${escMobileHtml(sp.label)}</span>
+            <span class="m-spec-val ${sp.featured ? 'is-featured' : ''}">${escMobileHtml(sp.value)}</span>
+          </div>`
+        )
+        .join('');
+      mobileStageDeck.innerHTML = `
+        <div class="m-head">
+          <div class="m-kicker">${escMobileHtml(SITE_CONFIG.agency.introSubtitle || 'OFFICIAL VTUBER AGENCY')}</div>
+          <div class="m-title-row">
+            <span class="m-title">${escMobileHtml(SITE_CONFIG.agency.name)}</span>
+          </div>
+          <div class="m-kicker" style="opacity:0.72;">${escMobileHtml(SITE_CONFIG.agency.unit)}</div>
+        </div>
+        <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+          <div class="m-lore">${escMobileHtml((SITE_CONFIG.agency.introSummary || []).join(' '))}</div>
+          <div class="m-spec-grid">${specsHtml}</div>
+          <button type="button" class="m-cta-btn" data-m-act="goto-talents">MEET THE TALENTS</button>
+        </div>
+      `;
+      mobileStageDeck.querySelector('[data-m-act="goto-talents"]')?.addEventListener('click', () => goToStage(1));
+    } else if (targetStage === 1) {
+      const tal = activeTalent;
+      const specsHtml = (tal.specs ?? [])
+        .slice(0, 6)
+        .map((sp) => {
+          const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
+          return `
+            <div class="m-spec-cell">
+              <span class="m-spec-lbl">${escMobileHtml(sp.label)}</span>
+              <span class="m-spec-val ${locked ? 'is-sealed' : sp.featured ? 'is-featured' : ''}">${escMobileHtml(locked ? 'SEALED UNTIL DEBUT' : sp.value)}</span>
+            </div>`;
+        })
+        .join('');
+      mobileStageDeck.innerHTML = `
+        <div class="m-head">
+          <div class="m-kicker">${escMobileHtml(tal.unitTitle || 'OFFICIAL TALENT')}</div>
+          <div class="m-title-row">
+            <span class="m-title">${escMobileHtml(`${tal.firstName} ${tal.lastName}`.trim())}</span>
+            <span class="m-native">${escMobileHtml(`${tal.nativeFirst || ''}${tal.nativeLast || ''}`)}</span>
+          </div>
+        </div>
+        <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+          <div class="m-lore">${escMobileHtml(tal.shortBio || tal.bio?.[0] || '')}</div>
+          <div class="m-spec-grid">${specsHtml}</div>
+          <button type="button" class="m-cta-btn" data-m-act="enter-talent">OPEN FULL PROFILE</button>
+        </div>
+      `;
+      mobileStageDeck.querySelector('[data-m-act="enter-talent"]')?.addEventListener('click', () => {
+        void enterAgencyTalent(activeTalentIdx);
+      });
+    } else if (targetStage === 2) {
+      const mediaCfg = getActiveMediaConfig();
+      const videoTitle = activePhase === 'predebut' ? mediaCfg.videoTitle : (mediaCfg.liveVideoTitle ?? mediaCfg.videoTitle);
+      const cats: Array<'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION'> = ['ALL', 'SHOWCASE', 'MUSIC', 'AUDITION'];
+      const newsItems = (SITE_CONFIG.agency.news ?? []).filter(
+        (n) => broadcastCategoryFilter === 'ALL' || n.category === broadcastCategoryFilter
+      );
+      const newsHtml = newsItems
+        .slice(0, 6)
+        .map(
+          (n) => `
+          <div class="m-note-item">
+            <div class="m-spec-lbl">${escMobileHtml(`${n.date}  ·  ${n.category}`)}</div>
+            <div class="m-note-body">${escMobileHtml(n.headline)}</div>
+          </div>`
+        )
+        .join('');
+      mobileStageDeck.innerHTML = `
+        <div class="m-head">
+          <div class="m-kicker">AGENCY BROADCAST</div>
+          <div class="m-title-row"><span class="m-title">BROADCAST</span></div>
+          <div class="m-cat-bar">
+            ${cats
+              .map(
+                (c) => `<button type="button" class="m-cat-btn ${broadcastCategoryFilter === c ? 'is-active' : ''}" data-m-bcat="${c}">${c}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+          <button type="button" class="m-video-card" data-m-act="open-video">
+            <span class="m-play-ring"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+            <span class="m-video-lbl">${escMobileHtml(videoTitle)}</span>
+          </button>
+          <div class="m-note-list">${newsHtml}</div>
+        </div>
+      `;
+      mobileStageDeck.querySelector('[data-m-act="open-video"]')?.addEventListener('click', openVideoPlayer);
+      mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-bcat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          broadcastCategoryFilter = btn.dataset.mBcat as 'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION';
+          hubBroadcastLayer.redraw();
+          renderMobileDeck();
+        });
+      });
+    } else {
+      const linksHtml = (SITE_CONFIG.agency.officialLinks ?? [])
+        .map(
+          (lnk) => `
+          <a class="m-link-card" href="${escMobileHtml(lnk.url)}" target="_blank" rel="noopener noreferrer">
+            ${makeBrandSvg(lnk.id)}
+            <span>${escMobileHtml(lnk.label)}</span>
+          </a>`
+        )
+        .join('');
+      mobileStageDeck.innerHTML = `
+        <div class="m-head">
+          <div class="m-kicker">${escMobileHtml(SITE_CONFIG.agency.name)}</div>
+          <div class="m-title-row"><span class="m-title">OFFICIAL</span></div>
+        </div>
+        <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+          <div class="m-links-grid">${linksHtml}</div>
+        </div>
+      `;
+    }
+  } else if (targetStage === 0) {
+    // TALENT STAGE 0: PROFILE (Horizontal Name + Affiliation + Identity / Tags & Notes all unified!)
+    const isDuoShared = activeMode === 'duo' && duoProfileView === 'shared';
+    const curP = activeMode === 'duo' ? getActiveDuoPartner() : activeTalent;
+    const displayName = isDuoShared
+      ? `${SITE_CONFIG.duo.unitFirst} ${SITE_CONFIG.duo.unitLast}`.trim()
+      : `${curP.firstName} ${curP.lastName}`.trim();
+    const displayNative = isDuoShared
+      ? `${SITE_CONFIG.duo.nativeFirst || ''}${SITE_CONFIG.duo.nativeLast || ''}`
+      : `${curP.nativeFirst || ''}${curP.nativeLast || ''}`;
+    const kickerText = isDuoShared
+      ? SITE_CONFIG.duo.unitTitle || 'OFFICIAL DUO'
+      : activeMode === 'agency'
+      ? curP.unitTitle || SITE_CONFIG.agency.name
+      : activePhase === 'predebut'
+      ? SITE_CONFIG.talent.affiliation.predebutTitle
+      : SITE_CONFIG.talent.affiliation.independentTitle;
+
+    const sourceBio = isDuoShared ? SITE_CONFIG.duo.bio : curP.bio;
+    const sourceSpecs = isDuoShared ? SITE_CONFIG.duo.specs : curP.specs;
+    const sourceTraits = isDuoShared ? SITE_CONFIG.duo.traits : curP.traits;
+    const sourceTags = isDuoShared ? SITE_CONFIG.duo.hashtags : curP.hashtags;
+
+    const duoToggleHtml =
+      activeMode === 'duo'
+        ? `<button type="button" class="m-subtab ${duoProfileView === 'shared' ? 'is-active' : ''}" data-m-duo="shared">UNIT</button>
+           <button type="button" class="m-subtab ${duoProfileView === 'member' ? 'is-active' : ''}" data-m-duo="member">${escMobileHtml(curP.firstName)}</button>`
+        : '';
+
+    let bodyHtml = '';
+    if (profileSubTab === 'identity') {
+      const specsHtml = (sourceSpecs ?? [])
+        .map((sp) => {
+          const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
+          return `
+            <div class="m-spec-cell">
+              <span class="m-spec-lbl">${escMobileHtml(sp.label)}</span>
+              <span class="m-spec-val ${locked ? 'is-sealed' : sp.featured ? 'is-featured' : ''}">${escMobileHtml(locked ? 'SEALED UNTIL DEBUT' : sp.value)}</span>
+            </div>`;
+        })
+        .join('');
+      bodyHtml = `
+        ${sourceBio?.length ? `<div class="m-lore">${escMobileHtml(sourceBio.join(' '))}</div>` : ''}
+        <div class="m-spec-grid">${specsHtml}</div>
+      `;
+    } else {
+      const traitsHtml = (sourceTraits ?? [])
+        .map((tr) => {
+          const locked = activePhase === 'predebut' && tr.revealPhase === 'live';
+          return `
+            <div class="m-note-item">
+              <div class="m-spec-lbl">${escMobileHtml(tr.label)}</div>
+              <div class="m-note-body" style="${locked ? 'color:rgba(208,72,76,0.92);font-weight:700;' : ''}">${escMobileHtml(locked ? 'SEALED UNTIL DEBUT' : tr.value)}</div>
+            </div>`;
+        })
+        .join('');
+      const tagsHtml = (sourceTags ?? [])
+        .map(
+          (ht) => `
+          <div class="m-spec-cell">
+            <span class="m-spec-lbl">${escMobileHtml(ht.label)}</span>
+            <span class="m-spec-val is-featured">${escMobileHtml(ht.tag)}</span>
+          </div>`
+        )
+        .join('');
+      bodyHtml = `
+        <div class="m-note-list">${traitsHtml}</div>
+        <div class="m-spec-grid">${tagsHtml}</div>
+      `;
+    }
+
+    mobileStageDeck.innerHTML = `
+      <div class="m-head">
+        <div class="m-kicker">${escMobileHtml(kickerText)}</div>
+        <div class="m-title-row">
+          <span class="m-title">${escMobileHtml(displayName)}</span>
+          ${displayNative ? `<span class="m-native">${escMobileHtml(displayNative)}</span>` : ''}
+        </div>
+        <div class="m-subtabs">
+          ${duoToggleHtml}
+          <button type="button" class="m-subtab ${profileSubTab === 'identity' ? 'is-active' : ''}" data-m-ptab="identity">IDENTITY</button>
+          <button type="button" class="m-subtab ${profileSubTab === 'notes' ? 'is-active' : ''}" data-m-ptab="notes">TAGS &amp; NOTES</button>
+        </div>
+      </div>
+      <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">${bodyHtml}</div>
+    `;
+
+    mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-ptab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        profileSubTab = btn.dataset.mPtab === 'notes' ? 'notes' : 'identity';
+        renderMobileDeck();
+      });
+    });
+    mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-duo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        duoProfileView = btn.dataset.mDuo === 'member' ? 'member' : 'shared';
+        profileSubTab = 'identity';
+        syncStageZeroAccent();
+        renderMobileDeck();
+      });
+    });
+  } else if (targetStage === 1) {
+    // TALENT STAGE 1: FORM (Finger-friendly bounded expression shader buttons, instant toggle, zero flying particles)
+    if (activePhase === 'predebut') {
+      const mediaCfg = getActiveMediaConfig();
+      const preLine = activeMode === 'duo' ? SITE_CONFIG.duo.predebutLine : activeTalent.predebutLine;
+      mobileStageDeck.innerHTML = `
+        <div class="m-head">
+          <div class="m-kicker">PRE-DEBUT TEASER</div>
+          <div class="m-title-row"><span class="m-title">COUNTDOWN</span></div>
+        </div>
+        <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+          <div class="m-countdown" id="m-live-countdown">${escMobileHtml(getCountdownString())}</div>
+          <div class="m-lore">${escMobileHtml(preLine || 'SEALED UNTIL DEBUT')}</div>
+          <button type="button" class="m-video-card" data-m-act="open-video">
+            <span class="m-play-ring"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+            <span class="m-video-lbl">${escMobileHtml(mediaCfg.videoTitle || 'DEBUT TEASER')}</span>
+          </button>
+        </div>
+      `;
+      mobileStageDeck.querySelector('[data-m-act="open-video"]')?.addEventListener('click', openVideoPlayer);
+    } else {
+      const formSlot = getActiveFormSlot();
+      const groups = categorizeExpressions(formSlot.resolvedExpressions);
+      const validCats = ['ALL', ...groups.map((g) => g.title)];
+      if (!validCats.includes(mobileExpCatFilter)) mobileExpCatFilter = 'ALL';
+
+      const visibleItems =
+        mobileExpCatFilter === 'ALL'
+          ? groups.flatMap((g) => g.items)
+          : groups.find((g) => g.title === mobileExpCatFilter)?.items ?? [];
+
+      const expKicker =
+        activeMode === 'duo'
+          ? `${getActiveDuoPartner().firstName} · EXPRESSIONS`
+          : 'EXPRESSIONS';
+
+      const buttonsHtml = visibleItems
+        .map((item) => {
+          const isAct = formSlot.activeExpSet.has(item.id);
+          return `<button type="button" class="m-exp-btn ${isAct ? 'is-active' : ''}" data-m-exp="${escMobileHtml(item.id)}">${escMobileHtml(item.label)}</button>`;
+        })
+        .join('');
+
+      mobileStageDeck.innerHTML = `
+        <div class="m-head">
+          <div class="m-kicker">${escMobileHtml(expKicker)}</div>
+          <div class="m-title-row"><span class="m-title">FORM</span></div>
+          ${
+            validCats.length > 2
+              ? `<div class="m-cat-bar">${validCats
+                  .map(
+                    (c) => `<button type="button" class="m-cat-btn ${mobileExpCatFilter === c ? 'is-active' : ''}" data-m-ecat="${escMobileHtml(c)}">${escMobileHtml(c)}</button>`
+                  )
+                  .join('')}</div>`
+              : ''
+          }
+        </div>
+        <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+          <div class="m-exp-grid">${buttonsHtml}</div>
+          <div class="m-exp-foot">
+            <span>${formSlot.activeExpSet.size} / ${MAX_ACTIVE_EXPRESSIONS} active</span>
+            ${formSlot.activeExpSet.size > 0 ? '<button type="button" class="m-clear-btn" data-m-act="clear-exp">RESET ALL</button>' : '<span>Tap to preview on model</span>'}
+          </div>
+        </div>
+      `;
+
+      mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-ecat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          mobileExpCatFilter = btn.dataset.mEcat || 'ALL';
+          renderMobileDeck();
+        });
+      });
+      mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-exp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const expId = btn.dataset.mExp;
+          if (!expId) return;
+          const slotNow = getActiveFormSlot();
+          if (slotNow.activeExpSet.has(expId)) {
+            slotNow.activeExpSet.delete(expId);
+            const remaining = [...slotNow.activeExpSet];
+            slotNow.lastToggledExpId = remaining[remaining.length - 1] || '';
+          } else {
+            // Instant toggle on phone — zero flying particles!
+            activateExpressionWithLimit(slotNow, expId);
+          }
+          renderMobileDeck();
+        });
+      });
+      mobileStageDeck.querySelector('[data-m-act="clear-exp"]')?.addEventListener('click', () => {
+        resetFormExpressionsImmediate();
+        renderMobileDeck();
+      });
+    }
+  } else if (targetStage === 2) {
+    // TALENT STAGE 2: MEDIA (Sleek touch-friendly video card + voice cues + schedule)
+    const mediaCfg = getActiveMediaConfig();
+    const videoTitle = activePhase === 'predebut' ? mediaCfg.videoTitle : (mediaCfg.liveVideoTitle ?? mediaCfg.videoTitle);
+    const voiceHtml =
+      activePhase === 'predebut'
+        ? `<div class="m-lore" style="margin-bottom:10px;opacity:0.65;">VOICE SAMPLES UNLOCK AT DEBUT</div>`
+        : mediaCfg.voiceCues?.length
+        ? `<div class="m-voice-row">${mediaCfg.voiceCues
+            .map(
+              (cue) => `
+              <button type="button" class="m-voice-btn ${activeCueId === cue.id ? 'is-active' : ''}" data-m-cue="${escMobileHtml(cue.id)}" data-m-audio="${escMobileHtml(cue.audioUrl || '')}">
+                <span class="m-eq"><i></i><i></i><i></i></span>
+                <span>${escMobileHtml(cue.label)}</span>
+              </button>`
+            )
+            .join('')}</div>`
+        : '';
+
+    const schedHtml = getActiveSchedule()
+      .map(
+        (row) => `
+        <div class="m-sched-row">
+          <span class="m-sched-day">${escMobileHtml(row.day)}</span>
+          <span class="m-sched-time">${escMobileHtml(formatLocalScheduleTime(row.utcHour, row.utcMinute))}</span>
+          <span class="m-sched-show">${escMobileHtml(row.show)}</span>
+        </div>`
+      )
+      .join('');
+
+    mobileStageDeck.innerHTML = `
+      <div class="m-head">
+        <div class="m-kicker">${activePhase === 'predebut' ? 'PREVIEW AND BROADCAST' : 'VOICE SAMPLES AND SCHEDULE'}</div>
+        <div class="m-title-row"><span class="m-title">MEDIA</span></div>
+      </div>
+      <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+        <button type="button" class="m-video-card" data-m-act="open-video">
+          <span class="m-play-ring"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+          <span class="m-video-lbl">${escMobileHtml(videoTitle || 'ORIGIN PV')}</span>
+        </button>
+        ${voiceHtml}
+        <div class="m-sched-list">${schedHtml}</div>
+      </div>
+    `;
+
+    mobileStageDeck.querySelector('[data-m-act="open-video"]')?.addEventListener('click', openVideoPlayer);
+    mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-cue]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        triggerVoiceCue(btn.dataset.mCue || '', btn.dataset.mAudio || '');
+        renderMobileDeck();
+      });
+    });
+  } else {
+    // TALENT STAGE 3: LINKS (Big, centered, finger-friendly touch cards with crisp SVG icons)
+    const linksHtml = getActiveLinks()
+      .slice(0, 12)
+      .map(
+        (lnk) => `
+        <a class="m-link-card" href="${escMobileHtml(lnk.url)}" target="_blank" rel="noopener noreferrer">
+          ${makeBrandSvg(lnk.id)}
+          <span>${escMobileHtml(lnk.label)}</span>
+        </a>`
+      )
+      .join('');
+    mobileStageDeck.innerHTML = `
+      <div class="m-head">
+        <div class="m-kicker">SANCTUARY</div>
+        <div class="m-title-row"><span class="m-title">LINKS</span></div>
+      </div>
+      <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+        <div class="m-lore">${
+          activeMode === 'duo'
+            ? 'Official unit streams, shared broadcasts, and fan community.'
+            : 'Official channels, live streams, and fan community.'
+        }</div>
+        <div class="m-links-grid">${linksHtml}</div>
+      </div>
+    `;
+  }
+
+  const nextScrollEl = mobileStageDeck.querySelector('.m-scroll') as HTMLElement | null;
+  if (nextScrollEl && keepScrollTop > 0) {
+    nextScrollEl.scrollTop = keepScrollTop;
+  }
+}
 
 // ============================================================================
 // 6. DUAL-PHASE LIVE2D SHADER, 2ND CLOSEUP RENDER, MANIFEST & MULTI-MODEL LOADER
@@ -6760,6 +7720,7 @@ async function bootLive2D(): Promise<void> {
 
   await modelMountPromise;
   modelReady = true;
+  if (isPortrait) renderMobileDeck();
 
   // Defer off-stage panels & PBR video box prewarming to idle frames AFTER first interactive paint
   const warmDeferred = () => {
@@ -6864,6 +7825,7 @@ function redrawAllTalentPanels(): void {
   s2PanelLayer.redraw();
   s3PanelLayer.redraw();
   navLayer.redraw();
+  if (isPortrait) renderMobileDeck();
 }
 
 function resetFormExpressionsImmediate(): void {
@@ -7029,6 +7991,7 @@ function syncPhaseUI(): void {
   s0MetaLayer.redraw();
   s1PanelLayer.redraw();
   s2PanelLayer.redraw();
+  if (isPortrait) renderMobileDeck();
 }
 
 const modeFadeVeil = document.createElement('div');
@@ -7071,11 +8034,15 @@ function goToStage(idx: number): void {
     resetFormExpressionsImmediate();
   }
   targetStage = clamped;
-  transPulse = 0.001;
-  if (!isHubView() && clamped === 1 && activePhase === 'live') {
-    void ensureCloseupModelLoaded(getActiveFormSlot());
+  // On phone/portrait, skip the scroll glowy arc shockwave and never load the 2nd closeup model
+  if (!isPortrait) {
+    transPulse = 0.001;
+    if (!isHubView() && clamped === 1 && activePhase === 'live') {
+      void ensureCloseupModelLoaded(getActiveFormSlot());
+    }
   }
   navLayer.redraw();
+  if (isPortrait) renderMobileDeck();
 }
 
 let wheelCooldown = 0;
@@ -7093,10 +8060,13 @@ window.addEventListener(
 
 let touchStartY = 0;
 let touchStartX = 0;
+let touchStartedInDeck = false;
 window.addEventListener(
   'touchstart',
   (e) => {
     if (!videoModal.hidden || e.touches.length !== 1) return;
+    const tgt = e.target as HTMLElement | null;
+    touchStartedInDeck = Boolean(tgt?.closest('#mobile-stage-deck'));
     touchStartY = e.touches[0].clientY;
     touchStartX = e.touches[0].clientX;
   },
@@ -7106,9 +8076,13 @@ window.addEventListener(
   'touchend',
   (e) => {
     if (!videoModal.hidden || e.changedTouches.length !== 1) return;
+    if (touchStartedInDeck) {
+      touchStartedInDeck = false;
+      return;
+    }
     const dy = touchStartY - e.changedTouches[0].clientY;
     const dx = Math.abs(touchStartX - e.changedTouches[0].clientX);
-    if (Math.abs(dy) > 46 && Math.abs(dy) > dx * 1.2) {
+    if (Math.abs(dy) > 54 && Math.abs(dy) > dx * 1.35) {
       const now = performance.now();
       if (now - wheelCooldown < 420) return;
       wheelCooldown = now;
@@ -7306,7 +8280,8 @@ window.addEventListener('click', (e) => {
     tgt?.closest('#top-right-nav') ||
     tgt?.closest('#duo-notch') ||
     tgt?.closest('#agency-roster-bar') ||
-    tgt?.closest('#creator-notch')
+    tgt?.closest('#creator-notch') ||
+    tgt?.closest('#mobile-stage-deck')
   ) {
     return;
   }
@@ -7426,6 +8401,12 @@ window.addEventListener('resize', () => {
     s1PanelLayer.redraw();
     s2PanelLayer.redraw();
     s3PanelLayer.redraw();
+    if (nextPortrait) {
+      renderMobileDeck();
+      if (dockShown) mobileStageDeck.classList.add('is-visible');
+    } else {
+      mobileStageDeck.classList.remove('is-visible');
+    }
   }
   requestAnimationFrame(syncNavPillGlider);
   if (mainLayer) {
@@ -7465,6 +8446,7 @@ let lastFrameMs = 0;
 let elapsed = 0;
 let mainScanPulse = 0;
 let portraitExpFocusMix = 0;
+let portraitExpSlideY = 0;
 let fpsLowAccum = 0;
 let runtimeDowngraded = isLowPowerDevice;
 
@@ -7538,7 +8520,10 @@ function tick(now: number): void {
     if (countdownAccum >= 1.0) {
       countdownAccum = 0;
       bgTimerLayer.redraw();
-      if (isHubView() && targetStage === 1) {
+      if (isPortrait) {
+        const cdEl = document.getElementById('m-live-countdown');
+        if (cdEl) cdEl.textContent = getCountdownString();
+      } else if (isHubView() && targetStage === 1) {
         hubTalentsInfoLayer.redraw();
       } else if (!isHubView() && targetStage === 1) {
         s1PanelLayer.redraw();
@@ -7620,8 +8605,12 @@ function tick(now: number): void {
     topRightNav.classList.add('is-visible');
     duoNotch.classList.add('is-visible');
     agencyRosterBar.classList.add('is-visible');
-    requestAnimationFrame(syncNavPillGlider);
     creatorNotch.classList.add('is-visible');
+    if (isPortrait) {
+      renderMobileDeck();
+      mobileStageDeck.classList.add('is-visible');
+    }
+    requestAnimationFrame(syncNavPillGlider);
   }
 
   let tabFade = 1.0;
@@ -7683,11 +8672,11 @@ function tick(now: number): void {
   }
 
   const prevSmoothStage = smoothStage;
-  smoothStage += (targetStage - smoothStage) * (1 - Math.exp(-dt * 3.4));
-  const stageVel = (smoothStage - prevSmoothStage) / Math.max(dt, 0.001);
-  const airPressure = THREE.MathUtils.clamp(Math.abs(stageVel) * 0.55, 0, 1);
-  // Lock head/body wind push to 0 inside Agency Hub Stage 1 so model never jerks when scrolling away
-  liveWindPush = isHubView() ? 0 : THREE.MathUtils.clamp(stageVel * 0.45, -1, 1);
+  smoothStage += (targetStage - smoothStage) * (1 - Math.exp(-dt * (isPortrait ? 5.5 : 3.4)));
+  const stageVel = isPortrait ? 0 : (smoothStage - prevSmoothStage) / Math.max(dt, 0.001);
+  const airPressure = isPortrait ? 0 : THREE.MathUtils.clamp(Math.abs(stageVel) * 0.55, 0, 1);
+  // Lock head/body wind push to 0 on phone and inside Agency Hub Stage 1 so model never jerks on scroll
+  liveWindPush = isPortrait || isHubView() ? 0 : THREE.MathUtils.clamp(stageVel * 0.45, -1, 1);
 
   transPulse = Math.min(1.0, transPulse + dt * 0.85);
   closeupMorphVeil = Math.max(0, closeupMorphVeil - dt * 3.0);
@@ -7763,17 +8752,19 @@ function tick(now: number): void {
     if (topRightNav.dataset.accA !== hexA) {
       topRightNav.dataset.accA = hexA;
       topRightNav.style.setProperty('--nav-acc-a', hexA);
+      mobileStageDeck.style.setProperty('--m-acc-a', hexA);
     }
     if (topRightNav.dataset.accB !== hexB) {
       topRightNav.dataset.accB = hexB;
       topRightNav.style.setProperty('--nav-acc-b', hexB);
+      mobileStageDeck.style.setProperty('--m-acc-b', hexB);
     }
   }
 
   const camWorldY = -smoothStage * SECTION_STEP_Y;
   uiCam.position.y = camWorldY;
-  uiCam.rotation.x = THREE.MathUtils.clamp(-stageVel * 0.025, -0.08, 0.08);
-  const targetFov = BASE_FOV + airPressure * 4.2;
+  uiCam.rotation.x = isPortrait ? 0 : THREE.MathUtils.clamp(-stageVel * 0.025, -0.08, 0.08);
+  const targetFov = isPortrait ? BASE_FOV : BASE_FOV + airPressure * 4.2;
   if (Math.abs(uiCam.fov - targetFov) > 0.01) {
     uiCam.fov += (targetFov - uiCam.fov) * (1 - Math.exp(-dt * 8.0));
     uiCam.updateProjectionMatrix();
@@ -7908,32 +8899,69 @@ function tick(now: number): void {
       const heightRatio = THREE.MathUtils.clamp(activeStageSlot.heightCm / 160, 0.88, 1.12);
 
       if (isPortrait) {
-        // Vertical / Phone framing: character stands clearly centered in the upper ~55%,
-        // unobstructed by the lower editorial panel; on Stage 1 (FORM) with an active expression,
-        // gently focus-zooms the main render directly instead of spawning a 2nd closeup model.
+        // Vertical / Phone framing: model stays rock-solid in view with ZERO scroll stutter;
+        // on Stage 1 (FORM), smoothly slides vertically up/down based on which expression region is active
+        // (e.g. hat/head slides gently down, outfit/robe slides smoothly up into full clear view!).
         const portraitOnFormExp =
           !isHubView() && targetStage === 1 && activePhase === 'live' && activeStageSlot.activeExpSet.size > 0;
         portraitExpFocusMix += ((portraitOnFormExp ? 1 : 0) - portraitExpFocusMix) * (1 - Math.exp(-dt * 5.2));
 
+        let targetSlideFrac = 0;
+        let targetZoomDelta = 0;
+        if (portraitOnFormExp) {
+          const activeExpId = activeStageSlot.lastToggledExpId || [...activeStageSlot.activeExpSet].slice(-1)[0] || '';
+          const expMeta = activeStageSlot.resolvedExpressions.find((e) => e.id === activeExpId);
+          const lbl = `${expMeta?.label ?? ''} ${expMeta?.id ?? ''}`.toLowerCase();
+          const reg = activeStageSlot.expRegionMap.get(activeExpId);
+
+          const isOutfitExpr =
+            expMeta?.category === 'outfit' ||
+            /robe|coat|clothe|dress|jacket|wing|skirt|outfit|suit|sleeve|body|tail|hand|arm/.test(lbl);
+          const isHatExpr = /hat|crown|ear|horn|hair|ribbon|bow|head/.test(lbl);
+
+          if (isOutfitExpr) {
+            targetSlideFrac = -0.14; // Slide model UP so outfit/robe sits cleanly above expression tray
+            targetZoomDelta = -0.04;
+          } else if (isHatExpr) {
+            targetSlideFrac = 0.032; // Slide gently DOWN so hat/headpiece has clean room below top bar
+            targetZoomDelta = 0.05;
+          } else if (reg && activeStageSlot.origHeight > 0) {
+            const normY = (reg.cyLocal + activeStageSlot.origHeight * 0.5) / activeStageSlot.origHeight;
+            if (normY > 0.44) {
+              targetSlideFrac = -0.12;
+              targetZoomDelta = -0.02;
+            } else if (normY < 0.16) {
+              targetSlideFrac = 0.03;
+              targetZoomDelta = 0.06;
+            } else {
+              targetSlideFrac = 0.0;
+              targetZoomDelta = 0.10; // Subtle face/eye focus zoom
+            }
+          } else {
+            targetSlideFrac = 0.0;
+            targetZoomDelta = 0.10;
+          }
+        }
+        portraitExpSlideY += (targetSlideFrac - portraitExpSlideY) * (1 - Math.exp(-dt * 5.6));
+
         const pAspect = W / Math.max(1, H);
         const aspectZoomComp = pAspect > 0.62 ? 1.18 : pAspect > 0.50 ? 1.24 : 1.32;
         const basePZ = (activeMode === 'agency' && isHubView() ? 1.14 : aspectZoomComp) * wideDamp;
-        const formZoomBoost = 1.0 + portraitExpFocusMix * 0.16;
-        const settledZoom = basePZ * formZoomBoost;
-        const introZoom = (aspectZoomComp + 0.24) * wideDamp;
+        const settledZoom = basePZ * (1.0 + portraitExpFocusMix * targetZoomDelta);
+        const introZoom = (aspectZoomComp + 0.18) * wideDamp;
         const finalZoom = lerp(introZoom, settledZoom, settleT);
 
-        const settledTopFrac = lerp(pAspect > 0.50 ? 0.082 : 0.072, 0.052, portraitExpFocusMix);
-        const settledModelY = H * (settledTopFrac - (activeStageSlot.headTopFrac - 0.20) * finalZoom);
+        const baseTopFrac = pAspect > 0.50 ? 0.082 : 0.072;
+        const settledModelY = H * (baseTopFrac + portraitExpSlideY - (activeStageSlot.headTopFrac - 0.20) * finalZoom);
         const introModelY = H * (0.06 - (activeStageSlot.headTopFrac - 0.20) * introZoom);
         const finalModelY = THREE.MathUtils.clamp(
-          lerp(introModelY, settledModelY, settleT) - stageVel * H * 0.012,
-          H * 0.02,
+          lerp(introModelY, settledModelY, settleT),
+          -H * 0.14,
           H * 0.56
         );
 
         curX = 0.5;
-        curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.12, 0.62);
+        curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.10, 0.62);
         activeStageSlot.model.position.set(W * 0.5, finalModelY);
         activeStageSlot.model.scale.set(activeStageSlot.baseScale * finalZoom);
       } else {
@@ -7987,6 +9015,7 @@ function tick(now: number): void {
     if (cueTimer === 0 && activeCueId) {
       activeCueId = '';
       s2PanelLayer.redraw();
+      if (isPortrait) renderMobileDeck();
     }
   } else if (targetAudio < 0.01 && modalOpen) {
     targetAudio = 0.32 + 0.18 * Math.sin(elapsed * 2.8) + 0.12 * Math.cos(elapsed * 5.1);
@@ -8012,14 +9041,8 @@ function tick(now: number): void {
   cu.uTime = elapsed;
   cu.uDissolve = isHubView() ? Math.min(summonProgress, hubStageFizzle) : summonProgress;
   cu.uSilhouette = smoothSilhouette;
-  cu.uTransPulse = transPulse;
-  cu.uScanPulse = isPortrait ? mainScanPulse : 0;
-  if (isPortrait && mainScanPulse > 0.005) {
-    cu.uScanRect[0] = 0.22;
-    cu.uScanRect[1] = 0.08;
-    cu.uScanRect[2] = 0.78;
-    cu.uScanRect[3] = 0.52;
-  }
+  cu.uTransPulse = isPortrait ? 1.0 : transPulse;
+  cu.uScanPulse = 0;
 
   // Screen-space atmospheric veil strapped strictly to each settled text column (lower half band on portrait!)
   const inDuoCenterPhase = activeMode === 'duo' && !isHubView() && introClock < 2.25;
@@ -8060,9 +9083,9 @@ function tick(now: number): void {
 
   wallMat.uniforms.uTime.value = elapsed;
   wallMat.uniforms.uStage.value = smoothStage;
-  wallMat.uniforms.uStageVel.value = stageVel;
-  wallMat.uniforms.uAirPressure.value = airPressure;
-  wallMat.uniforms.uTransPulse.value = transPulse;
+  wallMat.uniforms.uStageVel.value = isPortrait ? 0 : stageVel;
+  wallMat.uniforms.uAirPressure.value = isPortrait ? 0 : airPressure;
+  wallMat.uniforms.uTransPulse.value = isPortrait ? 1.0 : transPulse;
   const portalPivotY = lerp(0.0, 0.28, smoothstepJS(0.56, 0.82, agencyIntroPhase));
   wallMat.uniforms.uPortalWarp.value = agencyPortalWarp;
   wallMat.uniforms.uPortalHit.value = agencyImpactHit;
@@ -8439,8 +9462,8 @@ function tick(now: number): void {
       agencyRosterBar.style.opacity = '0';
       agencyRosterBar.style.pointerEvents = 'none';
     }
-    hubUiGroup.visible = isHubView();
-    talentUiGroup.visible = !isHubView();
+    hubUiGroup.visible = !isPortrait && isHubView();
+    talentUiGroup.visible = !isPortrait && !isHubView();
 
   introLabelMesh.visible = introLabelVis > 0.005;
   introLabelMat.uniforms.uTime.value = elapsed;
@@ -8662,12 +9685,14 @@ function tick(now: number): void {
   }
 
   fxRenderer.clear();
-  if (pbrVideoBox.visible) {
-    fxRenderer.render(pbrScene, uiCam);
-    fxRenderer.clearDepth();
+  if (!isPortrait) {
+    if (pbrVideoBox.visible) {
+      fxRenderer.render(pbrScene, uiCam);
+      fxRenderer.clearDepth();
+    }
+    fxRenderer.render(uiScene, uiCam);
   }
-  fxRenderer.render(uiScene, uiCam);
-  if (smokeInstanced.visible || agencyFxMesh.visible || fxScene.children.length > 2) {
+  if (smokeInstanced.visible || agencyFxMesh.visible || (!isPortrait && fxScene.children.length > 2)) {
     fxRenderer.clearDepth();
     fxRenderer.render(fxScene, fxCam);
   }
