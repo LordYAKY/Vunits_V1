@@ -466,16 +466,13 @@ modalFxStyle.textContent = `
   #agency-roster-bar .dn-card.is-active {
     transform: translate3d(0, -5px, 0);
   }
-  @property --pill-angle {
-    syntax: "<angle>";
-    inherits: false;
-    initial-value: 0deg;
+  @keyframes pillRimSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
   }
-  @keyframes pillRimOrbit {
-    0% { --pill-angle: 0deg; }
-    100% { --pill-angle: 360deg; }
-  }
-  #top-right-nav .nav-pill-glider {
+  #top-right-nav .nav-pill-glider,
+  #top-right-nav .nav-rim-clip,
+  #top-right-nav .nav-glass-fill {
     display: none;
   }
   #mobile-stage-deck {
@@ -563,7 +560,7 @@ modalFxStyle.textContent = `
       font-size: 10.5px !important;
       color: rgba(242, 240, 236, 0.50) !important;
     }
-    /* Tactile Frosted-Obsidian Liquid-Glass Bottom Pill Dock with Specular Rim Shader */
+    /* Tactile Obsidian Liquid-Glass Bottom Pill Dock (100% GPU Compositor-Thread Rim, Zero backdrop-filter WebGL Readback!) */
     #top-right-nav {
       --nav-acc-a: #c8c4d4;
       --nav-acc-b: #7b829e;
@@ -577,29 +574,34 @@ modalFxStyle.textContent = `
       min-height: 54px;
       max-width: calc(100vw - 20px);
       border-radius: 999px;
-      background:
-        radial-gradient(120% 180% at 50% -40%, rgba(255, 255, 255, 0.12), transparent 58%),
-        linear-gradient(180deg, rgba(20, 20, 30, 0.84) 0%, rgba(9, 9, 14, 0.92) 100%);
-      backdrop-filter: blur(12px) saturate(1.32);
-      -webkit-backdrop-filter: blur(12px) saturate(1.32);
-      border: 1px solid rgba(242, 240, 236, 0.13);
+      background: rgba(8, 8, 13, 0.96);
+      border: 1px solid rgba(242, 240, 236, 0.14);
       box-shadow:
-        0 18px 40px rgba(0, 0, 0, 0.68),
-        0 4px 14px rgba(0, 0, 0, 0.45),
-        inset 0 1px 0 rgba(255, 255, 255, 0.22),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+        0 14px 32px rgba(0, 0, 0, 0.72),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
       white-space: nowrap;
       isolation: isolate;
+      contain: layout paint;
     }
-    /* Rotating Specular Iridescent Rim Light (GPU-composited shader border) */
-    #top-right-nav::before {
-      content: "";
+    /* GPU-Composited Rotating Specular Rim (transform: rotate() only — zero @property main-thread repaints!) */
+    #top-right-nav .nav-rim-clip {
+      display: block;
       position: absolute;
       inset: -1px;
       border-radius: inherit;
-      padding: 1.25px;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+    #top-right-nav .nav-rim-clip::before {
+      content: "";
+      position: absolute;
+      width: 440px;
+      height: 440px;
+      left: 50%;
+      top: 50%;
+      margin: -220px 0 0 -220px;
       background: conic-gradient(
-        from var(--pill-angle),
         transparent 0deg,
         transparent 215deg,
         var(--nav-acc-b) 252deg,
@@ -608,24 +610,22 @@ modalFxStyle.textContent = `
         var(--nav-acc-a) 320deg,
         transparent 356deg
       );
-      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      -webkit-mask-composite: xor;
-      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      mask-composite: exclude;
-      opacity: 0.72;
-      pointer-events: none;
-      animation: pillRimOrbit 7.5s linear infinite;
+      opacity: 0.78;
+      will-change: transform;
+      animation: pillRimSpin 7.5s linear infinite;
     }
-    /* Subtle Liquid Glass Dome Meniscus Reflection */
-    #top-right-nav::after {
-      content: "";
+    /* Inner Smoked Obsidian Dome Masking Rim Center + Meniscus Sheen */
+    #top-right-nav .nav-glass-fill {
+      display: block;
       position: absolute;
-      left: 14px;
-      right: 14px;
-      top: 1px;
-      height: 46%;
-      border-radius: 999px;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0) 100%);
+      inset: 1.4px;
+      border-radius: inherit;
+      background:
+        radial-gradient(120% 170% at 50% -42%, rgba(255, 255, 255, 0.14), transparent 58%),
+        linear-gradient(180deg, rgba(20, 20, 31, 0.97) 0%, rgba(8, 8, 14, 0.99) 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.20),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.45);
       pointer-events: none;
       z-index: 0;
     }
@@ -684,34 +684,51 @@ modalFxStyle.textContent = `
       right: 12px;
       flex-direction: row;
       gap: 8px;
+      touch-action: manipulation;
     }
     .dn-card,
     #agency-roster-bar .dn-card {
-      width: 52px;
-      height: 62px;
+      width: 54px;
+      height: 64px;
+      filter: none !important;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      transition: opacity 0.18s ease, transform 0.16s ease;
     }
     .dn-card:hover,
     .dn-card.is-active {
-      transform: translate3d(0, -3px, 0);
+      transform: translate3d(0, -2px, 0);
+      filter: none !important;
+    }
+    .dn-card:active {
+      transform: scale(0.92) !important;
     }
     #agency-roster-bar {
+      top: max(54px, calc(env(safe-area-inset-top) + 46px));
+      left: 50%;
+      right: auto;
+      transform: translate3d(-50%, 0, 0) !important;
       gap: 8px;
+      touch-action: manipulation;
+      transition: opacity 0.22s ease;
+    }
+    #agency-roster-bar .dn-card.is-active {
+      transform: translate3d(0, -2px, 0);
     }
     .ag-pager-btn {
-      width: 24px;
-      height: 54px;
+      width: 28px;
+      height: 58px;
+      -webkit-tap-highlight-color: transparent;
     }
-
+    #webgl-canvas,
+    #live2d-canvas {
+      transform: translateZ(0);
+    }
     /* Smooth Non-Abrupt Model Summon Fade on Phones */
     #live2d-canvas {
-      transition: opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 0.36s cubic-bezier(0.16, 1, 0.3, 1);
     }
     /* Frameless Editorial Phone Stage Deck (Zero Pill-Box Soup, Zero Heavy Blur Readback, Desktop Untouched) */
-    @keyframes mobileNameSheen {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
-    }
     #mobile-stage-deck {
       --m-acc-a: #c8c4d4;
       --m-acc-b: #7b829e;
@@ -783,7 +800,7 @@ modalFxStyle.textContent = `
       flex-wrap: wrap;
       gap: 10px;
     }
-    /* Desktop-Caliber Liquid-Porcelain & Lead-Accent Naming Shader adapted for Horizontal Mobile (Zero filter cost) */
+    /* Desktop-Caliber Liquid-Porcelain & Lead-Accent Naming Shader adapted for Horizontal Mobile (Zero main-thread repaint!) */
     .m-title {
       font-family: "Barlow Condensed", sans-serif;
       font-size: clamp(30px, 8.6vw, 40px);
@@ -794,31 +811,26 @@ modalFxStyle.textContent = `
       background: linear-gradient(
         118deg,
         #dcd7e6 0%,
-        #fbf9f5 28%,
-        var(--m-acc-a) 48%,
-        #ffffff 62%,
-        #cfc9dc 82%,
-        #fbf9f5 100%
+        #fbf9f5 32%,
+        var(--m-acc-a) 54%,
+        #ffffff 74%,
+        #cfc9dc 100%
       );
-      background-size: 240% 100%;
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      animation: mobileNameSheen 8.5s ease-in-out infinite;
     }
     .m-title .m-lead {
       background: linear-gradient(
         135deg,
         #ffffff 0%,
-        var(--m-acc-a) 38%,
-        var(--m-acc-b) 72%,
+        var(--m-acc-a) 42%,
+        var(--m-acc-b) 78%,
         #f7f4ee 100%
       );
-      background-size: 220% 220%;
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      animation: mobileNameSheen 5.5s ease-in-out infinite;
     }
     .m-native {
       font-family: "M PLUS 1", "Zen Kaku Gothic New", sans-serif;
@@ -826,11 +838,9 @@ modalFxStyle.textContent = `
       font-weight: 800;
       letter-spacing: 0.18em;
       background: linear-gradient(125deg, var(--m-acc-a) 0%, #f4efe6 55%, var(--m-acc-b) 100%);
-      background-size: 200% 100%;
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      animation: mobileNameSheen 7s ease-in-out infinite;
     }
     /* Frameless Editorial Underline Tabs (Zero Pill Wrapper) */
     .m-subtabs {
@@ -2885,11 +2895,11 @@ function computeViewportScales() {
   const ultraLowEnd = hwCores <= 4 || devMem <= 4;
   // Soft atmospheric backgrounds cap cleanly (0.55 on phones = ~4x fewer pixels shaded, visually identical soft silk)
   const bgScale = Math.min(rawDpr, portrait ? 0.55 : compact ? 0.78 : 1.0, (portrait ? 580 : compact ? 960 : 1600) / w);
-  // Crisp Retina Live2D resolution on phones (1.65x / up to 1080px wide on flagship & mid-range, 1.35x / 820px on ultra-budget)
+  // Crisp Retina Live2D resolution on phones (1.85x / up to 1180px wide on flagship & mid-range, 1.45x / 880px on ultra-budget)
   const l2dScale = Math.min(
     rawDpr,
-    portrait ? (ultraLowEnd ? 1.35 : 1.65) : compact ? 1.15 : 1.25,
-    (portrait ? (ultraLowEnd ? 820 : 1080) : compact ? 1440 : 2400) / w
+    portrait ? (ultraLowEnd ? 1.45 : 1.85) : compact ? 1.15 : 1.25,
+    (portrait ? (ultraLowEnd ? 880 : 1180) : compact ? 1440 : 2400) / w
   );
   // Crisp UI typography stays readable without blowing mobile fillrate
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
@@ -2916,8 +2926,8 @@ const fxRenderer = new THREE.WebGLRenderer({
   antialias: !isLowPowerDevice,
   powerPreference: 'high-performance'
 });
-fxRenderer.setPixelRatio(uiDpr);
-fxRenderer.setSize(window.innerWidth, window.innerHeight);
+fxRenderer.setPixelRatio(isPortrait ? 1 : uiDpr);
+fxRenderer.setSize(isPortrait ? 1 : window.innerWidth, isPortrait ? 1 : window.innerHeight, !isPortrait);
 fxRenderer.setClearColor(0x000000, 0);
 fxRenderer.autoClear = false;
 if (isPortrait) {
@@ -3721,9 +3731,17 @@ function makeGlyphMaterial(tex: THREE.Texture, side: -1 | 1) {
 // Fixed Compact Top-Right Navigation HUD (Desktop) / Liquid-Obsidian Bottom Pill Dock (Portrait)
 const topRightNav = document.createElement('nav');
 topRightNav.id = 'top-right-nav';
+const navRimClip = document.createElement('span');
+navRimClip.className = 'nav-rim-clip';
+navRimClip.setAttribute('aria-hidden', 'true');
+const navGlassFill = document.createElement('span');
+navGlassFill.className = 'nav-glass-fill';
+navGlassFill.setAttribute('aria-hidden', 'true');
 const navPillGlider = document.createElement('span');
 navPillGlider.className = 'nav-pill-glider';
 navPillGlider.setAttribute('aria-hidden', 'true');
+topRightNav.appendChild(navRimClip);
+topRightNav.appendChild(navGlassFill);
 topRightNav.appendChild(navPillGlider);
 document.body.appendChild(topRightNav);
 
@@ -4644,29 +4662,36 @@ function createChamferedPortraitCard(
     clip.appendChild(k);
   }
 
-  const aura = document.createElement('span');
-  aura.className = 'dn-seal-aura';
-  clip.appendChild(aura);
+  if (activePhase === 'predebut') {
+    const aura = document.createElement('span');
+    aura.className = 'dn-seal-aura';
+    clip.appendChild(aura);
 
-  const makeNeonBand = (cls: string) => {
-    const band = document.createElement('div');
-    band.className = `dn-tape-band ${cls}`;
-    const track = document.createElement('div');
-    track.className = 'dn-tape-track';
-    const phrase = 'SEALED        SEALED        SEALED        SEALED';
-    const s1 = document.createElement('span');
-    s1.textContent = phrase;
-    const s2 = document.createElement('span');
-    s2.textContent = phrase;
-    track.appendChild(s1);
-    track.appendChild(s2);
-    band.appendChild(track);
-    return band;
-  };
+    const makeNeonBand = (cls: string) => {
+      const band = document.createElement('div');
+      band.className = `dn-tape-band ${cls}`;
+      const track = document.createElement('div');
+      track.className = 'dn-tape-track';
+      const phrase = 'SEALED        SEALED        SEALED        SEALED';
+      const s1 = document.createElement('span');
+      s1.textContent = phrase;
+      const s2 = document.createElement('span');
+      s2.textContent = phrase;
+      track.appendChild(s1);
+      track.appendChild(s2);
+      band.appendChild(track);
+      return band;
+    };
 
-  clip.appendChild(makeNeonBand('is-l1'));
-  clip.appendChild(makeNeonBand('is-l2'));
-  clip.appendChild(makeNeonBand('is-l3'));
+    if (isPortrait) {
+      // Single clean centered band on phone Pre-Debut avoids 3x overlapping animated neon marquee layers per card
+      clip.appendChild(makeNeonBand('is-l2'));
+    } else {
+      clip.appendChild(makeNeonBand('is-l1'));
+      clip.appendChild(makeNeonBand('is-l2'));
+      clip.appendChild(makeNeonBand('is-l3'));
+    }
+  }
   btn.appendChild(clip);
 
   const frame = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -4701,13 +4726,24 @@ const duoSwitcherRedraw = () => {
   const partners = getDuoPartners();
   duoNotch.innerHTML = '';
   partners.forEach((tal, idx) => {
-    duoNotch.appendChild(
-      createChamferedPortraitCard(tal, idx === duoActiveIdx, () => {
-        switchDuoStagePartner(idx === 1 ? 1 : 0, false);
-      })
-    );
+    const card = createChamferedPortraitCard(tal, idx === duoActiveIdx, () => {
+      switchDuoStagePartner(idx === 1 ? 1 : 0, false);
+    });
+    card.dataset.duoIdx = String(idx);
+    duoNotch.appendChild(card);
   });
 };
+
+function syncDuoSwitcherActiveInPlace(): void {
+  const cards = duoNotch.querySelectorAll<HTMLButtonElement>('.dn-card');
+  if (cards.length !== 2) {
+    duoSwitcherRedraw();
+    return;
+  }
+  cards.forEach((c) => {
+    c.classList.toggle('is-active', Number(c.dataset.duoIdx) === duoActiveIdx);
+  });
+}
 
 function rebuildDuoSwitcher(): void {
   duoSwitcherRedraw();
@@ -5123,21 +5159,32 @@ const hubRosterRedraw = () => {
     const talIdx = agencyPageStart + slot;
     const tal = resolvedTalents[talIdx];
     if (!tal) continue;
-    agencyRosterBar.appendChild(
-      createChamferedPortraitCard(
-        tal,
-        talIdx === activeTalentIdx,
-        () => {
-          void switchAgencyHubTalent(talIdx);
-        },
-        98,
-        116
-      )
+    const card = createChamferedPortraitCard(
+      tal,
+      talIdx === activeTalentIdx,
+      () => {
+        void switchAgencyHubTalent(talIdx);
+      },
+      98,
+      116
     );
+    card.dataset.talIdx = String(talIdx);
+    agencyRosterBar.appendChild(card);
   }
 
   if (showPagers) agencyRosterBar.appendChild(makeAgencyPagerBtn(1));
 };
+
+function syncAgencyRosterActiveInPlace(): void {
+  const cards = agencyRosterBar.querySelectorAll<HTMLButtonElement>('.dn-card');
+  if (cards.length === 0) {
+    hubRosterRedraw();
+    return;
+  }
+  cards.forEach((c) => {
+    c.classList.toggle('is-active', Number(c.dataset.talIdx) === activeTalentIdx);
+  });
+}
 
 function rebuildAgencyRosterStrip(): void {
   hubRosterRedraw();
@@ -8266,7 +8313,8 @@ function resetFormExpressionsImmediate(): void {
 
 
 function switchDuoStagePartner(nextIdx: 0 | 1, openMemberProfile = false): void {
-  if (activeMode !== 'duo' || duoSwapPhase !== 'idle') return;
+  if (activeMode !== 'duo') return;
+  if (!isPortrait && duoSwapPhase !== 'idle') return;
   if (nextIdx === duoActiveIdx) {
     if (openMemberProfile && duoProfileView !== 'member') {
       duoProfileView = 'member';
@@ -8277,20 +8325,62 @@ function switchDuoStagePartner(nextIdx: 0 | 1, openMemberProfile = false): void 
   }
   stopVoiceCue();
   resetFormExpressionsImmediate();
+  if (openMemberProfile) {
+    duoProfileView = 'member';
+  }
+
+  // On phones, swap instantly with zero 240ms invisible filter stall, zero 680ms lockout, and zero canvas DOM rebuild!
+  if (isPortrait) {
+    duoPendingIdx = null;
+    duoSwapPhase = 'idle';
+    duoActiveIdx = nextIdx;
+    if (primarySlot.model) {
+      primarySlot.model.visible = duoActiveIdx === 0;
+      primarySlot.model.alpha = 1;
+    }
+    if (secondarySlot.model) {
+      secondarySlot.model.visible = duoActiveIdx === 1;
+      secondarySlot.model.alpha = 1;
+    }
+    talentSummonClock = 0.08;
+    syncStageZeroAccent();
+    if (activePhase === 'predebut') bgTimerLayer.redraw();
+    syncDuoSwitcherActiveInPlace();
+    renderMobileDeck();
+    return;
+  }
+
   duoPendingIdx = nextIdx;
   duoSwapPhase = 'out';
   duoSwapTimer = 0;
   transPulse = 0.001;
-  if (openMemberProfile) {
-    duoProfileView = 'member';
-  }
 }
 
 let agencyHubSwapBusy = false;
 
 async function switchAgencyHubTalent(idx: number): Promise<void> {
-  if (idx < 0 || idx >= resolvedTalents.length || agencyHubSwapBusy) return;
+  if (idx < 0 || idx >= resolvedTalents.length) return;
+  if (!isPortrait && agencyHubSwapBusy) return;
   if (idx === activeTalentIdx) return;
+
+  if (isPortrait) {
+    // Instant tactile UI switch on phone: highlight active icon in-place, update deck immediately, cancel stale loads cleanly!
+    activeTalentIdx = idx;
+    activeTalent = resolvedTalents[idx];
+    loadedSchedule = [...(activeTalent.schedule ?? [])];
+    agencyHubSubTab = 'identity';
+    pendingAgencyTab = null;
+    agencyTabPhase = 'idle';
+    syncAgencyRosterActiveInPlace();
+    syncStageZeroAccent();
+    renderMobileDeck();
+    if (activePhase === 'predebut') bgTimerLayer.redraw();
+    agencySwapDissolve = 1.0;
+    await mountModelsForCurrentMode();
+    syncStageZeroAccent();
+    return;
+  }
+
   agencyHubSwapBusy = true;
   try {
     // Smooth silk-vapor dissolve-out of previous model before loading the newly clicked talent
@@ -8311,9 +8401,9 @@ async function switchAgencyHubTalent(idx: number): Promise<void> {
     agencyHubSubTab = 'identity';
     pendingAgencyTab = null;
     agencyTabPhase = 'idle';
-    bgTimerLayer.redraw();
+    if (activePhase === 'predebut') bgTimerLayer.redraw();
     hubTalentsInfoLayer.redraw();
-    hubRosterRedraw();
+    syncAgencyRosterActiveInPlace();
     transPulse = 0.001;
     await mountModelsForCurrentMode();
     agencySwapDissolve = 1.0;
@@ -8339,10 +8429,10 @@ async function enterAgencyTalent(idx: number): Promise<void> {
   transPulse = 0.001;
   heroCycleClock = 0;
 
-  talentUiGroup.visible = true;
+  talentUiGroup.visible = !isPortrait;
   hubUiGroup.visible = false;
   syncStageZeroAccent();
-  bgTimerLayer.redraw();
+  if (activePhase === 'predebut') bgTimerLayer.redraw();
   redrawAllTalentPanels();
 
   await mountModelsForCurrentMode();
@@ -8359,12 +8449,15 @@ async function returnToAgencyRoster(): Promise<void> {
   transPulse = 0.001;
 
   talentUiGroup.visible = false;
-  hubUiGroup.visible = true;
+  hubUiGroup.visible = !isPortrait;
   syncStageZeroAccent();
-  hubTalentsInfoLayer.redraw();
+  if (!isPortrait) {
+    hubTalentsInfoLayer.redraw();
+    videoFaceLayer.redraw();
+  }
   hubRosterRedraw?.();
-  videoFaceLayer.redraw();
   navLayer.redraw();
+  if (isPortrait) renderMobileDeck();
 
   await mountModelsForCurrentMode();
 }
@@ -8805,9 +8898,12 @@ window.addEventListener('resize', () => {
   dpr = nextScales.l2dScale;
   uiDpr = nextScales.uiScale;
   renderer.setPixelRatio(bgDpr);
-  fxRenderer.setPixelRatio(uiDpr);
   renderer.setSize(w, h);
-  fxRenderer.setSize(w, h);
+  fxRenderer.setPixelRatio(nextPortrait ? 1 : uiDpr);
+  fxRenderer.setSize(nextPortrait ? 1 : w, nextPortrait ? 1 : h, !nextPortrait);
+  if (!nextPortrait && agencyRosterBar.offsetHeight > 0) {
+    cachedAgBarH = agencyRosterBar.offsetHeight;
+  }
   (wallMat.uniforms.uResolution.value as THREE.Vector2).set(w * bgDpr, h * bgDpr);
   (duoSplineMat.uniforms.uResolution.value as THREE.Vector2).set(w * bgDpr, h * bgDpr);
   (agencyFxMat.uniforms.uResolution.value as THREE.Vector2).set(w * uiDpr, h * uiDpr);
@@ -8870,6 +8966,13 @@ let mainScanPulse = 0;
 let portraitExpFocusMix = 0;
 let fpsLowAccum = 0;
 let runtimeDowngraded = isLowPowerDevice;
+let lastDuoNotchHidden: boolean | null = null;
+let lastDuoNotchPredebut: boolean | null = null;
+let lastAgBarHidden: boolean | null = null;
+let lastAgBarPredebut: boolean | null = null;
+let lastAgBarPortraitVis: boolean | null = null;
+let lastAgLive2dShown: boolean | null = null;
+let cachedAgBarH = 116;
 
 function easeOutCubic(x: number): number {
   const t = Math.max(0, Math.min(1, x));
@@ -9202,20 +9305,38 @@ function tick(now: number): void {
   let hubStageFizzle = 1.0;
   if (isHubView()) {
     hubStageFizzle = smoothstepJS(0.10, 0.90, hubStageVis[1]);
-    showAgencyLiveModel = hubStageFizzle > 0.01 && Boolean(primarySlot.model);
+    showAgencyLiveModel = (isPortrait ? targetStage === 1 : hubStageFizzle > 0.01) && Boolean(primarySlot.model);
     if (primarySlot.model && mainLayer) {
       if (showAgencyLiveModel) {
         const H = window.innerHeight;
         const W = window.innerWidth;
         const wideDamp = primarySlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / primarySlot.widthAspect) : 1.0;
-        const agZoom = 1.98 * wideDamp;
-        const agX = Math.min(0.76, 0.72 + (1.0 - wideDamp) * 0.10);
-        // Strictly stationary in Y during Agency Hub Stage 1 — zero scroll jerk before fizzling out!
-        const agModelY = THREE.MathUtils.clamp(
-          H * (0.14 - (primarySlot.headTopFrac - 0.20) * agZoom),
-          H * 0.10,
-          H * 0.74
-        );
+        let agX: number;
+        let agModelY: number;
+        let agZoom: number;
+        if (isPortrait) {
+          const pAspect = W / Math.max(1, H);
+          const aspectZoomComp = pAspect > 0.62 ? 1.24 : pAspect > 0.50 ? 1.32 : 1.42;
+          agZoom = aspectZoomComp * wideDamp;
+          agX = 0.50;
+          const baseTopFrac = pAspect > 0.50 ? 0.088 : 0.078;
+          const summonLiftPx = (1.0 - easeOutCubic(Math.min(1, talentSummonClock / 0.42))) * 14;
+          agModelY =
+            THREE.MathUtils.clamp(
+              H * (baseTopFrac - (primarySlot.headTopFrac - 0.20) * agZoom),
+              H * 0.04,
+              H * 0.52
+            ) + summonLiftPx;
+        } else {
+          agZoom = 1.98 * wideDamp;
+          agX = Math.min(0.76, 0.72 + (1.0 - wideDamp) * 0.10);
+          // Strictly stationary in Y during Agency Hub Stage 1 — zero scroll jerk before fizzling out!
+          agModelY = THREE.MathUtils.clamp(
+            H * (0.14 - (primarySlot.headTopFrac - 0.20) * agZoom),
+            H * 0.10,
+            H * 0.74
+          );
+        }
         if (!primarySlot.model.visible) {
           primarySlot.applyOverridesNow?.();
         }
@@ -9224,17 +9345,24 @@ function tick(now: number): void {
         primarySlot.model.alpha = 1.0;
         primarySlot.model.visible = true;
         mainLayer.visible = true;
-        live2dCanvas.style.display = 'block';
-        live2dCanvas.style.opacity = '1';
+        if (lastAgLive2dShown !== true) {
+          lastAgLive2dShown = true;
+          live2dCanvas.style.display = 'block';
+          live2dCanvas.style.opacity = '1';
+        }
         curX = agX;
         curY = agModelY / Math.max(1, H);
       } else {
         primarySlot.model.visible = false;
         mainLayer.visible = false;
-        live2dCanvas.style.display = 'none';
+        if (lastAgLive2dShown !== false) {
+          lastAgLive2dShown = false;
+          live2dCanvas.style.display = 'none';
+        }
       }
     }
   } else {
+    lastAgLive2dShown = null;
     const activeStageSlot =
       activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model ? secondarySlot : primarySlot;
 
@@ -9540,46 +9668,6 @@ function tick(now: number): void {
   wallPtr.x += (pX - wallPtr.x) * (1 - Math.exp(-dt * 4.5));
   wallPtr.y += (pY - wallPtr.y) * (1 - Math.exp(-dt * 4.5));
 
-  // Update Autonomous Full-Frame 3D Obsidian Silk-Waves for AGENCY (zero mouse chase, slow organic drift & color harmony)
-  const agencyArchActive = activeMode === 'agency';
-  agencyArchMat.uniforms.uVis.value = agencyArchActive ? Math.max(s0MetaAppear, agencyIntroPhase * 0.90) : 0.0;
-  if (agencyArchActive) {
-    agencyArchMat.uniforms.uTime.value = elapsed;
-    agencyArchMat.uniforms.uStage.value = smoothStage;
-    agencyArchMat.uniforms.uAudioLevel.value = currentMouthOpen;
-
-    const targetFX = isHubView()
-      ? sampleStageCurve(ARCH_FOCUS_X, smoothStage)
-      : (curX - 0.5) * 4.2;
-    const targetFZ = isHubView()
-      ? sampleStageCurve(ARCH_FOCUS_Z, smoothStage)
-      : -3.6;
-    const focusDamp = 1 - Math.exp(-dt * 1.8);
-    smoothArchFX += (targetFX - smoothArchFX) * focusDamp;
-    smoothArchFZ += (targetFZ - smoothArchFZ) * focusDamp;
-    (agencyArchMat.uniforms.uFocusXZ.value as THREE.Vector2).set(smoothArchFX, smoothArchFZ);
-
-    (agencyArchMat.uniforms.uColA.value as THREE.Color).copy(curAccentA);
-    (agencyArchMat.uniforms.uColB.value as THREE.Color).copy(curAccentB);
-
-    // Slow autonomous breathing camera pan across sections (completely decoupled from mouse!)
-    agencyArchCam.position.x = Math.sin(elapsed * 0.12 + smoothStage * 0.85) * 0.45 + smoothArchFX * 0.08;
-    agencyArchCam.position.y = 2.25 - smoothStage * 0.06 + Math.cos(elapsed * 0.10) * 0.08;
-    agencyArchCam.lookAt(smoothArchFX * 0.10, 0.04, -4.5);
-  }
-
-  // Update Infinite-Resolution Calligraphic Silk-Drapery Field for DUO (hidden in SOLO / AGENCY)
-  const duoSplineActive = activeMode === 'duo' && !isHubView();
-  duoSplineMat.uniforms.uVis.value = duoSplineActive ? s0MetaAppear : 0.0;
-  if (duoSplineActive) {
-    smoothDuoPartnerMix += ((duoActiveIdx === 1 ? 1.0 : 0.0) - smoothDuoPartnerMix) * (1 - Math.exp(-dt * 3.2));
-    duoSplineMat.uniforms.uTime.value = elapsed;
-    duoSplineMat.uniforms.uAudioLevel.value = currentMouthOpen;
-    duoSplineMat.uniforms.uStage.value = smoothStage;
-    duoSplineMat.uniforms.uActivePartner.value = smoothDuoPartnerMix;
-    (duoSplineMat.uniforms.uColA.value as THREE.Color).set(primarySlot.autoAccentA || curAccentA);
-    (duoSplineMat.uniforms.uColB.value as THREE.Color).set(secondarySlot.autoAccentA || curAccentB);
-  }
   wallMat.uniforms.uSiteReady.value = s0MetaAppear;
   wallMat.uniforms.uBgTimerAlpha.value = bgTimerAlpha;
   wallMat.uniforms.uBgTimerBlur.value = bgTimerBlur;
@@ -9588,299 +9676,364 @@ function tick(now: number): void {
   (wallMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
   (wallMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
 
-  pbrPointA.color.copy(curAccentA);
-  pbrPointA.position.set(-1.4, camWorldY + 0.8, 1.8);
-  pbrPointB.color.copy(curAccentB);
-  pbrPointB.position.set(1.4, camWorldY - 0.6, 1.6);
-  pbrKeyLight.position.set(2.2, camWorldY + 2.8, 3.6);
-
   if (isHubView()) {
     for (let idx = 0; idx < 4; idx++) {
       const dist = Math.abs(smoothStage - idx);
       const vis = s0MetaAppear * Math.pow(Math.max(0, 1.0 - dist * 1.25), 1.15);
       hubStageVis[idx] = vis;
     }
-        const halfHNow = Math.tan(THREE.MathUtils.degToRad(BASE_FOV * 0.5)) * uiCam.position.z;
-    const hubFullHNow = Math.min(halfHNow * 1.54, (halfHNow * uiCam.aspect * 1.72) / (1680 / 1140));
-    const baseTitleH = (hubFullHNow / 1140) * 620;
-    const landingY = hubOverviewMesh.position.y + hubFullHNow * (0.5 - 184 / 1140);
-
-    // 1) Bold Readable Opening Subtitles: hold cleanly with the wordmark, then dissolve softly
-    const introRunning = agencyIntroPhase < 0.999 && smoothStage < 0.35;
-    const subDriftZ = lerp(0.18, 0.28, smoothstepJS(0.0, 0.48, agencyIntroPhase));
-    const subVis = introRunning
-      ? smoothstepJS(0.04, 0.20, agencyIntroPhase) * (1.0 - smoothstepJS(0.42, 0.56, agencyIntroPhase))
-      : 0;
-    const subScale = baseTitleH * 1.12;
-    agencyIntroSubMesh.visible = subVis > 0.005;
-    agencyIntroSubMesh.position.set(0, 0, subDriftZ);
-    agencyIntroSubMesh.scale.set(subScale, subScale, 1);
-    agencyIntroSubMat.uniforms.uVis.value = subVis;
-    agencyIntroSubMat.uniforms.uGlow.value = 0.12;
-    agencyIntroSubMat.uniforms.uImpact.value = 0;
-    agencyIntroSubMat.uniforms.uTime.value = elapsed;
-    (agencyIntroSubMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-    (agencyIntroSubMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-
-    // 2) Architectural Wordmark Glide: Holds composed at center -> glides smoothly into permanent Stage 0 header seat
-    const glide = easeInOutCubic(Math.max(0, Math.min(1, (agencyIntroPhase - 0.48) / 0.34)));
-    const heroZ = lerp(lerp(0.18, 0.28, smoothstepJS(0.0, 0.48, agencyIntroPhase)), 0.0, glide);
-    const heroY = lerp(0.0, landingY, glide);
-    const heroSc = baseTitleH * lerp(1.10, 1.0, glide);
-    const heroPose = { x: 0, y: heroY, z: heroZ };
-
-    const stage0TitleVis = Math.pow(Math.max(0, 1.0 - Math.abs(smoothStage) * 1.25), 1.15);
-    const heroVis = smoothstepJS(0.04, 0.20, agencyIntroPhase) * stage0TitleVis;
-
-    agencyHeroTitleMesh.visible = heroVis > 0.005;
-    agencyHeroTitleMesh.position.set(0, heroY, heroZ);
-    agencyHeroTitleMesh.rotation.set(0, 0, 0);
-    agencyHeroTitleMesh.scale.set(heroSc, heroSc, 1);
-    agencyHeroTitleMat.uniforms.uVis.value = heroVis;
-    agencyHeroTitleMat.uniforms.uGlow.value = 0.15;
-    agencyHeroTitleMat.uniforms.uImpact.value = agencyImpactHit;
-    agencyHeroTitleMat.uniforms.uTime.value = elapsed;
-    agencyHeroTitleMat.uniforms.uAirSpeed.value = stageVel;
-    (agencyHeroTitleMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-    (agencyHeroTitleMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-
-    // Keep trailing clones hidden for a crisp, dignified corporate wordmark
-    for (const tr of agencyTitleTrails) {
-      tr.mesh.visible = false;
-    }
-
-    // 3) Close-Range Foreground Anime Portal Ribbons & Impact Slash tracking the sole title's screen UV
-    const showAgencyFx = agencyPortalWarp > 0.004 || agencyImpactHit > 0.004;
-    agencyFxMesh.visible = showAgencyFx;
-    if (showAgencyFx) {
-      uiCam.updateMatrixWorld();
-      const projTitle = new THREE.Vector3(heroPose.x, heroPose.y, heroPose.z).project(uiCam);
-      const titleU = THREE.MathUtils.clamp(projTitle.x * 0.5 + 0.5, 0.15, 0.85);
-      const titleV = THREE.MathUtils.clamp(projTitle.y * 0.5 + 0.5, 0.15, 0.85);
-      (agencyFxMat.uniforms.uTitleUv.value as THREE.Vector2).set(titleU, titleV);
-      agencyFxMat.uniforms.uTime.value = elapsed;
-      agencyFxMat.uniforms.uWarp.value = agencyPortalWarp;
-      agencyFxMat.uniforms.uImpact.value = agencyImpactHit;
-      (agencyFxMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-      (agencyFxMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-    }
-    
-        hubOverviewMesh.visible = hubStageVis[0] > 0.005;
-        hubOverviewMat.uniforms.uVis.value = hubStageVis[0];
-        hubOverviewMat.uniforms.uTime.value = elapsed;
-        hubOverviewMat.uniforms.uAirSpeed.value = stageVel;
-        hubOverviewMat.uniforms.uAirPressure.value = airPressure;
-        hubOverviewMat.uniforms.uAudioLevel.value = currentMouthOpen;
-        for (let i = 0; i < 4; i++) {
-          (hubOverviewMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(hubFeaturedBoxes[i]);
-        }
-        (hubOverviewMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-        (hubOverviewMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);    hubTalentsInfoMesh.visible = hubStageVis[1] > 0.005;
-    hubTalentsInfoMat.uniforms.uVis.value = hubStageVis[1];
-    hubTalentsInfoMat.uniforms.uTabFade.value = agTabFade;
-    hubTalentsInfoMat.uniforms.uTabShiftY.value = agTabShiftY;
-    hubTalentsInfoMat.uniforms.uTime.value = elapsed;
-    hubTalentsInfoMat.uniforms.uAirSpeed.value = stageVel;
-    hubTalentsInfoMat.uniforms.uAirPressure.value = airPressure;
-    hubTalentsInfoMat.uniforms.uAudioLevel.value = currentMouthOpen;
-        for (let i = 0; i < 4; i++) {
-          (hubTalentsInfoMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(agencyFeaturedBoxes[i]);
-        }
-        for (let i = 0; i < 8; i++) {
-          (hubTalentsInfoMat.uniforms.uSealedBoxes.value as THREE.Vector4[])[i].copy(agencySealedBoxes[i]);
-        }
-        (hubTalentsInfoMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-        (hubTalentsInfoMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-
-    hubBroadcastMesh.visible = hubStageVis[2] > 0.005;
-    hubBroadcastMat.uniforms.uVis.value = hubStageVis[2];
-    hubBroadcastMat.uniforms.uTime.value = elapsed;
-    hubBroadcastMat.uniforms.uAirSpeed.value = stageVel;
-    hubBroadcastMat.uniforms.uAirPressure.value = airPressure;
-    hubBroadcastMat.uniforms.uAudioLevel.value = currentMouthOpen;
-    (hubBroadcastMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-    (hubBroadcastMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-
-    hubBroadcastRightMesh.visible = hubStageVis[2] > 0.005;
-    hubBroadcastRightMat.uniforms.uVis.value = hubStageVis[2];
-    hubBroadcastRightMat.uniforms.uTime.value = elapsed;
-    hubBroadcastRightMat.uniforms.uAirSpeed.value = stageVel;
-    hubBroadcastRightMat.uniforms.uAirPressure.value = airPressure;
-    hubBroadcastRightMat.uniforms.uAudioLevel.value = currentMouthOpen;
-    (hubBroadcastRightMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-    (hubBroadcastRightMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-
-    hubOfficialMesh.visible = hubStageVis[3] > 0.005;
-    hubOfficialMat.uniforms.uVis.value = hubStageVis[3];
-    hubOfficialMat.uniforms.uTime.value = elapsed;
-    hubOfficialMat.uniforms.uAirSpeed.value = stageVel;
-    hubOfficialMat.uniforms.uAirPressure.value = airPressure;
-    hubOfficialMat.uniforms.uAudioLevel.value = currentMouthOpen;
-    (hubOfficialMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-    (hubOfficialMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
   }
 
-  const videoActiveWeight = isHubView()
-    ? hubStageVis[2]
-    : activePhase === 'predebut'
-      ? Math.max(stageVis[0], stageVis[1])
-      : stageVis[1];
-
-  pbrVideoBox.visible = videoActiveWeight > 0.05;
-  pbrSlabMaterial.opacity = videoActiveWeight * 0.94;
-  videoShaderMat.uniforms.uOpacity.value = videoActiveWeight;
-  videoShaderMat.uniforms.uTime.value = elapsed;
-  videoShaderMat.uniforms.uHover.value +=
-    ((videoBoxHovered ? 1 : 0) - videoShaderMat.uniforms.uHover.value) * (1 - Math.exp(-dt * 10));
-  (videoShaderMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-  (videoShaderMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-
-  const isRightVideo = isHubView() || (activePhase === 'predebut' && smoothStage < 1.5);
-  const videoBaseX = isHubView() ? hubVideoX : isRightVideo ? videoRightX : videoLeftX;
-  const videoBaseY = isHubView() ? hubVideoY : isRightVideo ? videoRightY : videoLeftY;
-  const videoScale = isPortrait ? (isHubView() ? 0.76 : 0.68) : isHubView() ? 1.24 : 1.0;
-  pbrVideoBox.scale.set(videoScale, videoScale, videoScale);
-  pbrVideoBox.position.set(videoBaseX, videoBaseY + Math.sin(elapsed * 0.9) * 0.006, 0.10);
-  pbrVideoBox.rotation.set(
-    0.03 - wallPtr.y * 0.035,
-    (isPortrait ? 0 : isRightVideo ? -0.13 : 0.13) + wallPtr.x * 0.045,
-    0
-  );
-
-  // 2nd Live2D Closeup Render (Desktop/Landscape only — Portrait targets the main Live2D render directly!)
-  const formSlot = getActiveFormSlot();
-  const currentSlot = formSlot;
-  const onFormStage = !isHubView() && targetStage === 1 && activePhase === 'live';
-  const allowCloseupRender = !isPortrait;
-  const desiredCloseupKey = allowCloseupRender ? getCloseupSlotKey(formSlot) : '';
-  if (allowCloseupRender && onFormStage && modelReady && desiredCloseupKey && closeupBoundKey !== desiredCloseupKey && closeupInFlightKey !== desiredCloseupKey) {
-    void ensureCloseupModelLoaded(formSlot);
+  // State-diffed DOM visibility sync (zero per-frame style writes or forced offsetWidth/offsetHeight layout thrashing!)
+  const nextDuoHidden = !(activeMode === 'duo' && !isHubView());
+  const isPredebutNow = activePhase === 'predebut';
+  if (lastDuoNotchHidden !== nextDuoHidden) {
+    lastDuoNotchHidden = nextDuoHidden;
+    duoNotch.hidden = nextDuoHidden;
   }
-  const hasActiveExp = onFormStage && formSlot.activeExpSet.size > 0;
-  const targetCloseupVis = allowCloseupRender && hasActiveExp ? Math.max(0.0, Math.min(1.0, stageVis[0])) : 0;
-  const visRate = hasActiveExp ? 7.0 : 18.0;
-  closeupVis += (targetCloseupVis - closeupVis) * (1 - Math.exp(-dt * visRate));
+  if (lastDuoNotchPredebut !== isPredebutNow) {
+    lastDuoNotchPredebut = isPredebutNow;
+    duoNotch.classList.toggle('is-predebut', isPredebutNow);
+  }
 
-  if (hasActiveExp) {
-    closeupSummon = Math.min(1.0, closeupSummon + dt * 1.15);
+  const agBarOpacity = isHubView() ? (isPortrait ? (targetStage === 1 ? 1 : 0) : smoothstepJS(0.08, 0.85, hubStageVis[1])) : 0;
+  const showAgBar = agBarOpacity > 0.01;
+  if (showAgBar && agencyRosterBar.childElementCount === 0) {
+    hubRosterRedraw();
+  }
+  if (lastAgBarHidden !== !showAgBar) {
+    lastAgBarHidden = !showAgBar;
+    agencyRosterBar.hidden = !showAgBar;
+  }
+  if (lastAgBarPredebut !== isPredebutNow) {
+    lastAgBarPredebut = isPredebutNow;
+    agencyRosterBar.classList.toggle('is-predebut', isPredebutNow);
+  }
+
+  if (isPortrait) {
+    // Fixed CSS-positioned roster strip on phones: ZERO offsetWidth/offsetHeight reads, ZERO per-frame transform writes!
+    if (lastAgBarPortraitVis !== showAgBar) {
+      lastAgBarPortraitVis = showAgBar;
+      agencyRosterBar.style.opacity = showAgBar ? '1' : '0';
+      agencyRosterBar.style.pointerEvents = showAgBar ? 'auto' : 'none';
+    }
+    hubUiGroup.visible = false;
+    talentUiGroup.visible = false;
   } else {
-    closeupSummon = Math.max(0.0, closeupSummon - dt * 4.5);
-  }
+    lastAgBarPortraitVis = null;
+    // Update Autonomous Full-Frame 3D Obsidian Silk-Waves for AGENCY (Desktop only)
+    const agencyArchActive = activeMode === 'agency';
+    agencyArchMat.uniforms.uVis.value = agencyArchActive ? Math.max(s0MetaAppear, agencyIntroPhase * 0.90) : 0.0;
+    if (agencyArchActive) {
+      agencyArchMat.uniforms.uTime.value = elapsed;
+      agencyArchMat.uniforms.uStage.value = smoothStage;
+      agencyArchMat.uniforms.uAudioLevel.value = currentMouthOpen;
 
-  if (closeupModel && modelReady) {
-    const cfu = closeupFilter.resources.closeupUniforms.uniforms as {
-      uTime: number;
-      uAlpha: number;
-      uSummon: number;
-      uMorphVeil: number;
-      uCancelWave: number;
-      uRimColor: Float32Array;
-      uAccentB: Float32Array;
-    };
-    cfu.uTime = elapsed;
-    cfu.uAlpha = closeupVis;
-    cfu.uSummon = easeOutCubic(closeupSummon);
-    cfu.uMorphVeil = closeupMorphVeil;
-    cfu.uCancelWave = closeupCancelWave;
-    cfu.uRimColor[0] = curAccentA.r;
-    cfu.uRimColor[1] = curAccentA.g;
-    cfu.uRimColor[2] = curAccentA.b;
-    cfu.uAccentB[0] = curAccentB.r;
-    cfu.uAccentB[1] = curAccentB.g;
-    cfu.uAccentB[2] = curAccentB.b;
+      const targetFX = isHubView()
+        ? sampleStageCurve(ARCH_FOCUS_X, smoothStage)
+        : (curX - 0.5) * 4.2;
+      const targetFZ = isHubView()
+        ? sampleStageCurve(ARCH_FOCUS_Z, smoothStage)
+        : -3.6;
+      const focusDamp = 1 - Math.exp(-dt * 1.8);
+      smoothArchFX += (targetFX - smoothArchFX) * focusDamp;
+      smoothArchFZ += (targetFZ - smoothArchFZ) * focusDamp;
+      (agencyArchMat.uniforms.uFocusXZ.value as THREE.Vector2).set(smoothArchFX, smoothArchFZ);
 
-    if (closeupVis > 0.02 && closeupSummon > 0.01) {
-      const targetId = currentSlot.expRegionMap.has(currentSlot.lastToggledExpId)
-        ? currentSlot.lastToggledExpId
-        : [...currentSlot.activeExpSet][currentSlot.activeExpSet.size - 1];
-      const reg = currentSlot.expRegionMap.get(targetId) ?? {
-        lx0: -220,
-        ly0: -340,
-        lx1: 220,
-        ly1: 60,
-        cxLocal: 0,
-        cyLocal: -220,
-        spanLocal: 320,
-        area: 440 * 400
-      };
+      (agencyArchMat.uniforms.uColA.value as THREE.Color).copy(curAccentA);
+      (agencyArchMat.uniforms.uColB.value as THREE.Color).copy(curAccentB);
 
-      if (!previewFocusInitialized) {
-        smoothFocusLX = reg.cxLocal;
-        smoothFocusLY = reg.cyLocal;
-        smoothFocusSpan = reg.spanLocal;
-        previewFocusInitialized = true;
-      } else {
-        const damp = 1 - Math.exp(-dt * 6.0);
-        smoothFocusLX += (reg.cxLocal - smoothFocusLX) * damp;
-        smoothFocusLY += (reg.cyLocal - smoothFocusLY) * damp;
-        smoothFocusSpan += (reg.spanLocal - smoothFocusSpan) * damp;
+      // Slow autonomous breathing camera pan across sections (completely decoupled from mouse!)
+      agencyArchCam.position.x = Math.sin(elapsed * 0.12 + smoothStage * 0.85) * 0.45 + smoothArchFX * 0.08;
+      agencyArchCam.position.y = 2.25 - smoothStage * 0.06 + Math.cos(elapsed * 0.10) * 0.08;
+      agencyArchCam.lookAt(smoothArchFX * 0.10, 0.04, -4.5);
+    }
+
+    // Update Infinite-Resolution Calligraphic Silk-Drapery Field for DUO (Desktop only)
+    const duoSplineActive = activeMode === 'duo' && !isHubView();
+    duoSplineMat.uniforms.uVis.value = duoSplineActive ? s0MetaAppear : 0.0;
+    if (duoSplineActive) {
+      smoothDuoPartnerMix += ((duoActiveIdx === 1 ? 1.0 : 0.0) - smoothDuoPartnerMix) * (1 - Math.exp(-dt * 3.2));
+      duoSplineMat.uniforms.uTime.value = elapsed;
+      duoSplineMat.uniforms.uAudioLevel.value = currentMouthOpen;
+      duoSplineMat.uniforms.uStage.value = smoothStage;
+      duoSplineMat.uniforms.uActivePartner.value = smoothDuoPartnerMix;
+      (duoSplineMat.uniforms.uColA.value as THREE.Color).set(primarySlot.autoAccentA || curAccentA);
+      (duoSplineMat.uniforms.uColB.value as THREE.Color).set(secondarySlot.autoAccentA || curAccentB);
+    }
+
+    pbrPointA.color.copy(curAccentA);
+    pbrPointA.position.set(-1.4, camWorldY + 0.8, 1.8);
+    pbrPointB.color.copy(curAccentB);
+    pbrPointB.position.set(1.4, camWorldY - 0.6, 1.6);
+    pbrKeyLight.position.set(2.2, camWorldY + 2.8, 3.6);
+
+    if (isHubView()) {
+      const halfHNow = Math.tan(THREE.MathUtils.degToRad(BASE_FOV * 0.5)) * uiCam.position.z;
+      const hubFullHNow = Math.min(halfHNow * 1.54, (halfHNow * uiCam.aspect * 1.72) / (1680 / 1140));
+      const baseTitleH = (hubFullHNow / 1140) * 620;
+      const landingY = hubOverviewMesh.position.y + hubFullHNow * (0.5 - 184 / 1140);
+
+      // 1) Bold Readable Opening Subtitles: hold cleanly with the wordmark, then dissolve softly
+      const introRunning = agencyIntroPhase < 0.999 && smoothStage < 0.35;
+      const subDriftZ = lerp(0.18, 0.28, smoothstepJS(0.0, 0.48, agencyIntroPhase));
+      const subVis = introRunning
+        ? smoothstepJS(0.04, 0.20, agencyIntroPhase) * (1.0 - smoothstepJS(0.42, 0.56, agencyIntroPhase))
+        : 0;
+      const subScale = baseTitleH * 1.12;
+      agencyIntroSubMesh.visible = subVis > 0.005;
+      agencyIntroSubMesh.position.set(0, 0, subDriftZ);
+      agencyIntroSubMesh.scale.set(subScale, subScale, 1);
+      agencyIntroSubMat.uniforms.uVis.value = subVis;
+      agencyIntroSubMat.uniforms.uGlow.value = 0.12;
+      agencyIntroSubMat.uniforms.uImpact.value = 0;
+      agencyIntroSubMat.uniforms.uTime.value = elapsed;
+      (agencyIntroSubMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (agencyIntroSubMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+      // 2) Architectural Wordmark Glide: Holds composed at center -> glides smoothly into permanent Stage 0 header seat
+      const glide = easeInOutCubic(Math.max(0, Math.min(1, (agencyIntroPhase - 0.48) / 0.34)));
+      const heroZ = lerp(lerp(0.18, 0.28, smoothstepJS(0.0, 0.48, agencyIntroPhase)), 0.0, glide);
+      const heroY = lerp(0.0, landingY, glide);
+      const heroSc = baseTitleH * lerp(1.10, 1.0, glide);
+      const heroPose = { x: 0, y: heroY, z: heroZ };
+
+      const stage0TitleVis = Math.pow(Math.max(0, 1.0 - Math.abs(smoothStage) * 1.25), 1.15);
+      const heroVis = smoothstepJS(0.04, 0.20, agencyIntroPhase) * stage0TitleVis;
+
+      agencyHeroTitleMesh.visible = heroVis > 0.005;
+      agencyHeroTitleMesh.position.set(0, heroY, heroZ);
+      agencyHeroTitleMesh.rotation.set(0, 0, 0);
+      agencyHeroTitleMesh.scale.set(heroSc, heroSc, 1);
+      agencyHeroTitleMat.uniforms.uVis.value = heroVis;
+      agencyHeroTitleMat.uniforms.uGlow.value = 0.15;
+      agencyHeroTitleMat.uniforms.uImpact.value = agencyImpactHit;
+      agencyHeroTitleMat.uniforms.uTime.value = elapsed;
+      agencyHeroTitleMat.uniforms.uAirSpeed.value = stageVel;
+      (agencyHeroTitleMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (agencyHeroTitleMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+      for (const tr of agencyTitleTrails) {
+        tr.mesh.visible = false;
       }
 
-      // Ultrawide-safe closeup width keeps 720p, 1080p, 2K, 4K, and 21:9 framed identically
-      const refStageW = Math.min(window.innerWidth, window.innerHeight * 1.85);
-      const targetScreenX = window.innerWidth * 0.5 - refStageW * 0.325;
-      const targetScreenY = window.innerHeight * 0.50;
-      const zoomScale = Math.min(
-        formSlot.baseScale * 3.05,
-        Math.max(formSlot.baseScale * 1.72, (refStageW * 0.285) / Math.max(230, smoothFocusSpan))
-      );
+      const showAgencyFx = agencyPortalWarp > 0.004 || agencyImpactHit > 0.004;
+      agencyFxMesh.visible = showAgencyFx;
+      if (showAgencyFx) {
+        uiCam.updateMatrixWorld();
+        const projTitle = new THREE.Vector3(heroPose.x, heroPose.y, heroPose.z).project(uiCam);
+        const titleU = THREE.MathUtils.clamp(projTitle.x * 0.5 + 0.5, 0.15, 0.85);
+        const titleV = THREE.MathUtils.clamp(projTitle.y * 0.5 + 0.5, 0.15, 0.85);
+        (agencyFxMat.uniforms.uTitleUv.value as THREE.Vector2).set(titleU, titleV);
+        agencyFxMat.uniforms.uTime.value = elapsed;
+        agencyFxMat.uniforms.uWarp.value = agencyPortalWarp;
+        agencyFxMat.uniforms.uImpact.value = agencyImpactHit;
+        (agencyFxMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+        (agencyFxMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+      }
 
-      closeupModel.scale.set(zoomScale);
-      closeupModel.position.set(
-        targetScreenX - smoothFocusLX * zoomScale,
-        targetScreenY - smoothFocusLY * zoomScale
-      );
-      closeupModel.visible = true;
-      if (closeupLayer) closeupLayer.visible = true;
+      hubOverviewMesh.visible = hubStageVis[0] > 0.005;
+      hubOverviewMat.uniforms.uVis.value = hubStageVis[0];
+      hubOverviewMat.uniforms.uTime.value = elapsed;
+      hubOverviewMat.uniforms.uAirSpeed.value = stageVel;
+      hubOverviewMat.uniforms.uAirPressure.value = airPressure;
+      hubOverviewMat.uniforms.uAudioLevel.value = currentMouthOpen;
+      for (let i = 0; i < 4; i++) {
+        (hubOverviewMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(hubFeaturedBoxes[i]);
+      }
+      (hubOverviewMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (hubOverviewMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+      hubTalentsInfoMesh.visible = hubStageVis[1] > 0.005;
+      hubTalentsInfoMat.uniforms.uVis.value = hubStageVis[1];
+      hubTalentsInfoMat.uniforms.uTabFade.value = agTabFade;
+      hubTalentsInfoMat.uniforms.uTabShiftY.value = agTabShiftY;
+      hubTalentsInfoMat.uniforms.uTime.value = elapsed;
+      hubTalentsInfoMat.uniforms.uAirSpeed.value = stageVel;
+      hubTalentsInfoMat.uniforms.uAirPressure.value = airPressure;
+      hubTalentsInfoMat.uniforms.uAudioLevel.value = currentMouthOpen;
+      for (let i = 0; i < 4; i++) {
+        (hubTalentsInfoMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(agencyFeaturedBoxes[i]);
+      }
+      for (let i = 0; i < 8; i++) {
+        (hubTalentsInfoMat.uniforms.uSealedBoxes.value as THREE.Vector4[])[i].copy(agencySealedBoxes[i]);
+      }
+      (hubTalentsInfoMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (hubTalentsInfoMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+      hubBroadcastMesh.visible = hubStageVis[2] > 0.005;
+      hubBroadcastMat.uniforms.uVis.value = hubStageVis[2];
+      hubBroadcastMat.uniforms.uTime.value = elapsed;
+      hubBroadcastMat.uniforms.uAirSpeed.value = stageVel;
+      hubBroadcastMat.uniforms.uAirPressure.value = airPressure;
+      hubBroadcastMat.uniforms.uAudioLevel.value = currentMouthOpen;
+      (hubBroadcastMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (hubBroadcastMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+      hubBroadcastRightMesh.visible = hubStageVis[2] > 0.005;
+      hubBroadcastRightMat.uniforms.uVis.value = hubStageVis[2];
+      hubBroadcastRightMat.uniforms.uTime.value = elapsed;
+      hubBroadcastRightMat.uniforms.uAirSpeed.value = stageVel;
+      hubBroadcastRightMat.uniforms.uAirPressure.value = airPressure;
+      hubBroadcastRightMat.uniforms.uAudioLevel.value = currentMouthOpen;
+      (hubBroadcastRightMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (hubBroadcastRightMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+      hubOfficialMesh.visible = hubStageVis[3] > 0.005;
+      hubOfficialMat.uniforms.uVis.value = hubStageVis[3];
+      hubOfficialMat.uniforms.uTime.value = elapsed;
+      hubOfficialMat.uniforms.uAirSpeed.value = stageVel;
+      hubOfficialMat.uniforms.uAirPressure.value = airPressure;
+      hubOfficialMat.uniforms.uAudioLevel.value = currentMouthOpen;
+      (hubOfficialMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (hubOfficialMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+    }
+
+    const videoActiveWeight = isHubView()
+      ? hubStageVis[2]
+      : activePhase === 'predebut'
+        ? Math.max(stageVis[0], stageVis[1])
+        : stageVis[1];
+
+    pbrVideoBox.visible = videoActiveWeight > 0.05;
+    pbrSlabMaterial.opacity = videoActiveWeight * 0.94;
+    videoShaderMat.uniforms.uOpacity.value = videoActiveWeight;
+    videoShaderMat.uniforms.uTime.value = elapsed;
+    videoShaderMat.uniforms.uHover.value +=
+      ((videoBoxHovered ? 1 : 0) - videoShaderMat.uniforms.uHover.value) * (1 - Math.exp(-dt * 10));
+    (videoShaderMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (videoShaderMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    const isRightVideo = isHubView() || (activePhase === 'predebut' && smoothStage < 1.5);
+    const videoBaseX = isHubView() ? hubVideoX : isRightVideo ? videoRightX : videoLeftX;
+    const videoBaseY = isHubView() ? hubVideoY : isRightVideo ? videoRightY : videoLeftY;
+    const videoScale = isHubView() ? 1.24 : 1.0;
+    pbrVideoBox.scale.set(videoScale, videoScale, videoScale);
+    pbrVideoBox.position.set(videoBaseX, videoBaseY + Math.sin(elapsed * 0.9) * 0.006, 0.10);
+    pbrVideoBox.rotation.set(
+      0.03 - wallPtr.y * 0.035,
+      (isRightVideo ? -0.13 : 0.13) + wallPtr.x * 0.045,
+      0
+    );
+
+    // 2nd Live2D Closeup Render (Desktop/Landscape only)
+    const formSlot = getActiveFormSlot();
+    const currentSlot = formSlot;
+    const onFormStage = !isHubView() && targetStage === 1 && activePhase === 'live';
+    const desiredCloseupKey = getCloseupSlotKey(formSlot);
+    if (onFormStage && modelReady && desiredCloseupKey && closeupBoundKey !== desiredCloseupKey && closeupInFlightKey !== desiredCloseupKey) {
+      void ensureCloseupModelLoaded(formSlot);
+    }
+    const hasActiveExp = onFormStage && formSlot.activeExpSet.size > 0;
+    const targetCloseupVis = hasActiveExp ? Math.max(0.0, Math.min(1.0, stageVis[0])) : 0;
+    const visRate = hasActiveExp ? 7.0 : 18.0;
+    closeupVis += (targetCloseupVis - closeupVis) * (1 - Math.exp(-dt * visRate));
+
+    if (hasActiveExp) {
+      closeupSummon = Math.min(1.0, closeupSummon + dt * 1.15);
     } else {
-      closeupModel.visible = false;
-      if (closeupLayer) closeupLayer.visible = false;
-      previewFocusInitialized = false;
+      closeupSummon = Math.max(0.0, closeupSummon - dt * 4.5);
     }
-  }
 
-  if (!isHubView()) {
-    agencyFxMesh.visible = false;
-  }
-  // Foreground smoke is strictly the opening veil curtain — turns completely off once the site opens!
-  smokeInstanced.visible = openingSmokeVeil > 0.004;
-  if (smokeInstanced.visible) {
-    smokeInstanced.count = 8;
-    smokeMat.uniforms.uTime.value = elapsed;
-    smokeMat.uniforms.uOpeningVeil.value = openingSmokeVeil;
-    smokeMat.uniforms.uStage.value = smoothStage;
-    smokeMat.uniforms.uAirPressure.value = activeMode === 'agency' ? 0 : airPressure;
-    smokeMat.uniforms.uPortalWarp.value = agencyPortalWarp;
-    smokeMat.uniforms.uIsAgency.value = activeMode === 'agency' ? 1.0 : 0.0;
-    (smokeMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-    (smokeMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-  }
+    if (closeupModel && modelReady) {
+      const cfu = closeupFilter.resources.closeupUniforms.uniforms as {
+        uTime: number;
+        uAlpha: number;
+        uSummon: number;
+        uMorphVeil: number;
+        uCancelWave: number;
+        uRimColor: Float32Array;
+        uAccentB: Float32Array;
+      };
+      cfu.uTime = elapsed;
+      cfu.uAlpha = closeupVis;
+      cfu.uSummon = easeOutCubic(closeupSummon);
+      cfu.uMorphVeil = closeupMorphVeil;
+      cfu.uCancelWave = closeupCancelWave;
+      cfu.uRimColor[0] = curAccentA.r;
+      cfu.uRimColor[1] = curAccentA.g;
+      cfu.uRimColor[2] = curAccentA.b;
+      cfu.uAccentB[0] = curAccentB.r;
+      cfu.uAccentB[1] = curAccentB.g;
+      cfu.uAccentB[2] = curAccentB.b;
 
-  // Persistent ambient velvet smoke renders cleanly BEHIND models & text (smooth periodic drift, zero teleport!)
-  const bgSmokeVis = smoothstepJS(0.15, 0.90, 1.0 - openingSmokeVeil);
-  bgSmokeMat.uniforms.uVis.value = bgSmokeVis;
-  if (bgSmokeVis > 0.004) {
-    bgSmokeMat.uniforms.uTime.value = elapsed;
-    bgSmokeMat.uniforms.uStage.value = smoothStage;
-    bgSmokeMat.uniforms.uIsAgency.value = activeMode === 'agency' ? 1.0 : 0.0;
-    (bgSmokeMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-    (bgSmokeMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-  }
+      if (closeupVis > 0.02 && closeupSummon > 0.01) {
+        const targetId = currentSlot.expRegionMap.has(currentSlot.lastToggledExpId)
+          ? currentSlot.lastToggledExpId
+          : [...currentSlot.activeExpSet][currentSlot.activeExpSet.size - 1];
+        const reg = currentSlot.expRegionMap.get(targetId) ?? {
+          lx0: -220,
+          ly0: -340,
+          lx1: 220,
+          ly1: 60,
+          cxLocal: 0,
+          cyLocal: -220,
+          spanLocal: 320,
+          area: 440 * 400
+        };
 
-  const s0ExitMask = Math.pow(Math.max(0, 1.0 - smoothStage * 1.35), 1.2);
+        if (!previewFocusInitialized) {
+          smoothFocusLX = reg.cxLocal;
+          smoothFocusLY = reg.cyLocal;
+          smoothFocusSpan = reg.spanLocal;
+          previewFocusInitialized = true;
+        } else {
+          const damp = 1 - Math.exp(-dt * 6.0);
+          smoothFocusLX += (reg.cxLocal - smoothFocusLX) * damp;
+          smoothFocusLY += (reg.cyLocal - smoothFocusLY) * damp;
+          smoothFocusSpan += (reg.spanLocal - smoothFocusSpan) * damp;
+        }
 
-  // Keep #duo-notch, #agency-roster-bar, and hub/talent groups strictly synced
-    duoNotch.hidden = !(activeMode === 'duo' && !isHubView());
-    duoNotch.classList.toggle('is-predebut', activePhase === 'predebut');
-    // Anchor #agency-roster-bar physically to Stage 1 (TALENTS) in 3D space so it scrolls smoothly
-    // directly above "OFFICIAL TALENT / LING SHI" as one cohesive section (never screen-locked!)
-    const agBarOpacity = isHubView() ? smoothstepJS(0.08, 0.85, hubStageVis[1]) : 0;
-    const showAgBar = agBarOpacity > 0.01;
-    if (showAgBar && agencyRosterBar.childElementCount === 0) {
-      hubRosterRedraw();
+        const refStageW = Math.min(window.innerWidth, window.innerHeight * 1.85);
+        const targetScreenX = window.innerWidth * 0.5 - refStageW * 0.325;
+        const targetScreenY = window.innerHeight * 0.50;
+        const zoomScale = Math.min(
+          formSlot.baseScale * 3.05,
+          Math.max(formSlot.baseScale * 1.72, (refStageW * 0.285) / Math.max(230, smoothFocusSpan))
+        );
+
+        closeupModel.scale.set(zoomScale);
+        closeupModel.position.set(
+          targetScreenX - smoothFocusLX * zoomScale,
+          targetScreenY - smoothFocusLY * zoomScale
+        );
+        closeupModel.visible = true;
+        if (closeupLayer) closeupLayer.visible = true;
+      } else {
+        closeupModel.visible = false;
+        if (closeupLayer) closeupLayer.visible = false;
+        previewFocusInitialized = false;
+      }
     }
-    agencyRosterBar.hidden = !showAgBar;
-    agencyRosterBar.classList.toggle('is-predebut', activePhase === 'predebut');
+
+    if (!isHubView()) {
+      agencyFxMesh.visible = false;
+    }
+    smokeInstanced.visible = openingSmokeVeil > 0.004;
+    if (smokeInstanced.visible) {
+      smokeInstanced.count = 8;
+      smokeMat.uniforms.uTime.value = elapsed;
+      smokeMat.uniforms.uOpeningVeil.value = openingSmokeVeil;
+      smokeMat.uniforms.uStage.value = smoothStage;
+      smokeMat.uniforms.uAirPressure.value = activeMode === 'agency' ? 0 : airPressure;
+      smokeMat.uniforms.uPortalWarp.value = agencyPortalWarp;
+      smokeMat.uniforms.uIsAgency.value = activeMode === 'agency' ? 1.0 : 0.0;
+      (smokeMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (smokeMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+    }
+
+    const bgSmokeVis = smoothstepJS(0.15, 0.90, 1.0 - openingSmokeVeil);
+    bgSmokeMat.uniforms.uVis.value = bgSmokeVis;
+    if (bgSmokeVis > 0.004) {
+      bgSmokeMat.uniforms.uTime.value = elapsed;
+      bgSmokeMat.uniforms.uStage.value = smoothStage;
+      bgSmokeMat.uniforms.uIsAgency.value = activeMode === 'agency' ? 1.0 : 0.0;
+      (bgSmokeMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (bgSmokeMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+    }
+
+    const s0ExitMask = Math.pow(Math.max(0, 1.0 - smoothStage * 1.35), 1.2);
+
     if (showAgBar) {
       uiCam.updateMatrixWorld();
       const agInfoH = hubTalentsInfoMesh.scale.y;
@@ -9890,198 +10043,194 @@ function tick(now: number): void {
       const proj = new THREE.Vector3(anchorWorldX, anchorWorldY, 0).project(uiCam);
       const screenX = (proj.x * 0.5 + 0.5) * window.innerWidth;
       const screenY = (0.5 - proj.y * 0.5) * window.innerHeight;
-      const barW = agencyRosterBar.offsetWidth || 240;
-      const barH = agencyRosterBar.offsetHeight || 116;
-      const gapPx = isPortrait ? 10 : Math.max(18, Math.round(window.innerHeight * 0.028));
-      const finalBarX = isPortrait ? Math.round((window.innerWidth - barW) * 0.5) : Math.round(screenX);
-      agencyRosterBar.style.transform = `translate3d(${finalBarX}px, ${Math.round(screenY - barH - gapPx)}px, 0)`;
+      const gapPx = Math.max(18, Math.round(window.innerHeight * 0.028));
+      agencyRosterBar.style.transform = `translate3d(${Math.round(screenX)}px, ${Math.round(screenY - cachedAgBarH - gapPx)}px, 0)`;
       agencyRosterBar.style.opacity = agBarOpacity.toFixed(3);
       agencyRosterBar.style.pointerEvents = agBarOpacity > 0.5 ? 'auto' : 'none';
     } else {
       agencyRosterBar.style.opacity = '0';
       agencyRosterBar.style.pointerEvents = 'none';
     }
-    hubUiGroup.visible = !isPortrait && isHubView();
-    talentUiGroup.visible = !isPortrait && !isHubView();
+    hubUiGroup.visible = isHubView();
+    talentUiGroup.visible = !isHubView();
 
-  introLabelMesh.visible = introLabelVis > 0.005;
-  introLabelMat.uniforms.uTime.value = elapsed;
-  introLabelMat.uniforms.uVis.value = introLabelVis;
-  introLabelMat.uniforms.uAirSpeed.value = stageVel;
-  introLabelMat.uniforms.uAudioLevel.value = currentMouthOpen;
-  (introLabelMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-  (introLabelMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+    introLabelMesh.visible = introLabelVis > 0.005;
+    introLabelMat.uniforms.uTime.value = elapsed;
+    introLabelMat.uniforms.uVis.value = introLabelVis;
+    introLabelMat.uniforms.uAirSpeed.value = stageVel;
+    introLabelMat.uniforms.uAudioLevel.value = currentMouthOpen;
+    (introLabelMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (introLabelMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
 
-  // Strictly sequential, zero-overlap name cycle (fade-out -> clean breath gap -> fade-in)
-  let enReveal = 0.0;
-  let memberEnReveal = 0.0;
-  let jpReveal = 0.0;
+    let enReveal = 0.0;
+    let memberEnReveal = 0.0;
+    let jpReveal = 0.0;
 
-  if (introClock <= 4.2 || s0ExitMask <= 0.12) {
-    enReveal = 1.0;
-  } else if (activeMode === 'duo' && duoMemberGlyphs.length > 0) {
-    const seg = 7.75; // 5.50s hold + 2.25s sequential transition
-    const cycle = heroCycleClock % (seg * 3);
-    if (cycle < 5.5) {
+    if (introClock <= 4.2 || s0ExitMask <= 0.12) {
       enReveal = 1.0;
-    } else if (cycle < seg) {
-      const t = (cycle - 5.5) / 2.25;
-      enReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
-      memberEnReveal = smoothstepJS(0.56, 1.0, t);
-    } else if (cycle < seg + 5.5) {
-      memberEnReveal = 1.0;
-    } else if (cycle < seg * 2) {
-      const t = (cycle - (seg + 5.5)) / 2.25;
-      memberEnReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
-      jpReveal = smoothstepJS(0.56, 1.0, t);
-    } else if (cycle < seg * 2 + 5.5) {
-      jpReveal = 1.0;
-    } else {
-      const t = (cycle - (seg * 2 + 5.5)) / 2.25;
-      jpReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
-      enReveal = smoothstepJS(0.56, 1.0, t);
-    }
-  } else {
-    const seg = 7.75;
-    const cycle = heroCycleClock % (seg * 2);
-    if (cycle < 5.5) {
-      enReveal = 1.0;
-    } else if (cycle < seg) {
-      const t = (cycle - 5.5) / 2.25;
-      enReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
-      jpReveal = smoothstepJS(0.56, 1.0, t);
-    } else if (cycle < seg + 5.5) {
-      jpReveal = 1.0;
-    } else {
-      const t = (cycle - (seg + 5.5)) / 2.25;
-      jpReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
-      enReveal = smoothstepJS(0.56, 1.0, t);
-    }
-  }
-
-  // First-letter signature colors: Duo Unit combines Partner A (top) + Partner B (bottom)
-  const activeSlotRef =
-    activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model ? secondarySlot : primarySlot;
-  const unitLeadA = activeMode === 'duo' ? primarySlot.autoAccentA : activeSlotRef.autoAccentA;
-  const unitLeadB = activeMode === 'duo' ? secondarySlot.autoAccentA : activeSlotRef.autoAccentB;
-  const memberLeadA = activeSlotRef.autoAccentA;
-  const memberLeadB = activeSlotRef.autoAccentB;
-
-  morphGlyphs.forEach((mg, idx) => {
-    const stagger = idx * 0.055;
-    const localM = easeInOutQuart((morphRaw - stagger) / 0.72);
-    const mPeak = Math.sin(localM * Math.PI);
-
-    const basePx = lerp(mg.introPos.x, mg.s0Pos.x, localM);
-    const basePy = lerp(mg.introPos.y, mg.s0Pos.y, localM);
-    const arcZ = mPeak * 0.42;
-    const sc = lerp(mg.introScale, mg.s0Scale, localM);
-
-    const mgVis = glyphAppear * s0ExitMask;
-    mg.mesh.visible = mgVis > 0.005 && enReveal > 0.005;
-    mg.mesh.position.set(basePx, basePy, arcZ);
-    mg.mesh.rotation.y = mPeak * 1.15;
-    mg.mesh.scale.set(sc * (1.0 - mPeak * 0.35), sc * (1.0 + mPeak * 0.25), 1);
-
-    const u = mg.mat.uniforms;
-    u.uTime.value = elapsed;
-    u.uVis.value = mgVis;
-    u.uReveal.value = enReveal;
-    u.uMorphPeak.value = mPeak;
-    u.uAirSpeed.value = stageVel;
-    u.uAirPressure.value = airPressure;
-    u.uAudioLevel.value = currentMouthOpen;
-    (u.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
-    (u.uAccentA.value as THREE.Color).copy(curAccentA);
-    (u.uAccentB.value as THREE.Color).copy(curAccentB);
-    (u.uLeadColA.value as THREE.Color).set(unitLeadA);
-    (u.uLeadColB.value as THREE.Color).set(unitLeadB);
-  });
-
-  duoMemberGlyphs.forEach((mg) => {
-    mg.mesh.visible = s0ExitMask > 0.005 && memberEnReveal > 0.005;
-    const u = mg.mat.uniforms;
-    u.uTime.value = elapsed;
-    u.uVis.value = s0ExitMask;
-    u.uReveal.value = memberEnReveal;
-    u.uMorphPeak.value = 0;
-    u.uAirSpeed.value = stageVel;
-    u.uAirPressure.value = airPressure;
-    u.uAudioLevel.value = currentMouthOpen;
-    (u.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
-    (u.uAccentA.value as THREE.Color).copy(curAccentA);
-    (u.uAccentB.value as THREE.Color).copy(curAccentB);
-    (u.uLeadColA.value as THREE.Color).set(memberLeadA);
-    (u.uLeadColB.value as THREE.Color).set(memberLeadB);
-  });
-
-  jpGlyphs.forEach((jg) => {
-    jg.mesh.visible = s0ExitMask > 0.005 && jpReveal > 0.005;
-    const jMat = jg.mat;
-    jMat.uniforms.uTime.value = elapsed;
-    jMat.uniforms.uVis.value = s0ExitMask;
-    jMat.uniforms.uReveal.value = jpReveal;
-    jMat.uniforms.uAirSpeed.value = stageVel;
-    jMat.uniforms.uAirPressure.value = airPressure;
-    jMat.uniforms.uAudioLevel.value = currentMouthOpen;
-    (jMat.uniforms.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
-    (jMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-    (jMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-    (jMat.uniforms.uLeadColA.value as THREE.Color).set(memberLeadA);
-    (jMat.uniforms.uLeadColB.value as THREE.Color).set(memberLeadB);
-  });
-
-  affilMesh.visible = s0MetaAppear * s0ExitMask > 0.005;
-  affilMat.uniforms.uTime.value = elapsed;
-  affilMat.uniforms.uVis.value = s0MetaAppear * s0ExitMask;
-  affilMat.uniforms.uAirSpeed.value = stageVel;
-  affilMat.uniforms.uAudioLevel.value = currentMouthOpen;
-  (affilMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-  (affilMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-
-  s0MetaMesh.visible = s0MetaAppear * s0ExitMask > 0.005;
-  s0MetaMat.uniforms.uTime.value = elapsed;
-  s0MetaMat.uniforms.uVis.value = s0MetaAppear * s0ExitMask;
-  s0MetaMat.uniforms.uTabFade.value = tabFade;
-  s0MetaMat.uniforms.uTabShiftY.value = tabShiftY;
-  s0MetaMat.uniforms.uAirSpeed.value = stageVel;
-  s0MetaMat.uniforms.uAirPressure.value = airPressure;
-  s0MetaMat.uniforms.uAudioLevel.value = currentMouthOpen;
-  for (let i = 0; i < 4; i++) {
-    (s0MetaMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(profileFeaturedBoxes[i]);
-  }
-  for (let i = 0; i < 8; i++) {
-    (s0MetaMat.uniforms.uSealedBoxes.value as THREE.Vector4[])[i].copy(profileSealedBoxes[i]);
-  }
-  (s0MetaMat.uniforms.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
-  (s0MetaMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-  (s0MetaMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
-
-  for (let idx = 0; idx < laterStagePanels.length; idx++) {
-    const stageNum = idx + 1;
-    const dist = Math.abs(smoothStage - stageNum);
-    const vis = s0MetaAppear * Math.pow(Math.max(0, 1.0 - dist * 1.25), 1.15);
-    stageVis[idx] = vis;
-    laterStagePanels[idx].mesh.visible = vis > 0.005;
-
-    const m = laterStagePanels[idx].mat.uniforms;
-    m.uVis.value = vis;
-    m.uTime.value = elapsed;
-    m.uAirSpeed.value = stageVel;
-    m.uAirPressure.value = airPressure;
-    m.uAudioLevel.value = currentMouthOpen;
-    if (idx === 0) {
-      for (let i = 0; i < 12; i++) {
-        (m.uActiveBoxes.value as THREE.Vector4[])[i].copy(formActiveBoxes[i]);
+    } else if (activeMode === 'duo' && duoMemberGlyphs.length > 0) {
+      const seg = 7.75;
+      const cycle = heroCycleClock % (seg * 3);
+      if (cycle < 5.5) {
+        enReveal = 1.0;
+      } else if (cycle < seg) {
+        const t = (cycle - 5.5) / 2.25;
+        enReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+        memberEnReveal = smoothstepJS(0.56, 1.0, t);
+      } else if (cycle < seg + 5.5) {
+        memberEnReveal = 1.0;
+      } else if (cycle < seg * 2) {
+        const t = (cycle - (seg + 5.5)) / 2.25;
+        memberEnReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+        jpReveal = smoothstepJS(0.56, 1.0, t);
+      } else if (cycle < seg * 2 + 5.5) {
+        jpReveal = 1.0;
+      } else {
+        const t = (cycle - (seg * 2 + 5.5)) / 2.25;
+        jpReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+        enReveal = smoothstepJS(0.56, 1.0, t);
       }
-    } else if (idx === 1) {
-      for (let i = 0; i < 12; i++) {
-        (m.uActiveBoxes.value as THREE.Vector4[])[i].copy(mediaActiveBoxes[i]);
+    } else {
+      const seg = 7.75;
+      const cycle = heroCycleClock % (seg * 2);
+      if (cycle < 5.5) {
+        enReveal = 1.0;
+      } else if (cycle < seg) {
+        const t = (cycle - 5.5) / 2.25;
+        enReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+        jpReveal = smoothstepJS(0.56, 1.0, t);
+      } else if (cycle < seg + 5.5) {
+        jpReveal = 1.0;
+      } else {
+        const t = (cycle - (seg + 5.5)) / 2.25;
+        jpReveal = 1.0 - smoothstepJS(0.0, 0.42, t);
+        enReveal = smoothstepJS(0.56, 1.0, t);
       }
     }
-    (m.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
-    (m.uAccentA.value as THREE.Color).copy(curAccentA);
-    (m.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    const activeSlotRef =
+      activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model ? secondarySlot : primarySlot;
+    const unitLeadA = activeMode === 'duo' ? primarySlot.autoAccentA : activeSlotRef.autoAccentA;
+    const unitLeadB = activeMode === 'duo' ? secondarySlot.autoAccentA : activeSlotRef.autoAccentB;
+    const memberLeadA = activeSlotRef.autoAccentA;
+    const memberLeadB = activeSlotRef.autoAccentB;
+
+    morphGlyphs.forEach((mg, idx) => {
+      const stagger = idx * 0.055;
+      const localM = easeInOutQuart((morphRaw - stagger) / 0.72);
+      const mPeak = Math.sin(localM * Math.PI);
+
+      const basePx = lerp(mg.introPos.x, mg.s0Pos.x, localM);
+      const basePy = lerp(mg.introPos.y, mg.s0Pos.y, localM);
+      const arcZ = mPeak * 0.42;
+      const sc = lerp(mg.introScale, mg.s0Scale, localM);
+
+      const mgVis = glyphAppear * s0ExitMask;
+      mg.mesh.visible = mgVis > 0.005 && enReveal > 0.005;
+      mg.mesh.position.set(basePx, basePy, arcZ);
+      mg.mesh.rotation.y = mPeak * 1.15;
+      mg.mesh.scale.set(sc * (1.0 - mPeak * 0.35), sc * (1.0 + mPeak * 0.25), 1);
+
+      const u = mg.mat.uniforms;
+      u.uTime.value = elapsed;
+      u.uVis.value = mgVis;
+      u.uReveal.value = enReveal;
+      u.uMorphPeak.value = mPeak;
+      u.uAirSpeed.value = stageVel;
+      u.uAirPressure.value = airPressure;
+      u.uAudioLevel.value = currentMouthOpen;
+      (u.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+      (u.uAccentA.value as THREE.Color).copy(curAccentA);
+      (u.uAccentB.value as THREE.Color).copy(curAccentB);
+      (u.uLeadColA.value as THREE.Color).set(unitLeadA);
+      (u.uLeadColB.value as THREE.Color).set(unitLeadB);
+    });
+
+    duoMemberGlyphs.forEach((mg) => {
+      mg.mesh.visible = s0ExitMask > 0.005 && memberEnReveal > 0.005;
+      const u = mg.mat.uniforms;
+      u.uTime.value = elapsed;
+      u.uVis.value = s0ExitMask;
+      u.uReveal.value = memberEnReveal;
+      u.uMorphPeak.value = 0;
+      u.uAirSpeed.value = stageVel;
+      u.uAirPressure.value = airPressure;
+      u.uAudioLevel.value = currentMouthOpen;
+      (u.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+      (u.uAccentA.value as THREE.Color).copy(curAccentA);
+      (u.uAccentB.value as THREE.Color).copy(curAccentB);
+      (u.uLeadColA.value as THREE.Color).set(memberLeadA);
+      (u.uLeadColB.value as THREE.Color).set(memberLeadB);
+    });
+
+    jpGlyphs.forEach((jg) => {
+      jg.mesh.visible = s0ExitMask > 0.005 && jpReveal > 0.005;
+      const jMat = jg.mat;
+      jMat.uniforms.uTime.value = elapsed;
+      jMat.uniforms.uVis.value = s0ExitMask;
+      jMat.uniforms.uReveal.value = jpReveal;
+      jMat.uniforms.uAirSpeed.value = stageVel;
+      jMat.uniforms.uAirPressure.value = airPressure;
+      jMat.uniforms.uAudioLevel.value = currentMouthOpen;
+      (jMat.uniforms.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+      (jMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+      (jMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+      (jMat.uniforms.uLeadColA.value as THREE.Color).set(memberLeadA);
+      (jMat.uniforms.uLeadColB.value as THREE.Color).set(memberLeadB);
+    });
+
+    affilMesh.visible = s0MetaAppear * s0ExitMask > 0.005;
+    affilMat.uniforms.uTime.value = elapsed;
+    affilMat.uniforms.uVis.value = s0MetaAppear * s0ExitMask;
+    affilMat.uniforms.uAirSpeed.value = stageVel;
+    affilMat.uniforms.uAudioLevel.value = currentMouthOpen;
+    (affilMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (affilMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    s0MetaMesh.visible = s0MetaAppear * s0ExitMask > 0.005;
+    s0MetaMat.uniforms.uTime.value = elapsed;
+    s0MetaMat.uniforms.uVis.value = s0MetaAppear * s0ExitMask;
+    s0MetaMat.uniforms.uTabFade.value = tabFade;
+    s0MetaMat.uniforms.uTabShiftY.value = tabShiftY;
+    s0MetaMat.uniforms.uAirSpeed.value = stageVel;
+    s0MetaMat.uniforms.uAirPressure.value = airPressure;
+    s0MetaMat.uniforms.uAudioLevel.value = currentMouthOpen;
+    for (let i = 0; i < 4; i++) {
+      (s0MetaMat.uniforms.uFeaturedBoxes.value as THREE.Vector4[])[i].copy(profileFeaturedBoxes[i]);
+    }
+    for (let i = 0; i < 8; i++) {
+      (s0MetaMat.uniforms.uSealedBoxes.value as THREE.Vector4[])[i].copy(profileSealedBoxes[i]);
+    }
+    (s0MetaMat.uniforms.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+    (s0MetaMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+    (s0MetaMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+
+    for (let idx = 0; idx < laterStagePanels.length; idx++) {
+      const stageNum = idx + 1;
+      const dist = Math.abs(smoothStage - stageNum);
+      const vis = s0MetaAppear * Math.pow(Math.max(0, 1.0 - dist * 1.25), 1.15);
+      stageVis[idx] = vis;
+      laterStagePanels[idx].mesh.visible = vis > 0.005;
+
+      const m = laterStagePanels[idx].mat.uniforms;
+      m.uVis.value = vis;
+      m.uTime.value = elapsed;
+      m.uAirSpeed.value = stageVel;
+      m.uAirPressure.value = airPressure;
+      m.uAudioLevel.value = currentMouthOpen;
+      if (idx === 0) {
+        for (let i = 0; i < 12; i++) {
+          (m.uActiveBoxes.value as THREE.Vector4[])[i].copy(formActiveBoxes[i]);
+        }
+      } else if (idx === 1) {
+        for (let i = 0; i < 12; i++) {
+          (m.uActiveBoxes.value as THREE.Vector4[])[i].copy(mediaActiveBoxes[i]);
+        }
+      }
+      (m.uCharCenter.value as THREE.Vector2).set(curX, 1.0 - curY);
+      (m.uAccentA.value as THREE.Color).copy(curAccentA);
+      (m.uAccentB.value as THREE.Color).copy(curAccentB);
+    }
   }
 
   renderer.clear();
