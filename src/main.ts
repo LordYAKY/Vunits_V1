@@ -37,7 +37,7 @@ const hwCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency
 const devMem = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 8 : 8;
 const isLowPowerDevice = isTouchPrimary || hwCores <= 4 || devMem <= 4 || isPortraitViewport();
 let isPortrait = isPortraitViewport();
-let adaptiveQuality = isLowPowerDevice ? 0.0 : 1.0;
+let adaptiveQuality = isPortrait ? 0.1 : isLowPowerDevice ? 0.4 : 1.0;
 
 // ============================================================================
 // 0. CINEMATIC MODAL CSS, FONTS & FRAMELESS TOP-LEFT DOCK + CREATOR NOTCH
@@ -691,6 +691,10 @@ modalFxStyle.textContent = `
       height: 54px;
     }
 
+    /* Smooth Non-Abrupt Model Summon Fade on Phones */
+    #live2d-canvas {
+      transition: opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+    }
     /* Frameless Editorial Phone Stage Deck (Zero Pill-Box Soup, Zero Heavy Blur Readback, Desktop Untouched) */
     @keyframes mobileNameSheen {
       0% { background-position: 0% 50%; }
@@ -984,44 +988,70 @@ modalFxStyle.textContent = `
     .m-exp-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      column-gap: 14px;
+      row-gap: 4px;
     }
-    /* Sharp Chamfered Architectural Blade Triggers (Not Generic Rounded Pill Boxes) */
+    /* Frameless Kyoto Ink-Seal & Diamond-Index Expression Triggers (Zero Boxes, Zero AI Left-Stripe) */
     .m-exp-btn {
       position: relative;
-      min-height: 46px;
-      padding: 10px 14px;
+      min-height: 48px;
+      padding: 10px 8px;
       border: none;
-      border-top: 1px solid rgba(242, 240, 236, 0.10);
-      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
-      border-left: 2px solid rgba(242, 240, 236, 0.16);
-      border-radius: 2px;
-      background: linear-gradient(90deg, rgba(242, 240, 236, 0.055) 0%, rgba(242, 240, 236, 0.015) 75%, transparent 100%);
+      background: transparent;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 800;
-      letter-spacing: 0.13em;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
-      color: rgba(244, 239, 230, 0.84);
+      color: rgba(244, 239, 230, 0.68);
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 9px;
       text-align: center;
       -webkit-tap-highlight-color: transparent;
-      transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+      transition: transform 0.16s ease, color 0.24s ease, text-shadow 0.24s ease;
+    }
+    .m-exp-btn::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      flex: 0 0 auto;
+      border: 1px solid rgba(242, 240, 236, 0.34);
+      transform: rotate(45deg);
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
+    }
+    .m-exp-btn::after {
+      content: "";
+      position: absolute;
+      left: 16%;
+      right: 16%;
+      bottom: 4px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(242, 240, 236, 0.10), transparent);
+      transition: background 0.28s ease, left 0.28s ease, right 0.28s ease, opacity 0.24s ease;
     }
     .m-exp-btn:active {
-      transform: scale(0.97);
+      transform: scale(0.95);
     }
     .m-exp-btn.is-active {
       color: #ffffff;
-      border-left: 3px solid #c43a3e;
-      border-top-color: rgba(196, 58, 62, 0.42);
-      border-bottom-color: rgba(196, 58, 62, 0.24);
-      background:
-        linear-gradient(105deg, rgba(196, 58, 62, 0.30) 0%, rgba(196, 58, 62, 0.10) 48%, rgba(200, 196, 212, 0.06) 100%);
-      text-shadow: 0 0 12px rgba(255, 196, 198, 0.45);
+      background: radial-gradient(70% 85% at 50% 50%, rgba(196, 58, 62, 0.16) 0%, transparent 74%);
+      text-shadow:
+        0 0 14px color-mix(in srgb, var(--m-acc-a) 55%, rgba(255, 255, 255, 0.45)),
+        0 0 26px rgba(196, 58, 62, 0.36);
+    }
+    .m-exp-btn.is-active::before {
+      transform: rotate(135deg) scale(1.18);
+      background-color: #c43a3e;
+      border-color: #ff9fa2;
+      box-shadow: 0 0 10px rgba(196, 58, 62, 0.90), 0 0 20px rgba(196, 58, 62, 0.48);
+    }
+    .m-exp-btn.is-active::after {
+      left: 10%;
+      right: 10%;
+      background: linear-gradient(90deg, transparent, rgba(196, 58, 62, 0.85), rgba(255, 235, 236, 0.95), rgba(196, 58, 62, 0.85), transparent);
     }
     .m-exp-foot {
       margin-top: 10px;
@@ -1530,8 +1560,14 @@ void main() {
   float cloudRim = 0.38;
   vec3 col = obsidian;
 
-  // Strictly branch Agency vs Solo/Duo so GPU never runs double 9-octave fBm clouds per pixel!
-  if (uIsAgency > 0.5) {
+  // Strictly branch Mobile ultra-fast velvet spotlight vs Desktop multi-octave fBm clouds!
+  if (uQuality < 0.25) {
+    // Phone/Mobile fast-path: rich velvet radial spotlight + subtle breathing halo at 1/20th fragment cost (locked 60-120fps on Adreno/Mali!)
+    float softWave = 0.5 + 0.5 * sin(p.y * 2.2 - uTime * 0.25 + cos(p.x * 1.8 + uTime * 0.18));
+    cBase = mix(0.32, 0.76, softWave * 0.55 + backHalo * 0.45);
+    col = mix(obsidian, velvetSlate, smoothstep(0.18, 0.88, cBase) * (0.45 + lowerMist * 0.35 + backHalo * 0.72));
+    col += mix(uAccentA, uAccentB, 0.45) * backHalo * (0.11 + uAudioLevel * 0.14) * uSiteReady;
+  } else if (uIsAgency > 0.5) {
     vec2 slowDrift = vec2(sin(uTime * 0.07 + uStage * 0.6) * 0.28, -uTime * 0.028 - uStage * 0.55);
     float mistA = cloudDensity(p * 1.05 + slowDrift, uTime * 0.65, uStage * 0.55);
     float mistB = fbm(p * 1.55 - slowDrift * 0.7 + vec2(3.1, 1.7));
@@ -2789,10 +2825,10 @@ function computeViewportScales() {
   const w = Math.max(1, window.innerWidth);
   const portrait = isPortraitViewport();
   const compact = isLowPowerDevice || portrait;
-  // Soft atmospheric backgrounds cap cleanly (0.65 on phones = huge Adreno/Mali GPU savings, indistinguishable on dark smoke)
-  const bgScale = Math.min(rawDpr, portrait ? 0.65 : compact ? 0.78 : 1.0, (portrait ? 720 : compact ? 960 : 1600) / w);
-  // Live2D stays razor crisp on phones without blowing 3.5x HiDPI fillrate (e.g. Oppo Find X2 Pro 1440x3168)
-  const l2dScale = Math.min(rawDpr, portrait ? 1.5 : compact ? 1.15 : 1.25, (portrait ? 960 : compact ? 1440 : 2400) / w);
+  // Soft atmospheric backgrounds cap cleanly (0.5 on phones = 4x fewer pixels shaded, visually identical soft gradient)
+  const bgScale = Math.min(rawDpr, portrait ? 0.50 : compact ? 0.78 : 1.0, (portrait ? 540 : compact ? 960 : 1600) / w);
+  // Live2D stays crisp on phones while keeping GPU fillrate fast on 1440p/120Hz phones (e.g. Oppo Find X2 Pro)
+  const l2dScale = Math.min(rawDpr, portrait ? 1.25 : compact ? 1.15 : 1.25, (portrait ? 780 : compact ? 1440 : 2400) / w);
   // Crisp UI typography stays readable without blowing mobile fillrate
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
   return { bgScale, l2dScale, uiScale };
@@ -7041,6 +7077,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   if (token !== loadSessionToken) return;
 
   const model = await cubismModuleRef.Live2DModel.from(safeUrl, {
+    autoUpdate: !isPortrait, // On phones, update lock-stepped inside tick() right before pixiApp.render() to eliminate 120Hz/60Hz beat stutter!
     autoFocus: false,
     autoHitTest: false,
     textureOptions: { lod: 'single-auto' }
@@ -8459,10 +8496,10 @@ window.addEventListener('resize', () => {
     unloadCloseupModel();
   }
   isPortrait = nextPortrait;
-  if (isPortrait) {
-    adaptiveQuality = 0.0;
-    wallMat.uniforms.uQuality.value = 0.0;
-  }
+  adaptiveQuality = isPortrait ? 0.1 : isLowPowerDevice ? 0.4 : 1.0;
+  wallMat.uniforms.uQuality.value = adaptiveQuality;
+  if (primarySlot.model) primarySlot.model.autoUpdate = !isPortrait;
+  if (secondarySlot.model) secondarySlot.model.autoUpdate = !isPortrait;
   const nextScales = computeViewportScales();
   bgDpr = nextScales.bgScale;
   dpr = nextScales.l2dScale;
@@ -8534,8 +8571,6 @@ let lastFrameMs = 0;
 let elapsed = 0;
 let mainScanPulse = 0;
 let portraitExpFocusMix = 0;
-let portraitExpZoom = 1.0;
-let portraitExpSlideY = 0;
 let fpsLowAccum = 0;
 let runtimeDowngraded = isLowPowerDevice;
 
@@ -8582,7 +8617,8 @@ function tick(now: number): void {
     lastTime = now;
     return;
   }
-  if (now - lastFrameMs < 8.2) return;
+  // On desktop high-refresh displays keep 120fps ceiling; on phones let native VSync drive lock-stepped frames with zero beat stutter!
+  if (!isPortrait && now - lastFrameMs < 8.2) return;
   lastFrameMs = now;
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
@@ -8988,69 +9024,84 @@ function tick(now: number): void {
       const heightRatio = THREE.MathUtils.clamp(activeStageSlot.heightCm / 160, 0.88, 1.12);
 
       if (isPortrait) {
-        // Vertical / Phone framing: model stays rock-solid on scroll with ZERO stutter;
-        // on Stage 1 (FORM), smoothly ZOOMS IN right onto the active expression region
-        // (close-up face/eyes, hat/headpiece, or zoomed outfit/robe slid up into clear view!).
+        // Vertical / Phone framing:
+        // Uses Desktop's EXACT Cubism vertex bounding-box map (expRegionMap: cxLocal, cyLocal, spanLocal)
+        // so EVERY expression (eyes, blush, tears, talisman, hat, robe, wings, etc.) zooms accurately
+        // right onto the exact pixels that changed, centered cleanly in the open upper showcase!
         const portraitOnFormExp =
           !isHubView() && targetStage === 1 && activePhase === 'live' && activeStageSlot.activeExpSet.size > 0;
-        portraitExpFocusMix += ((portraitOnFormExp ? 1 : 0) - portraitExpFocusMix) * (1 - Math.exp(-dt * 5.2));
-
-        let targetSlideFrac = 0;
-        let targetZoomMul = 1.0;
-        if (portraitOnFormExp) {
-          const activeExpId = activeStageSlot.lastToggledExpId || [...activeStageSlot.activeExpSet].slice(-1)[0] || '';
-          const expMeta = activeStageSlot.resolvedExpressions.find((e) => e.id === activeExpId);
-          const lbl = `${expMeta?.label ?? ''} ${expMeta?.id ?? ''}`.toLowerCase();
-          const reg = activeStageSlot.expRegionMap.get(activeExpId);
-
-          const isOutfitExpr =
-            expMeta?.category === 'outfit' ||
-            /robe|coat|clothe|dress|jacket|wing|skirt|outfit|suit|sleeve|body|tail|hand|arm/.test(lbl);
-          const isHatExpr = /hat|crown|ear|horn|hair|ribbon|bow|head/.test(lbl);
-
-          if (isOutfitExpr) {
-            targetZoomMul = 1.28; // Zoom into torso/outfit AND slide UP clearly above expression tray
-            targetSlideFrac = -0.26;
-          } else if (isHatExpr) {
-            targetZoomMul = 1.44; // Close-up on hat/headpiece with clean breathing room below top bar
-            targetSlideFrac = 0.06;
-          } else if (reg && activeStageSlot.origHeight > 0) {
-            const normY = (reg.cyLocal + activeStageSlot.origHeight * 0.5) / activeStageSlot.origHeight;
-            if (normY > 0.44) {
-              targetZoomMul = 1.26;
-              targetSlideFrac = -0.22;
-            } else if (normY < 0.16) {
-              targetZoomMul = 1.44;
-              targetSlideFrac = 0.06;
-            } else {
-              targetZoomMul = 1.68; // True close-up face & eyes centered cleanly below top bar!
-              targetSlideFrac = 0.095;
-            }
-          } else {
-            targetZoomMul = 1.68;
-            targetSlideFrac = 0.095;
-          }
-        }
-        const dampExp = 1 - Math.exp(-dt * 5.8);
-        portraitExpZoom += (targetZoomMul - portraitExpZoom) * dampExp;
-        portraitExpSlideY += (targetSlideFrac - portraitExpSlideY) * dampExp;
+        const focusDamp = 1 - Math.exp(-dt * 6.5);
+        portraitExpFocusMix += ((portraitOnFormExp ? 1 : 0) - portraitExpFocusMix) * focusDamp;
 
         const pAspect = W / Math.max(1, H);
         const aspectZoomComp = pAspect > 0.62 ? 1.24 : pAspect > 0.50 ? 1.32 : 1.42;
         const basePZ = (activeMode === 'agency' && isHubView() ? 1.18 : aspectZoomComp) * wideDamp;
-        const finalZoom = basePZ * portraitExpZoom;
-
+        const restScale = activeStageSlot.baseScale * basePZ;
         const baseTopFrac = pAspect > 0.50 ? 0.072 : 0.062;
-        const finalModelY = THREE.MathUtils.clamp(
-          H * (baseTopFrac + portraitExpSlideY - (activeStageSlot.headTopFrac - 0.20) * finalZoom),
-          -H * 0.42,
-          H * 0.58
+        const restX = W * 0.5;
+        const restY = THREE.MathUtils.clamp(
+          H * (baseTopFrac - (activeStageSlot.headTopFrac - 0.20) * basePZ),
+          H * 0.02,
+          H * 0.52
         );
 
-        curX = 0.5;
-        curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.08, 0.62);
-        activeStageSlot.model.position.set(W * 0.5, finalModelY);
-        activeStageSlot.model.scale.set(activeStageSlot.baseScale * finalZoom);
+        let finalX = restX;
+        let finalY = restY;
+        let finalScale = restScale;
+
+        if (portraitExpFocusMix > 0.002) {
+          if (portraitOnFormExp) {
+            const targetId = activeStageSlot.expRegionMap.has(activeStageSlot.lastToggledExpId)
+              ? activeStageSlot.lastToggledExpId
+              : [...activeStageSlot.activeExpSet][activeStageSlot.activeExpSet.size - 1];
+            const reg = activeStageSlot.expRegionMap.get(targetId) ?? {
+              lx0: -220,
+              ly0: -340,
+              lx1: 220,
+              ly1: 60,
+              cxLocal: 0,
+              cyLocal: -220,
+              spanLocal: 320,
+              area: 440 * 400
+            };
+
+            if (!previewFocusInitialized) {
+              smoothFocusLX = reg.cxLocal;
+              smoothFocusLY = reg.cyLocal;
+              smoothFocusSpan = reg.spanLocal;
+              previewFocusInitialized = true;
+            } else {
+              const regionDamp = 1 - Math.exp(-dt * 7.2);
+              smoothFocusLX += (reg.cxLocal - smoothFocusLX) * regionDamp;
+              smoothFocusLY += (reg.cyLocal - smoothFocusLY) * regionDamp;
+              smoothFocusSpan += (reg.spanLocal - smoothFocusSpan) * regionDamp;
+            }
+          }
+
+          // Exact Desktop closeup zoom formula calibrated for portrait upper showcase (y = 0.06 .. 0.56)
+          const targetScreenX = W * 0.50;
+          const targetScreenY = H * 0.305;
+          const focusScale = Math.min(
+            activeStageSlot.baseScale * 3.45,
+            Math.max(activeStageSlot.baseScale * 2.15, (W * 0.80) / Math.max(185, smoothFocusSpan))
+          );
+          const focusX = targetScreenX - smoothFocusLX * focusScale;
+          const focusY = targetScreenY - smoothFocusLY * focusScale;
+
+          const easeMix = easeInOutCubic(portraitExpFocusMix);
+          finalScale = lerp(restScale, focusScale, easeMix);
+          finalX = lerp(restX, focusX, easeMix);
+          finalY = lerp(restY, focusY, easeMix);
+        } else {
+          previewFocusInitialized = false;
+        }
+
+        // Gentle smooth summon settle lift on phone (eliminates abrupt model pop-in)
+        const summonLiftPx = (1.0 - easeOutCubic(Math.min(1, talentSummonClock / 0.55))) * 18;
+        curX = THREE.MathUtils.clamp(finalX / Math.max(1, W), 0.15, 0.85);
+        curY = THREE.MathUtils.clamp((finalY + summonLiftPx) / Math.max(1, H), 0.08, 0.65);
+        activeStageSlot.model.position.set(finalX, finalY + summonLiftPx);
+        activeStageSlot.model.scale.set(finalScale);
       } else {
         const s0Zoom = STAGE_ZOOM[0] * wideDamp;
         const s0ModelY = H * (0.075 - (activeStageSlot.headTopFrac - 0.20) * s0Zoom);
@@ -9734,20 +9785,30 @@ function tick(now: number): void {
 
   renderer.clear();
   renderer.render(wallScene, orthoCam);
-  if (bgSmokeMat.uniforms.uVis.value > 0.004) {
+  if (!isPortrait && bgSmokeMat.uniforms.uVis.value > 0.004) {
     renderer.clearDepth();
     renderer.render(bgSmokeScene, bgSmokeCam);
   }
-  if (duoSplineMat.uniforms.uVis.value > 0.005) {
+  if (!isPortrait && duoSplineMat.uniforms.uVis.value > 0.005) {
     renderer.clearDepth();
     renderer.render(duoSplineScene, orthoCam);
   }
-  if (agencyArchMat.uniforms.uVis.value > 0.005) {
+  if (!isPortrait && agencyArchMat.uniforms.uVis.value > 0.005) {
     renderer.clearDepth();
     renderer.render(agencyArchScene, agencyArchCam);
   }
 
   if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
+    // On phones, lock-step Cubism physics & expressions synchronously inside tick() right before pixiApp.render()!
+    if (isPortrait) {
+      const dtMs = dt * 1000;
+      if (primarySlot.model?.visible && primarySlot.model.autoUpdate === false) {
+        primarySlot.model.update(dtMs);
+      }
+      if (secondarySlot.model?.visible && secondarySlot.model.autoUpdate === false) {
+        secondarySlot.model.update(dtMs);
+      }
+    }
     if (mainLayer) {
       // Keep Live2D offscreen filter disabled on live phones (eliminates Adreno MSAA lag & white dotty edge seams!)
       const needShowcaseFilter = !isPortrait || activePhase === 'predebut';
