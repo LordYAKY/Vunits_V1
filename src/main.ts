@@ -718,9 +718,9 @@ modalFxStyle.textContent = `
       background: linear-gradient(
         180deg,
         rgba(6, 6, 10, 0) 0%,
-        rgba(6, 6, 10, 0.44) 14%,
-        rgba(6, 6, 10, 0.75) 36%,
-        rgba(6, 6, 10, 0.86) 100%
+        rgba(6, 6, 10, 0.49) 14%,
+        rgba(6, 6, 10, 0.80) 36%,
+        rgba(6, 6, 10, 0.91) 100%
       );
       color: #f2f0ec;
       opacity: 0;
@@ -985,155 +985,162 @@ modalFxStyle.textContent = `
       height: 1.5px;
       background: linear-gradient(90deg, transparent, var(--m-acc-a), transparent);
     }
+    @keyframes flameFilament {
+      0% { background-position: 0% 50%; opacity: 0.86; }
+      38% { background-position: 65% 50%; opacity: 1.0; }
+      72% { background-position: 130% 50%; opacity: 0.90; }
+      100% { background-position: 200% 50%; opacity: 0.86; }
+    }
+    @keyframes flameLickA {
+      0%, 100% { transform: translate3d(-2%, 0, 0) scaleY(0.88) scaleX(0.98); opacity: 0.72; }
+      33% { transform: translate3d(2%, -2px, 0) scaleY(1.18) scaleX(1.03); opacity: 0.96; }
+      66% { transform: translate3d(-1%, -1px, 0) scaleY(0.96) scaleX(1.01); opacity: 0.80; }
+    }
     .m-exp-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 14px;
-      row-gap: 4px;
+      column-gap: 16px;
+      row-gap: 6px;
+      padding-bottom: 14px;
     }
-    /* Frameless Kyoto Ink-Seal & Diamond-Index Expression Triggers (Zero Boxes, Zero AI Left-Stripe) */
+    /* Frameless Soft-Burning Flame-Line Expression Triggers (Zero Diamonds, Zero Particles, 60fps GPU) */
     .m-exp-btn {
       position: relative;
       min-height: 48px;
-      padding: 10px 8px;
+      padding: 10px 10px 12px;
       border: none;
       background: transparent;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: 17px;
+      font-size: 17.5px;
       font-weight: 800;
       letter-spacing: 0.14em;
       text-transform: uppercase;
-      color: rgba(244, 239, 230, 0.68);
+      color: rgba(244, 239, 230, 0.62);
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 9px;
       text-align: center;
+      isolation: isolate;
       -webkit-tap-highlight-color: transparent;
-      transition: transform 0.16s ease, color 0.24s ease, text-shadow 0.24s ease;
+      transition: transform 0.16s ease, color 0.26s ease, text-shadow 0.28s ease;
     }
+    /* Subtle Rising Soft Flame Plume Layer (Hidden until active) */
     .m-exp-btn::before {
       content: "";
-      width: 6px;
-      height: 6px;
-      flex: 0 0 auto;
-      border: 1px solid rgba(242, 240, 236, 0.34);
-      transform: rotate(45deg);
-      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
+      position: absolute;
+      left: 12%;
+      right: 12%;
+      bottom: 3px;
+      height: 20px;
+      pointer-events: none;
+      z-index: -1;
+      opacity: 0;
+      transform-origin: 50% 100%;
+      background:
+        radial-gradient(22% 95% at 24% 100%, rgba(224, 92, 52, 0.56) 0%, rgba(196, 58, 62, 0.24) 55%, transparent 100%),
+        radial-gradient(28% 110% at 50% 100%, rgba(255, 198, 126, 0.62) 0%, rgba(218, 72, 54, 0.34) 48%, transparent 100%),
+        radial-gradient(22% 92% at 76% 100%, rgba(214, 76, 52, 0.52) 0%, rgba(176, 42, 48, 0.22) 56%, transparent 100%);
+      filter: blur(3.5px);
+      transition: opacity 0.32s ease;
     }
+    /* Baseline Molten Flame Filament */
     .m-exp-btn::after {
       content: "";
       position: absolute;
-      left: 16%;
-      right: 16%;
-      bottom: 4px;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(242, 240, 236, 0.10), transparent);
-      transition: background 0.28s ease, left 0.28s ease, right 0.28s ease, opacity 0.24s ease;
+      left: 18%;
+      right: 18%;
+      bottom: 3px;
+      height: 1.5px;
+      border-radius: 99px;
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(242, 240, 236, 0.12), transparent);
+      transition: left 0.3s ease, right 0.3s ease, height 0.26s ease, box-shadow 0.3s ease, opacity 0.26s ease;
     }
     .m-exp-btn:active {
-      transform: scale(0.95);
+      transform: scale(0.96);
     }
     .m-exp-btn.is-active {
-      color: #ffffff;
-      background: radial-gradient(70% 85% at 50% 50%, rgba(196, 58, 62, 0.16) 0%, transparent 74%);
+      color: #fff8f2;
       text-shadow:
-        0 0 14px color-mix(in srgb, var(--m-acc-a) 55%, rgba(255, 255, 255, 0.45)),
-        0 0 26px rgba(196, 58, 62, 0.36);
+        0 2px 10px rgba(224, 82, 56, 0.50),
+        0 0 22px rgba(255, 186, 118, 0.24);
     }
     .m-exp-btn.is-active::before {
-      transform: rotate(135deg) scale(1.18);
-      background-color: #c43a3e;
-      border-color: #ff9fa2;
-      box-shadow: 0 0 10px rgba(196, 58, 62, 0.90), 0 0 20px rgba(196, 58, 62, 0.48);
+      opacity: 1;
+      animation: flameLickA 2.2s ease-in-out infinite;
     }
     .m-exp-btn.is-active::after {
       left: 10%;
       right: 10%;
-      background: linear-gradient(90deg, transparent, rgba(196, 58, 62, 0.85), rgba(255, 235, 236, 0.95), rgba(196, 58, 62, 0.85), transparent);
+      height: 2px;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(170, 36, 42, 0.85) 16%,
+        #e0583c 34%,
+        #ffd8a8 50%,
+        #e0583c 66%,
+        rgba(170, 36, 42, 0.85) 84%,
+        transparent 100%
+      );
+      background-size: 200% 100%;
+      box-shadow:
+        0 0 8px rgba(224, 88, 60, 0.72),
+        0 -2px 14px rgba(255, 168, 96, 0.36);
+      animation: flameFilament 2.6s linear infinite;
     }
-    .m-exp-foot {
-      margin-top: 10px;
-      padding: 0 2px 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-family: "Barlow", sans-serif;
-      font-size: 11.5px;
-      color: rgba(242, 240, 236, 0.44);
-    }
-    .m-clear-btn {
-      border: none;
-      background: transparent;
-      font-family: "Barlow Condensed", sans-serif;
-      font-size: 12.5px;
-      font-weight: 800;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: #d64b4f;
-      padding: 4px 6px;
-      cursor: pointer;
-    }
-    /* Crisp Architectural Media Player Card, Frameless Voice Cues & Schedule */
-    .m-video-card {
+    /* Clean Inline 16:9 Phone Video Player (Plays Directly In Place — Zero Popup, Zero AI Slop) */
+    .m-video-stage {
       position: relative;
       width: 100%;
-      aspect-ratio: 16 / 8.2;
-      border-radius: 4px;
-      border: 1px solid rgba(242, 240, 236, 0.14);
+      aspect-ratio: 16 / 9;
+      margin-bottom: 14px;
+      overflow: hidden;
       background:
-        radial-gradient(75% 90% at 50% 40%, color-mix(in srgb, var(--m-acc-a) 22%, transparent), transparent 72%),
-        linear-gradient(165deg, rgba(18, 18, 28, 0.94) 0%, rgba(8, 8, 13, 0.98) 100%);
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.50);
+        radial-gradient(80% 90% at 50% 42%, color-mix(in srgb, var(--m-acc-a) 16%, transparent), transparent 72%),
+        linear-gradient(180deg, rgba(16, 16, 24, 0.88) 0%, rgba(8, 8, 13, 0.96) 100%);
+      border-top: 1px solid rgba(242, 240, 236, 0.16);
+      border-bottom: 1px solid rgba(242, 240, 236, 0.14);
+    }
+    .m-video-cover {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: transparent;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 9px;
+      gap: 10px;
+      padding: 16px;
       cursor: pointer;
-      padding: 14px;
-      margin-bottom: 12px;
+      color: #f4efe6;
       -webkit-tap-highlight-color: transparent;
-      transition: transform 0.16s ease, border-color 0.2s ease;
+      transition: background 0.2s ease, opacity 0.22s ease;
     }
-    .m-video-card::before,
-    .m-video-card::after {
-      content: "";
-      position: absolute;
-      width: 12px;
-      height: 12px;
-      pointer-events: none;
+    .m-video-cover:active {
+      background: rgba(242, 240, 236, 0.04);
     }
-    .m-video-card::before {
-      top: -1px;
-      left: -1px;
-      border-top: 1.5px solid var(--m-acc-a);
-      border-left: 1.5px solid var(--m-acc-a);
-    }
-    .m-video-card::after {
-      bottom: -1px;
-      right: -1px;
-      border-bottom: 1.5px solid var(--m-acc-a);
-      border-right: 1.5px solid var(--m-acc-a);
-    }
-    .m-video-card:active {
-      transform: scale(0.985);
-      border-color: var(--m-acc-a);
-    }
-    .m-play-ring {
-      width: 46px;
-      height: 46px;
+    .m-play-glyph {
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
-      border: 1.5px solid rgba(242, 240, 236, 0.72);
-      background: rgba(242, 240, 236, 0.06);
+      border: 1px solid rgba(242, 240, 236, 0.42);
+      background: rgba(242, 240, 236, 0.05);
       display: flex;
       align-items: center;
       justify-content: center;
+      transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
     }
-    .m-play-ring svg {
-      width: 17px;
-      height: 17px;
+    .m-video-cover:active .m-play-glyph {
+      transform: scale(0.93);
+      border-color: var(--m-acc-a);
+      background: rgba(242, 240, 236, 0.12);
+    }
+    .m-play-glyph svg {
+      width: 16px;
+      height: 16px;
       fill: #f4efe6;
       transform: translateX(1.5px);
     }
@@ -1144,6 +1151,40 @@ modalFxStyle.textContent = `
       letter-spacing: 0.16em;
       text-transform: uppercase;
       color: #f4efe6;
+    }
+    .m-video-sub {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: rgba(242, 240, 236, 0.48);
+    }
+    .m-video-stage iframe,
+    .m-video-stage video {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: #060609;
+    }
+    .m-video-stop {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 4;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid rgba(242, 240, 236, 0.24);
+      background: rgba(8, 8, 13, 0.78);
+      color: #f4efe6;
+      font-size: 16px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
     }
     .m-voice-row {
       display: flex;
@@ -1560,13 +1601,25 @@ void main() {
   float cloudRim = 0.38;
   vec3 col = obsidian;
 
-  // Strictly branch Mobile ultra-fast velvet spotlight vs Desktop multi-octave fBm clouds!
+  // Strictly branch Mobile creative analytic-silk shader vs Desktop multi-octave fBm clouds!
   if (uQuality < 0.25) {
-    // Phone/Mobile fast-path: rich velvet radial spotlight + subtle breathing halo at 1/20th fragment cost (locked 60-120fps on Adreno/Mali!)
-    float softWave = 0.5 + 0.5 * sin(p.y * 2.2 - uTime * 0.25 + cos(p.x * 1.8 + uTime * 0.18));
-    cBase = mix(0.32, 0.76, softWave * 0.55 + backHalo * 0.45);
-    col = mix(obsidian, velvetSlate, smoothstep(0.18, 0.88, cBase) * (0.45 + lowerMist * 0.35 + backHalo * 0.72));
-    col += mix(uAccentA, uAccentB, 0.45) * backHalo * (0.11 + uAudioLevel * 0.14) * uSiteReady;
+    // Ultra-fast Phone Creative Background (zero fbm loops — pure analytic silk ribbons + architectural light ribs + studio halo!)
+    float tSlow = uTime * 0.28;
+    float s1 = sin(p.y * 3.1 - tSlow + sin(p.x * 2.4 + tSlow * 0.7) * 1.15);
+    float s2 = cos(p.x * 2.8 - p.y * 2.2 + tSlow * 0.85 + cos(p.y * 3.6 - tSlow * 0.5) * 0.8);
+    float silkFold = smoothstep(-0.35, 0.92, s1 * 0.55 + s2 * 0.45);
+    float silkCrest = pow(clamp(1.0 - abs(s1 * 0.65 + s2 * 0.35), 0.0, 1.0), 4.5);
+
+    // Subtle vertical fluted studio louvers catching diagonal moonlight
+    float flutes = pow(0.5 + 0.5 * sin(p.x * 22.0 + s1 * 0.45), 6.0) * smoothstep(0.15, 0.95, uv.y) * 0.11;
+    // Soft diagonal atmospheric key beam across upper stage behind the Live2D model
+    float diagBeam = exp(-pow((p.x * 0.78 - (uv.y - 0.68) * 0.58) * 2.4, 2.0)) * smoothstep(0.25, 0.95, uv.y);
+
+    cBase = mix(0.24, 0.84, silkFold * 0.60 + backHalo * 0.40);
+    col = mix(obsidian, velvetSlate, smoothstep(0.14, 0.90, cBase) * (0.48 + lowerMist * 0.28 + backHalo * 0.75));
+    col += mix(uAccentB, uAccentA, 0.42) * silkCrest * (0.095 + backHalo * 0.12);
+    col += mix(uAccentA, vec3(0.95, 0.93, 0.98), 0.35) * (diagBeam * 0.085 + flutes);
+    col += mix(uAccentA, uAccentB, 0.38) * backHalo * (0.14 + uAudioLevel * 0.18) * uSiteReady;
   } else if (uIsAgency > 0.5) {
     vec2 slowDrift = vec2(sin(uTime * 0.07 + uStage * 0.6) * 0.28, -uTime * 0.028 - uStage * 0.55);
     float mistA = cloudDensity(p * 1.05 + slowDrift, uTime * 0.65, uStage * 0.55);
@@ -5837,6 +5890,84 @@ function makeBrandSvg(id: string): string {
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pathStr}"/></svg>`;
 }
 
+function buildInlineMobileVideoHtml(title: string): string {
+  return `
+    <div class="m-video-stage" data-m-vstage>
+      <button type="button" class="m-video-cover" data-m-act="play-inline-video">
+        <span class="m-play-glyph"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+        <span class="m-video-lbl">${escMobileHtml(title)}</span>
+      </button>
+    </div>
+  `;
+}
+
+function bindInlineMobileVideo(container: HTMLElement, title: string): void {
+  const stage = container.querySelector('[data-m-vstage]') as HTMLElement | null;
+  if (!stage) return;
+  const resetCover = () => {
+    stage.innerHTML = `
+      <button type="button" class="m-video-cover" data-m-act="play-inline-video">
+        <span class="m-play-glyph"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+        <span class="m-video-lbl">${escMobileHtml(title)}</span>
+      </button>
+    `;
+    attachPlay();
+  };
+  const attachPlay = () => {
+    stage.querySelector('[data-m-act="play-inline-video"]')?.addEventListener('click', () => {
+      const mediaCfg = getActiveMediaConfig();
+      stage.innerHTML = '';
+      if (mediaCfg.youtubeId) {
+        const iframe = document.createElement('iframe');
+        iframe.src = `https://www.youtube.com/embed/${encodeURIComponent(mediaCfg.youtubeId)}?autoplay=1&playsinline=1&rel=0`;
+        iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+        iframe.allowFullscreen = true;
+        stage.appendChild(iframe);
+      } else if (mediaCfg.videoUrl) {
+        const vid = document.createElement('video');
+        vid.src = mediaCfg.videoUrl;
+        vid.crossOrigin = 'anonymous';
+        vid.controls = true;
+        vid.autoplay = true;
+        vid.playsInline = true;
+        try {
+          audioCtx = audioCtx || new AudioContext();
+          void audioCtx.resume();
+          const src = audioCtx.createMediaElementSource(vid);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          src.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          freqBins = new Uint8Array(analyser.frequencyBinCount);
+        } catch {
+          // AudioContext routing optional on mobile
+        }
+        stage.appendChild(vid);
+      } else {
+        const soon = document.createElement('div');
+        soon.className = 'm-video-cover';
+        soon.style.cursor = 'default';
+        soon.innerHTML = `
+          <span class="m-video-lbl">${escMobileHtml(title)}</span>
+          <span class="m-video-sub">COMING SOON</span>
+        `;
+        stage.appendChild(soon);
+      }
+      const stopBtn = document.createElement('button');
+      stopBtn.type = 'button';
+      stopBtn.className = 'm-video-stop';
+      stopBtn.setAttribute('aria-label', 'Close video');
+      stopBtn.textContent = '×';
+      stopBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        resetCover();
+      });
+      stage.appendChild(stopBtn);
+    });
+  };
+  attachPlay();
+}
+
 function renderMobileDeck(): void {
   if (!isPortraitViewport()) {
     mobileStageDeck.classList.remove('is-visible');
@@ -5939,14 +6070,11 @@ function renderMobileDeck(): void {
           </div>
         </div>
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
-          <button type="button" class="m-video-card" data-m-act="open-video">
-            <span class="m-play-ring"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
-            <span class="m-video-lbl">${escMobileHtml(videoTitle)}</span>
-          </button>
+          ${buildInlineMobileVideoHtml(videoTitle || 'OFFICIAL PV')}
           <div class="m-note-list">${newsHtml}</div>
         </div>
       `;
-      mobileStageDeck.querySelector('[data-m-act="open-video"]')?.addEventListener('click', openVideoPlayer);
+      bindInlineMobileVideo(mobileStageDeck, videoTitle || 'OFFICIAL PV');
       mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-bcat]').forEach((btn) => {
         btn.addEventListener('click', () => {
           broadcastCategoryFilter = btn.dataset.mBcat as 'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION';
@@ -6088,13 +6216,10 @@ function renderMobileDeck(): void {
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
           <div class="m-countdown" id="m-live-countdown">${escMobileHtml(getCountdownString())}</div>
           <div class="m-lore">${escMobileHtml(preLine || 'SEALED UNTIL DEBUT')}</div>
-          <button type="button" class="m-video-card" data-m-act="open-video">
-            <span class="m-play-ring"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
-            <span class="m-video-lbl">${escMobileHtml(mediaCfg.videoTitle || 'DEBUT TEASER')}</span>
-          </button>
+          ${buildInlineMobileVideoHtml(mediaCfg.videoTitle || 'DEBUT TEASER')}
         </div>
       `;
-      mobileStageDeck.querySelector('[data-m-act="open-video"]')?.addEventListener('click', openVideoPlayer);
+      bindInlineMobileVideo(mobileStageDeck, mediaCfg.videoTitle || 'DEBUT TEASER');
     } else {
       const formSlot = getActiveFormSlot();
       const groups = categorizeExpressions(formSlot.resolvedExpressions);
@@ -6134,11 +6259,6 @@ function renderMobileDeck(): void {
         </div>
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
           <div class="m-exp-grid">${buttonsHtml}</div>
-          <div class="m-exp-foot">
-            <span id="m-exp-count">${formSlot.activeExpSet.size} / ${MAX_ACTIVE_EXPRESSIONS} active</span>
-            <button type="button" class="m-clear-btn" data-m-act="clear-exp" ${formSlot.activeExpSet.size > 0 ? '' : 'hidden'}>RESET ALL</button>
-            <span id="m-exp-hint" ${formSlot.activeExpSet.size > 0 ? 'hidden' : ''}>Tap to preview on model</span>
-          </div>
         </div>
       `;
 
@@ -6148,12 +6268,6 @@ function renderMobileDeck(): void {
           const id = b.dataset.mExp || '';
           b.classList.toggle('is-active', slotNow.activeExpSet.has(id));
         });
-        const cntEl = document.getElementById('m-exp-count');
-        const clrEl = mobileStageDeck.querySelector('[data-m-act="clear-exp"]') as HTMLElement | null;
-        const hintEl = document.getElementById('m-exp-hint');
-        if (cntEl) cntEl.textContent = `${slotNow.activeExpSet.size} / ${MAX_ACTIVE_EXPRESSIONS} active`;
-        if (clrEl) clrEl.hidden = slotNow.activeExpSet.size === 0;
-        if (hintEl) hintEl.hidden = slotNow.activeExpSet.size > 0;
       };
 
       mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-ecat]').forEach((btn) => {
@@ -6172,16 +6286,12 @@ function renderMobileDeck(): void {
             const remaining = [...slotNow.activeExpSet];
             slotNow.lastToggledExpId = remaining[remaining.length - 1] || '';
           } else {
-            // Instant toggle on phone — zero flying particles!
+            // Instant toggle on phone — max 3 active, zero flying particles!
             activateExpressionWithLimit(slotNow, expId);
           }
-          // Toggle classes in place so CSS diamond rotation & ink-seal transition animate smoothly!
+          // Toggle classes in place so soft flame underline ignites smoothly!
           syncExpButtonsInPlace();
         });
-      });
-      mobileStageDeck.querySelector('[data-m-act="clear-exp"]')?.addEventListener('click', () => {
-        resetFormExpressionsImmediate();
-        syncExpButtonsInPlace();
       });
     }
   } else if (targetStage === 2) {
@@ -6220,16 +6330,13 @@ function renderMobileDeck(): void {
         <div class="m-title-row"><span class="m-title">MEDIA</span></div>
       </div>
       <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
-        <button type="button" class="m-video-card" data-m-act="open-video">
-          <span class="m-play-ring"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
-          <span class="m-video-lbl">${escMobileHtml(videoTitle || 'ORIGIN PV')}</span>
-        </button>
+        ${buildInlineMobileVideoHtml(videoTitle || 'ORIGIN PV')}
         ${voiceHtml}
         <div class="m-sched-list">${schedHtml}</div>
       </div>
     `;
 
-    mobileStageDeck.querySelector('[data-m-act="open-video"]')?.addEventListener('click', openVideoPlayer);
+    bindInlineMobileVideo(mobileStageDeck, videoTitle || 'ORIGIN PV');
     mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-cue]').forEach((btn) => {
       btn.addEventListener('click', () => {
         triggerVoiceCue(btn.dataset.mCue || '', btn.dataset.mAudio || '');
@@ -8251,9 +8358,11 @@ const stageVis = [0, 0, 0];
 const hubStageVis = [0, 0, 0, 0];
 
 function activateExpressionWithLimit(slot: ModelSlot, expId: string): void {
-  if (!slot.activeExpSet.has(expId) && slot.activeExpSet.size >= MAX_ACTIVE_EXPRESSIONS) {
+  const limit = isPortrait ? 3 : MAX_ACTIVE_EXPRESSIONS;
+  while (!slot.activeExpSet.has(expId) && slot.activeExpSet.size >= limit) {
     const oldest = slot.activeExpSet.values().next().value;
     if (oldest) slot.activeExpSet.delete(oldest);
+    else break;
   }
   slot.activeExpSet.add(expId);
   slot.lastToggledExpId = expId;
