@@ -30,9 +30,12 @@ type ResolvedPhase = 'predebut' | 'live';
 type AgencyLayer = 'hub' | 'talent';
 type DuoProfileView = 'shared' | 'member';
 
+const PREVIEW_FALLBACK_DEBUT_MS = Date.now() + 14 * 86400000;
+
 function resolveInitialPhase(): ResolvedPhase {
   if (SITE_CONFIG.phase === 'auto') {
-    return Date.now() < Date.parse(SITE_CONFIG.debutTimestamp) ? 'predebut' : 'live';
+    const targetMs = Date.parse(SITE_CONFIG.debutTimestamp);
+    return Number.isFinite(targetMs) && Date.now() < targetMs ? 'predebut' : 'live';
   }
   return SITE_CONFIG.phase;
 }
@@ -3673,19 +3676,44 @@ function getActiveSchedule(): ScheduleItem[] {
 function getActiveDebutTimestamp(): string {
   if (activeMode === 'duo') {
     const curP = getActiveDuoPartner();
-    if (duoProfileView === 'member' || targetStage === 1) {
-      return curP?.debutTimestamp || SITE_CONFIG.debutTimestamp;
+    if (duoProfileView === 'member') {
+      return curP?.debutTimestamp || SITE_CONFIG.duo.debutTimestamp || SITE_CONFIG.debutTimestamp;
     }
-    return SITE_CONFIG.debutTimestamp || curP?.debutTimestamp || '';
+    return SITE_CONFIG.duo.debutTimestamp || SITE_CONFIG.debutTimestamp || curP?.debutTimestamp || '';
   }
-  if (activeMode === 'agency' || activeMode === 'solo') {
+  if (activeMode === 'solo') {
+    return SITE_CONFIG.debutTimestamp || activeTalent?.debutTimestamp || '';
+  }
+  if (activeMode === 'agency') {
     return activeTalent?.debutTimestamp || SITE_CONFIG.debutTimestamp;
   }
   return SITE_CONFIG.debutTimestamp;
 }
 
+function getEffectiveCountdownTargetMs(): number {
+  const now = Date.now();
+  const primaryMs = Date.parse(getActiveDebutTimestamp());
+  if (SITE_CONFIG.phase === 'auto') {
+    return Number.isFinite(primaryMs) ? primaryMs : now;
+  }
+  // In forced/preview Pre-Debut mode, prefer the exact configured date if still in the future;
+  // if it already expired (e.g. an older Test 15s timestamp), fall back to another future timer or a live preview countdown instead of freezing on 00:00:00:00!
+  if (Number.isFinite(primaryMs) && primaryMs > now) return primaryMs;
+  const fallbacks = [
+    SITE_CONFIG.debutTimestamp,
+    SITE_CONFIG.duo?.debutTimestamp,
+    activeTalent?.debutTimestamp
+  ];
+  for (const ts of fallbacks) {
+    if (!ts) continue;
+    const ms = Date.parse(ts);
+    if (Number.isFinite(ms) && ms > now) return ms;
+  }
+  return PREVIEW_FALLBACK_DEBUT_MS;
+}
+
 function getCountdownParts(): { d: string; h: string; m: string; s: string } {
-  const targetMs = Date.parse(getActiveDebutTimestamp());
+  const targetMs = getEffectiveCountdownTargetMs();
   const diff = Number.isFinite(targetMs) ? Math.max(0, targetMs - Date.now()) : 0;
   const pad = (n: number) => String(n).padStart(2, '0');
   return {
@@ -9201,9 +9229,15 @@ async function loadRuntimeSiteData(): Promise<void> {
     }
 
     activeMode = SITE_CONFIG.mode;
-    activePhase = resolveInitialPhase();
+    if (SITE_CONFIG.phase === 'auto') {
+      const bootTargetMs = Date.parse(getActiveDebutTimestamp());
+      activePhase = Number.isFinite(bootTargetMs) && Date.now() < bootTargetMs ? 'predebut' : 'live';
+    } else {
+      activePhase = SITE_CONFIG.phase;
+    }
     agencyLayer = activeMode === 'agency' ? 'hub' : 'talent';
     smoothSilhouette = activePhase === 'predebut' ? 1.0 : 0.0;
+    bgTimerLayer.redraw();
 
     if (SITE_CONFIG.customColors?.obsidian) {
       document.body.style.backgroundColor = SITE_CONFIG.customColors.obsidian;
@@ -10267,7 +10301,7 @@ window.addEventListener('resize', () => {
 // ============================================================================
 let introClock = isPortrait ? 10 : 0;
 let heroCycleClock = 0;
-let countdownAccum = 0;
+let lastCountdownSec = -1;
 let dockShown = false;
 let lastTime = performance.now();
 let elapsed = 0;
@@ -10343,7 +10377,8 @@ function tick(now: number): void {
   }
 
   if (SITE_CONFIG.phase === 'auto' && activePhase === 'predebut') {
-    if (Date.now() >= Date.parse(SITE_CONFIG.debutTimestamp)) {
+    const autoTargetMs = Date.parse(getActiveDebutTimestamp());
+    if (!Number.isFinite(autoTargetMs) || Date.now() >= autoTargetMs) {
       activePhase = 'live';
       transPulse = 0.001;
       syncPhaseUI();
@@ -10351,20 +10386,15 @@ function tick(now: number): void {
   }
 
   if (activePhase === 'predebut') {
-    if (isPortrait) {
-      // On phones, NEVER redraw hidden background timer textures; ONLY tick the visible Teaser countdown text when mounted!
-      if (!isHubView() && targetStage === 1) {
-        countdownAccum += dt;
-        if (countdownAccum >= 1.0) {
-          countdownAccum = 0;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (nowSec !== lastCountdownSec) {
+      lastCountdownSec = nowSec;
+      if (isPortrait) {
+        if (!isHubView() && targetStage === 1) {
           const cdEl = document.getElementById('m-live-countdown');
           if (cdEl) cdEl.textContent = getCountdownString();
         }
-      }
-    } else {
-      countdownAccum += dt;
-      if (countdownAccum >= 1.0) {
-        countdownAccum = 0;
+      } else {
         bgTimerLayer.redraw();
         if (isHubView() && targetStage === 1) {
           hubTalentsInfoLayer.redraw();

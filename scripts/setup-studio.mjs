@@ -629,6 +629,7 @@ function defaultSiteData(models) {
       nativeFirst: '双',
       nativeLast: '月',
       unitTitle: 'OFFICIAL DUO',
+      debutTimestamp: '2026-12-20T13:00:00Z',
       accentA: '#c8c4d4',
       accentB: '#7b829e',
       bio: [
@@ -774,6 +775,7 @@ function loadOrCreateSiteData(models) {
   data.duo = {
     ...defaults.duo,
     ...(data.duo || {}),
+    debutTimestamp: data.duo?.debutTimestamp || data.debutTimestamp || defaults.debutTimestamp,
     media: { ...defaults.duo.media, ...(data.duo?.media || {}) }
   };
   data.agency = {
@@ -1532,6 +1534,11 @@ const server = http.createServer(async (req, res) => {
         const p0 = activeList[0].id;
         const p1 = activeList[1]?.id || p0;
         lockedData.duo.partnerIds = [p0, p1];
+        if (lockedData.duo.debutTimestamp) {
+          lockedData.debutTimestamp = lockedData.duo.debutTimestamp;
+        } else if (lockedData.debutTimestamp) {
+          lockedData.duo.debutTimestamp = lockedData.debutTimestamp;
+        }
       }
       atomicWriteJson(path.join(exportPublic, 'site-data.json'), lockedData);
 

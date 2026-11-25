@@ -662,6 +662,7 @@
               </label>
               <div class="row-flex">
                 <button type="button" id="btn-test-15s">Test 15s Countdown</button>
+                <button type="button" id="btn-sync-debut-all" class="btn-sm">Sync All Timers</button>
               </div>
             </div>
           </div>
@@ -737,17 +738,31 @@
       }, 'onclick');
 
       const syncDebut = (val) => {
-        d.debutTimestamp = fromDatetimeLocalValue(val);
-        if (mode === 'solo' && d.agency.talents[0]) d.agency.talents[0].debutTimestamp = d.debutTimestamp;
+        const iso = fromDatetimeLocalValue(val);
+        d.debutTimestamp = iso;
+        if (mode === 'solo' || !isClient) {
+          if (d.agency.talents[0]) d.agency.talents[0].debutTimestamp = iso;
+        }
+        if (mode === 'duo' || !isClient) {
+          d.duo.debutTimestamp = iso;
+        }
         markDirty();
       };
       bindEl('s-debut', (e) => syncDebut(e.target.value));
       bindEl('s-debut', (e) => syncDebut(e.target.value), 'onchange');
       bindEl('btn-test-15s', () => {
+        const iso = new Date(Date.now() + 15000).toISOString();
         d.phase = 'auto';
-        d.debutTimestamp = new Date(Date.now() + 15000).toISOString();
-        if (mode === 'solo' && d.agency.talents[0]) d.agency.talents[0].debutTimestamp = d.debutTimestamp;
-        markDirty(); render(); showToast('15s unlock test ready — open Preview now', 4500);
+        d.debutTimestamp = iso;
+        d.duo.debutTimestamp = iso;
+        for (const tal of d.agency.talents || []) tal.debutTimestamp = iso;
+        markDirty(); render(); showToast('All debut timers set to 15s — open Preview now', 4500);
+      }, 'onclick');
+      bindEl('btn-sync-debut-all', () => {
+        const iso = d.debutTimestamp || new Date(Date.now() + 14 * 86400000).toISOString();
+        d.duo.debutTimestamp = iso;
+        for (const tal of d.agency.talents || []) tal.debutTimestamp = iso;
+        markDirty(); showToast('Applied this debut date to Duo and all Talents');
       }, 'onclick');
 
       bindEl('s-intro-lbl', (e) => { d.talent.introLabel = e.target.value.toUpperCase(); markDirty(); });
@@ -1056,6 +1071,7 @@
               <label class="f"><span>Native 2</span><input type="text" id="duo-n2" value="${esc(duo.nativeLast || '')}" /></label>
               <label class="f"><span>Pre-Debut Line</span><input type="text" id="duo-pre" value="${esc(duo.predebutLine || '')}" /></label>
             </div>
+            <label class="f" style="max-width:340px;"><span>Duo Debut Date & Time (local)</span><input type="datetime-local" id="duo-debut-ts" value="${esc(toDatetimeLocalValue(duo.debutTimestamp || d.debutTimestamp))}" /></label>
             <div class="g2">
               <label class="f"><span>Shared Bio</span><textarea id="duo-bio">${esc((duo.bio || []).join('\n'))}</textarea></label>
               <div class="g2" style="align-self:start;">
@@ -1106,6 +1122,14 @@
       bindEl('duo-n1', (e) => { duo.nativeFirst = e.target.value; markDirty(); });
       bindEl('duo-n2', (e) => { duo.nativeLast = e.target.value; markDirty(); });
       bindEl('duo-pre', (e) => { duo.predebutLine = e.target.value.toUpperCase(); markDirty(); });
+      const syncDuoDebut = (v) => {
+        const iso = fromDatetimeLocalValue(v);
+        duo.debutTimestamp = iso;
+        if (getActiveMode() === 'duo') d.debutTimestamp = iso;
+        markDirty();
+      };
+      bindEl('duo-debut-ts', (e) => syncDuoDebut(e.target.value));
+      bindEl('duo-debut-ts', (e) => syncDuoDebut(e.target.value), 'onchange');
       bindEl('duo-bio', (e) => { duo.bio = e.target.value.split('\n'); markDirty(); });
       bindEl('duo-accA', (e) => { duo.accentA = e.target.value; markDirty(); });
       bindEl('duo-accB', (e) => { duo.accentB = e.target.value; markDirty(); });
@@ -1512,7 +1536,12 @@
         bindEl('t-accB', (e) => { t.accentB = e.target.value; markDirty(); });
         bindEl('t-short-bio', (e) => { t.shortBio = e.target.value; markDirty(); });
         bindEl('t-bio', (e) => { t.bio = e.target.value.split('\n'); markDirty(); });
-        const syncTd = (v) => { t.debutTimestamp = fromDatetimeLocalValue(v); markDirty(); };
+        const syncTd = (v) => {
+          const iso = fromDatetimeLocalValue(v);
+          t.debutTimestamp = iso;
+          if (mode === 'solo' && selectedIdx === 0) d.debutTimestamp = iso;
+          markDirty();
+        };
         bindEl('t-debut-ts', (e) => syncTd(e.target.value));
         bindEl('t-debut-ts', (e) => syncTd(e.target.value), 'onchange');
         bindEl('t-pre', (e) => { t.predebutLine = e.target.value.toUpperCase(); markDirty(); });

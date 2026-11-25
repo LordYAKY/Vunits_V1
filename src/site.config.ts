@@ -108,6 +108,7 @@ export interface DuoConfig {
   nativeFirst: string;
   nativeLast: string;
   unitTitle: string;
+  debutTimestamp?: string;
   accentA: string;
   accentB: string;
   bio: string[];
@@ -485,6 +486,7 @@ export const SITE_CONFIG: SiteConfig = {
     nativeFirst: '双',
     nativeLast: '月',
     unitTitle: 'OFFICIAL DUO',
+    debutTimestamp: '2026-12-20T13:00:00Z',
     accentA: '#c8c4d4',
     accentB: '#7b829e',
     bio: [
