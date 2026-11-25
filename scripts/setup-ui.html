@@ -1058,6 +1058,7 @@
       relinkModal.classList.remove('open');
       state.models = res.models;
       state.siteData = res.siteData;
+      state.agencyArt = Array.isArray(res.agencyArt) ? res.agencyArt : [];
       if (res.previewUrl) state.previewUrl = res.previewUrl;
       const len = state.siteData.agency.talents?.length || 0;
       if (selectedIdx >= len) selectedIdx = 0;
@@ -1425,10 +1426,13 @@
       if (!Array.isArray(d.duo.schedule)) d.duo.schedule = [];
       if (!Array.isArray(d.duo.links)) d.duo.links = [];
 
-      if (!d.agency.media) d.agency.media = { videoTitle: 'AGENCY TEASER PV', liveVideoTitle: 'OFFICIAL PV', youtubeId: '', videoUrl: '' };
+      if (!d.agency.media) d.agency.media = { videoTitle: 'V:UNIT TEASER PV', liveVideoTitle: 'V:UNIT OFFICIAL PV', youtubeId: '', videoUrl: '' };
+      if (!Array.isArray(d.agency.pillars)) d.agency.pillars = [];
       if (!Array.isArray(d.agency.overviewSpecs)) d.agency.overviewSpecs = [];
       if (!Array.isArray(d.agency.news)) d.agency.news = [];
+      if (!Array.isArray(d.agency.inquiries)) d.agency.inquiries = [];
       if (!Array.isArray(d.agency.officialLinks)) d.agency.officialLinks = [];
+      if (typeof d.agency.ambientArtEchoes !== 'boolean') d.agency.ambientArtEchoes = true;
 
       const pageHeading = !isClient
         ? 'Models and content'
@@ -1645,30 +1649,61 @@
           : mode === 'agency'
           ? `
           <details class="fold" ${panelAttr('agency-info')}>
-            <summary>Agency hub, overview specs, news, auditions, and links</summary>
+            <summary>Agency hub: overview, backdrop art, broadcast, auditions, and official desks</summary>
             <div class="fold-body">
               <div class="row-3">
                 <label class="field"><span>Agency name</span><input type="text" id="ag-name" value="${esc(d.agency.name)}" /></label>
                 <label class="field"><span>Generation or unit</span><input type="text" id="ag-unit" value="${esc(d.agency.unit)}" /></label>
-                <label class="field"><span>Hub subtitle</span><input type="text" id="ag-sub" value="${esc(d.agency.introSubtitle || 'OFFICIAL VTUBER AGENCY')}" /></label>
+                <label class="field"><span>Top kicker</span><input type="text" id="ag-sub" value="${esc(d.agency.introSubtitle || 'OFFICIAL VTUBER AGENCY')}" /></label>
               </div>
-              <label class="field"><span>About agency</span><textarea id="ag-sum">${esc((d.agency.introSummary || []).join('\n'))}</textarea></label>
-
               <div class="row-2">
-                <label class="field"><span>Predebut PV title</span><input type="text" id="ag-vt" value="${esc(d.agency.media?.videoTitle || 'AGENCY TEASER PV')}" /></label>
-                <label class="field"><span>Live PV title</span><input type="text" id="ag-lvt" value="${esc(d.agency.media?.liveVideoTitle || 'OFFICIAL PV')}" /></label>
-                <label class="field"><span>Agency YouTube link or ID</span><input type="text" id="ag-yt" value="${esc(d.agency.media?.youtubeId || '')}" placeholder="https://youtu.be/..." /></label>
-                <label class="field"><span>Direct MP4 URL (optional)</span><input type="text" id="ag-vurl" value="${esc(d.agency.media?.videoUrl || '')}" placeholder="https://.../agency.mp4" /></label>
+                <label class="field"><span>Overview section heading</span><input type="text" id="ag-ov-h" value="${esc(d.agency.overviewHeading || `ABOUT ${d.agency.name || 'AGENCY'}`)}" /></label>
+                <label class="field"><span>Desktop Section 1 backdrop art</span>
+                  <div style="display:flex;align-items:center;gap:12px;padding-top:6px;">
+                    <label class="check-line"><input type="checkbox" id="ag-echoes" ${d.agency.ambientArtEchoes !== false ? 'checked' : ''} /><span>Show blended art in Overview backdrop</span></label>
+                    <input type="file" accept="image/*" id="ag-art-file" style="display:none;" />
+                    <button type="button" id="btn-up-art" style="padding:6px 11px;">Upload art</button>
+                  </div>
+                </label>
               </div>
-
-              <div class="row-2">
-                <label class="field"><span>Auditions heading</span><input type="text" id="ag-aud-t" value="${esc(d.agency.auditionTitle || '')}" /></label>
-                <label class="field"><span>Auditions note</span><input type="text" id="ag-aud-b" value="${esc(d.agency.auditionBody || '')}" /></label>
-              </div>
+              ${
+                (state.agencyArt || []).length > 0
+                  ? `<div style="display:flex;flex-wrap:wrap;gap:8px;">
+                      ${(state.agencyArt || [])
+                        .map(
+                          (artUrl) => `
+                        <div style="display:inline-flex;align-items:center;gap:8px;padding:6px 10px;background:var(--field);border:1px solid var(--line);font-size:12px;">
+                          <img src="/public${esc(artUrl)}" alt="" style="width:28px;height:28px;object-fit:cover;border:1px solid var(--line);" />
+                          <span style="font-family:var(--mono);color:var(--ink-dim);">${esc(decodeURIComponent(artUrl.split('/').pop() || artUrl))}</span>
+                          <button type="button" data-art-del="${esc(artUrl)}" class="btn-remove" style="padding:2px 7px;">x</button>
+                        </div>
+                      `
+                        )
+                        .join('')}
+                    </div>`
+                  : `<p style="margin:0;font-size:12px;color:var(--ink-faint);">Optional: upload 2 to 4 illustrations or photos for the blended Overview backdrop (public/agency-art).</p>`
+              }
+              <label class="field"><span>About agency (one paragraph per line)</span><textarea id="ag-sum">${esc((d.agency.introSummary || []).join('\n'))}</textarea></label>
 
               <div class="sub-head">
-                <h3>Overview specs</h3>
-                <button type="button" id="add-ag-spec">Add spec</button>
+                <h3>Overview focus pillars</h3>
+                <button type="button" id="add-ag-pil">Add pillar</button>
+              </div>
+              ${(d.agency.pillars || [])
+                .map(
+                  (pl, i) => `
+                <div class="list-row" style="grid-template-columns:180px 1fr 36px;">
+                  <input type="text" data-apil-l="${i}" value="${esc(pl.label)}" placeholder="MANAGEMENT" />
+                  <input type="text" data-apil-v="${i}" value="${esc(pl.value)}" placeholder="FULL TALENT SUPPORT AND SCHEDULING" />
+                  <button type="button" data-apil-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Overview metrics</h3>
+                <button type="button" id="add-ag-spec">Add metric</button>
               </div>
               ${(d.agency.overviewSpecs || [])
                 .map(
@@ -1683,8 +1718,16 @@
                 )
                 .join('')}
 
+              <div class="sub-head"><h3>Broadcast video (PV)</h3></div>
+              <div class="row-2">
+                <label class="field"><span>Predebut PV title</span><input type="text" id="ag-vt" value="${esc(d.agency.media?.videoTitle || 'V:UNIT TEASER PV')}" /></label>
+                <label class="field"><span>Live PV title</span><input type="text" id="ag-lvt" value="${esc(d.agency.media?.liveVideoTitle || 'V:UNIT OFFICIAL PV')}" /></label>
+                <label class="field"><span>Agency YouTube link or ID</span><input type="text" id="ag-yt" value="${esc(d.agency.media?.youtubeId || '')}" placeholder="https://youtu.be/..." /></label>
+                <label class="field"><span>Direct MP4 URL (optional)</span><input type="text" id="ag-vurl" value="${esc(d.agency.media?.videoUrl || '')}" placeholder="https://.../agency.mp4" /></label>
+              </div>
+
               <div class="sub-head">
-                <h3>News and dispatches</h3>
+                <h3>Broadcast announcements</h3>
                 <button type="button" id="add-news">Add item</button>
               </div>
               ${(d.agency.news || [])
@@ -1692,7 +1735,7 @@
                   (n, i) => `
                 <div class="list-row" style="grid-template-columns:98px 118px 1fr 36px;">
                   <input type="text" data-nw-d="${i}" value="${esc(n.date)}" />
-                  <input type="text" data-nw-c="${i}" value="${esc(n.category)}" />
+                  <input type="text" data-nw-c="${i}" value="${esc(n.category)}" placeholder="NEWS / MUSIC / AUDITION" />
                   <input type="text" data-nw-h="${i}" value="${esc(n.headline)}" />
                   <button type="button" data-nw-del="${i}" class="btn-remove">x</button>
                 </div>
@@ -1700,8 +1743,39 @@
                 )
                 .join('')}
 
+              <div class="sub-head"><h3>Auditions section</h3></div>
+              <div class="row-2">
+                <label class="field"><span>Auditions heading</span><input type="text" id="ag-aud-t" value="${esc(d.agency.auditionTitle || '')}" /></label>
+                <label class="field"><span>Open roles line (optional)</span><input type="text" id="ag-aud-r" value="${esc(d.agency.auditionRoles || '')}" placeholder="STREAMERS / VOCALISTS / BILINGUAL TALENT" /></label>
+              </div>
+              <label class="field"><span>Auditions description</span><input type="text" id="ag-aud-b" value="${esc(d.agency.auditionBody || '')}" /></label>
+              <div class="row-2">
+                <label class="field"><span>Apply button label</span><input type="text" id="ag-aud-cta" value="${esc(d.agency.auditionCtaLabel || 'SUBMIT APPLICATION')}" /></label>
+                <label class="field"><span>Application URL or mailto (leave blank to hide button)</span><input type="text" id="ag-aud-url" value="${esc(d.agency.auditionUrl || '')}" placeholder="mailto:auditions@v-unit.jp or https://..." /></label>
+              </div>
+
               <div class="sub-head">
-                <h3>Agency channels</h3>
+                <h3>Official contact desks</h3>
+                <button type="button" id="add-ag-inq">Add desk</button>
+              </div>
+              ${(d.agency.inquiries || [])
+                .map(
+                  (iq, i) => `
+                <div style="display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--field);border:1px solid var(--line);">
+                  <div class="list-row" style="grid-template-columns:1fr 1fr 1fr 36px;">
+                    <input type="text" data-ainq-t="${i}" value="${esc(iq.title || '')}" placeholder="BUSINESS AND SPONSORSHIPS" />
+                    <input type="text" data-ainq-c="${i}" value="${esc(iq.contact || '')}" placeholder="business@v-unit.jp" />
+                    <input type="text" data-ainq-u="${i}" value="${esc(iq.url || '')}" placeholder="mailto:business@v-unit.jp" />
+                    <button type="button" data-ainq-del="${i}" class="btn-remove">x</button>
+                  </div>
+                  <input type="text" data-ainq-b="${i}" value="${esc(iq.body || '')}" placeholder="Short grounded description for this contact desk..." />
+                </div>
+              `
+                )
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Official channels</h3>
                 <button type="button" id="add-ag-lnk">Add link</button>
               </div>
               ${(d.agency.officialLinks || [])
@@ -1847,6 +1921,25 @@
                     </div>
                   `;
                 })
+                .join('')}
+
+              <div class="sub-head">
+                <h3>Initial rig parameters (optional)</h3>
+                <button type="button" id="add-init-param">Add parameter</button>
+              </div>
+              <p style="margin:0;font-size:12px;color:var(--ink-faint);">
+                Set fixed Cubism parameter values on load (for example: parameter <code>watermark</code> = <code>1</code> to hide a model sample overlay).
+              </p>
+              ${Object.entries(t.initParams || {})
+                .map(
+                  ([pk, pv], i) => `
+                <div class="list-row" style="grid-template-columns:1fr 120px 36px;">
+                  <input type="text" data-ip-k="${i}" value="${esc(pk)}" placeholder="watermark" />
+                  <input type="number" step="0.1" data-ip-v="${i}" value="${esc(pv)}" />
+                  <button type="button" data-ip-del="${i}" class="btn-remove">x</button>
+                </div>
+              `
+                )
                 .join('')}
             </div>
           </details>
@@ -2196,13 +2289,61 @@
         bindEl('ag-name', (e) => { d.agency.name = e.target.value.toUpperCase(); markDirty(); });
         bindEl('ag-unit', (e) => { d.agency.unit = e.target.value.toUpperCase(); markDirty(); });
         bindEl('ag-sub', (e) => { d.agency.introSubtitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-ov-h', (e) => { d.agency.overviewHeading = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-echoes', (e) => { d.agency.ambientArtEchoes = e.target.checked; markDirty(); }, 'onchange');
         bindEl('ag-sum', (e) => { d.agency.introSummary = e.target.value.split('\n'); markDirty(); });
         bindEl('ag-vt', (e) => { d.agency.media.videoTitle = e.target.value.toUpperCase(); markDirty(); });
         bindEl('ag-lvt', (e) => { d.agency.media.liveVideoTitle = e.target.value.toUpperCase(); markDirty(); });
         bindEl('ag-yt', (e) => { d.agency.media.youtubeId = extractYoutubeId(e.target.value); markDirty(); });
         bindEl('ag-vurl', (e) => { d.agency.media.videoUrl = e.target.value.trim(); markDirty(); });
         bindEl('ag-aud-t', (e) => { d.agency.auditionTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-aud-r', (e) => { d.agency.auditionRoles = e.target.value.toUpperCase(); markDirty(); });
         bindEl('ag-aud-b', (e) => { d.agency.auditionBody = e.target.value; markDirty(); });
+        bindEl('ag-aud-cta', (e) => { d.agency.auditionCtaLabel = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('ag-aud-url', (e) => { d.agency.auditionUrl = e.target.value.trim(); markDirty(); });
+
+        bindEl('btn-up-art', () => document.getElementById('ag-art-file')?.click(), 'onclick');
+        bindEl('ag-art-file', async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          setBusy(true, 'Uploading backdrop artwork...');
+          try {
+            const res = await api(`/api/upload-agency-art?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
+            state.agencyArt = res.agencyArt || [];
+            openPanels.add('agency-info');
+            render();
+            showToast('Backdrop artwork uploaded');
+          } catch (err) {
+            showToast(`Upload error: ${err.message}`, 5000);
+          } finally {
+            setBusy(false);
+          }
+        }, 'onchange');
+        document.querySelectorAll('[data-art-del]').forEach((btn) => {
+          btn.onclick = async () => {
+            setBusy(true, 'Removing artwork...');
+            try {
+              const res = await api('/api/delete-agency-art', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ file: btn.dataset.artDel })
+              });
+              state.agencyArt = res.agencyArt || [];
+              openPanels.add('agency-info');
+              render();
+              showToast('Backdrop artwork removed');
+            } catch (err) {
+              showToast(`Delete error: ${err.message}`, 5000);
+            } finally {
+              setBusy(false);
+            }
+          };
+        });
+
+        bindEl('add-ag-pil', () => { openPanels.add('agency-info'); d.agency.pillars.push({ label: 'FOCUS', value: 'DESCRIPTION HERE' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-apil-l]').forEach((el) => (el.oninput = () => { d.agency.pillars[el.dataset.apilL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-apil-v]').forEach((el) => (el.oninput = () => { d.agency.pillars[el.dataset.apilV].value = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-apil-del]').forEach((el) => (el.onclick = () => { openPanels.add('agency-info'); d.agency.pillars.splice(Number(el.dataset.apilDel), 1); markDirty(); render(); }));
 
         bindEl('add-ag-spec', () => { openPanels.add('agency-info'); d.agency.overviewSpecs.push({ label: 'NEW SPEC', value: 'VALUE', revealPhase: 'always' }); markDirty(); render(); }, 'onclick');
         document.querySelectorAll('[data-asp-l]').forEach((el) => (el.oninput = () => { d.agency.overviewSpecs[el.dataset.aspL].label = el.value.toUpperCase(); markDirty(); }));
@@ -2215,6 +2356,13 @@
         document.querySelectorAll('[data-nw-c]').forEach((el) => (el.oninput = () => { d.agency.news[el.dataset.nwC].category = el.value.toUpperCase(); markDirty(); }));
         document.querySelectorAll('[data-nw-h]').forEach((el) => (el.oninput = () => { d.agency.news[el.dataset.nwH].headline = el.value.toUpperCase(); markDirty(); }));
         document.querySelectorAll('[data-nw-del]').forEach((el) => (el.onclick = () => { openPanels.add('agency-info'); d.agency.news.splice(Number(el.dataset.nwDel), 1); markDirty(); render(); }));
+
+        bindEl('add-ag-inq', () => { openPanels.add('agency-info'); d.agency.inquiries.push({ title: 'INQUIRY DESK', body: 'Contact details and scope.', contact: 'contact@agency.com', url: 'mailto:contact@agency.com' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-ainq-t]').forEach((el) => (el.oninput = () => { d.agency.inquiries[el.dataset.ainqT].title = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-ainq-b]').forEach((el) => (el.oninput = () => { d.agency.inquiries[el.dataset.ainqB].body = el.value; markDirty(); }));
+        document.querySelectorAll('[data-ainq-c]').forEach((el) => (el.oninput = () => { d.agency.inquiries[el.dataset.ainqC].contact = el.value; markDirty(); }));
+        document.querySelectorAll('[data-ainq-u]').forEach((el) => (el.oninput = () => { d.agency.inquiries[el.dataset.ainqU].url = el.value.trim(); markDirty(); }));
+        document.querySelectorAll('[data-ainq-del]').forEach((el) => (el.onclick = () => { openPanels.add('agency-info'); d.agency.inquiries.splice(Number(el.dataset.ainqDel), 1); markDirty(); render(); }));
 
         bindEl('add-ag-lnk', () => { openPanels.add('agency-info'); d.agency.officialLinks.push({ id: 'youtube', label: 'OFFICIAL CHANNEL', url: 'https://youtube.com' }); markDirty(); render(); }, 'onclick');
         document.querySelectorAll('[data-aln-id]').forEach((el) => (el.onchange = () => { d.agency.officialLinks[el.dataset.alnId].id = el.value; markDirty(); }));
@@ -2368,6 +2516,42 @@
             });
           }
           markDirty();
+        };
+      });
+
+      const syncInitParamsFromDom = () => {
+        const next = {};
+        document.querySelectorAll('[data-ip-k]').forEach((kEl) => {
+          const idx = kEl.dataset.ipK;
+          const vEl = document.querySelector(`[data-ip-v="${idx}"]`);
+          const k = kEl.value.trim();
+          if (k) next[k] = Number(vEl?.value) || 0;
+        });
+        t.initParams = Object.keys(next).length > 0 ? next : undefined;
+        markDirty();
+      };
+      bindEl('add-init-param', () => {
+        openPanels.add('exp-slots');
+        if (!t.initParams || typeof t.initParams !== 'object') t.initParams = {};
+        let name = 'watermark';
+        let n = 2;
+        while (Object.prototype.hasOwnProperty.call(t.initParams, name)) {
+          name = `param${n++}`;
+        }
+        t.initParams[name] = 1;
+        markDirty();
+        render();
+      }, 'onclick');
+      document.querySelectorAll('[data-ip-k]').forEach((el) => (el.oninput = syncInitParamsFromDom));
+      document.querySelectorAll('[data-ip-v]').forEach((el) => (el.oninput = syncInitParamsFromDom));
+      document.querySelectorAll('[data-ip-del]').forEach((btn) => {
+        btn.onclick = () => {
+          openPanels.add('exp-slots');
+          const entries = Object.entries(t.initParams || {});
+          entries.splice(Number(btn.dataset.ipDel), 1);
+          t.initParams = entries.length > 0 ? Object.fromEntries(entries) : undefined;
+          markDirty();
+          render();
         };
       });
 

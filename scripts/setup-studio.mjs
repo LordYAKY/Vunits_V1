@@ -438,10 +438,27 @@ function defaultSiteData(models) {
         file: e.file
       })),
       schedule: [
-        { day: 'TUE', utcHour: 13, utcMinute: 0, show: 'LATE NIGHT TALK' },
-        { day: 'THU', utcHour: 14, utcMinute: 0, show: 'FEATURED GAME' },
-        { day: 'SAT', utcHour: 12, utcMinute: 0, show: 'ACOUSTIC KARAOKE' }
-      ],
+        [
+          { day: 'MON', utcHour: 13, utcMinute: 0, show: 'FREE TALK AND Q&A' },
+          { day: 'THU', utcHour: 14, utcMinute: 0, show: 'INDIE HORROR NIGHT' },
+          { day: 'SAT', utcHour: 12, utcMinute: 0, show: 'ACOUSTIC KARAOKE' }
+        ],
+        [
+          { day: 'WED', utcHour: 15, utcMinute: 0, show: 'VARIETY CO-OP' },
+          { day: 'FRI', utcHour: 16, utcMinute: 0, show: 'DRAWING AND ART REVIEW' },
+          { day: 'SUN', utcHour: 13, utcMinute: 0, show: 'SUNDAY CHATTING' }
+        ],
+        [
+          { day: 'THU', utcHour: 17, utcMinute: 0, show: 'RPG PLAYTHROUGH' },
+          { day: 'SAT', utcHour: 18, utcMinute: 0, show: 'LATE NIGHT KARAOKE' },
+          { day: 'SUN', utcHour: 15, utcMinute: 0, show: 'VIEWER WATCHALONG' }
+        ],
+        [
+          { day: 'FRI', utcHour: 14, utcMinute: 0, show: 'RANKED FPS SESSION' },
+          { day: 'SAT', utcHour: 15, utcMinute: 30, show: 'UNARCHIVED SINGING' },
+          { day: 'SUN', utcHour: 12, utcMinute: 0, show: 'CHILL DRAWING STREAM' }
+        ]
+      ][idx % 4],
       credits: [
         { role: 'ARTWORK', creator: 'OFFICIAL STUDIO' },
         { role: 'LIVE2D RIG', creator: 'OFFICIAL STUDIO' }
@@ -547,31 +564,60 @@ function defaultSiteData(models) {
       ]
     },
     agency: {
-      name: 'LUNARIS PRODUCTION',
+      name: 'V:UNIT',
       unit: 'FIRST GENERATION',
       introSubtitle: 'OFFICIAL VTUBER AGENCY',
+      overviewHeading: 'ABOUT V:UNIT',
       introSummary: [
-        'A curated midnight broadcasting house uniting Live2D storytellers and vocalists.',
-        'Select any talent medallion to inspect their full Live2D profile.'
+        'V:UNIT is an independent VTuber talent agency producing live broadcasts, original music, and events for international audiences.',
+        'We handle character production, management, and studio support so our talents can focus on streaming and creative work.'
+      ],
+      pillars: [
+        { label: 'MANAGEMENT', value: 'FULL TALENT SUPPORT AND SCHEDULING' },
+        { label: 'MUSIC', value: 'ORIGINAL SINGLES, COVERS, AND LIVE SETS' },
+        { label: 'EVENTS', value: 'GLOBAL STREAMS AND OFFICIAL MERCHANDISE' }
       ],
       overviewSpecs: [
         { label: 'FOUNDED', value: '2026', revealPhase: 'always' },
         { label: 'ROSTER', value: 'FIRST GENERATION', revealPhase: 'always', featured: true },
         { label: 'TALENTS', value: `${models.length} ACTIVE`, revealPhase: 'always', featured: true },
         { label: 'LANGUAGES', value: 'EN, JP, CN', revealPhase: 'always' },
-        { label: 'STAGE FORMAT', value: 'LIVE2D STAGE', revealPhase: 'always' },
+        { label: 'HEADQUARTERS', value: 'TOKYO / REMOTE', revealPhase: 'always' },
         { label: 'AUDITIONS', value: 'OPEN FOR GEN II', revealPhase: 'always' }
       ],
       news: [
-        { date: 'NOV 19', category: 'SHOWCASE', headline: 'FIRST GENERATION LIVE2D STAGE NOW LIVE' },
-        { date: 'NOV 12', category: 'MUSIC', headline: 'OFFICIAL AGENCY ANTHEM PV IN PRODUCTION' },
-        { date: 'NOV 04', category: 'AUDITION', headline: 'SECOND GENERATION CASTING NOW OPEN' }
+        { date: 'NOV 19', category: 'NEWS', headline: 'FIRST GENERATION OFFICIAL ROSTER ANNOUNCED' },
+        { date: 'NOV 12', category: 'MUSIC', headline: 'DEBUT GROUP SINGLE NOW IN PRODUCTION' },
+        { date: 'NOV 04', category: 'AUDITION', headline: 'SECOND GENERATION APPLICATIONS OPEN' }
       ],
       auditionTitle: 'SECOND GENERATION AUDITIONS',
-      auditionBody: 'Seeking distinct storytellers, vocalists, and bilingual broadcasters with original concepts.',
+      auditionBody: 'Applications are open for streamers, singers, and entertainers fluent in English or Japanese. Prior streaming experience is welcome.',
+      auditionRoles: 'STREAMERS  /  VOCALISTS  /  BILINGUAL TALENT',
+      auditionCtaLabel: 'SUBMIT APPLICATION',
+      auditionUrl: 'mailto:auditions@v-unit.jp',
+      inquiries: [
+        {
+          title: 'BUSINESS AND SPONSORSHIPS',
+          body: 'For brand partnerships, event appearances, and commercial licensing.',
+          contact: 'business@v-unit.jp',
+          url: 'mailto:business@v-unit.jp'
+        },
+        {
+          title: 'TALENT AUDITIONS',
+          body: 'Second Generation applications are reviewed on a rolling basis.',
+          contact: 'auditions@v-unit.jp',
+          url: 'mailto:auditions@v-unit.jp'
+        },
+        {
+          title: 'FAN WORKS AND PRESS',
+          body: 'Non-commercial fan art, stream clips, and press coverage are welcome with talent credit.',
+          contact: 'press@v-unit.jp',
+          url: 'mailto:press@v-unit.jp'
+        }
+      ],
       media: {
-        videoTitle: 'AGENCY TEASER PV',
-        liveVideoTitle: 'LUNARIS OFFICIAL PV',
+        videoTitle: 'V:UNIT TEASER PV',
+        liveVideoTitle: 'V:UNIT OFFICIAL PV',
         youtubeId: '',
         videoUrl: ''
       },
@@ -580,8 +626,9 @@ function defaultSiteData(models) {
         { id: 'x', label: 'OFFICIAL X', url: 'https://x.com' },
         { id: 'bilibili', label: 'OFFICIAL BILIBILI', url: 'https://bilibili.com' },
         { id: 'discord', label: 'COMMUNITY DISCORD', url: 'https://discord.com' },
-        { id: 'booth', label: 'OFFICIAL BOOTH', url: 'https://booth.pm' }
+        { id: 'booth', label: 'OFFICIAL STORE', url: 'https://booth.pm' }
       ],
+      ambientArtEchoes: true,
       hiddenModelIds: [],
       talents: baseTalents
     }
@@ -789,6 +836,20 @@ function resolveReplaceFolder(models, explicitReplaceFolder) {
   return '';
 }
 
+function listAgencyArtFiles(publicDir) {
+  const dir = path.join(publicDir, 'agency-art');
+  if (!fs.existsSync(dir)) return [];
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((f) => /\.(webp|png|jpe?g)$/i.test(f))
+      .sort()
+      .map((f) => `/agency-art/${encodeURIComponent(f)}`);
+  } catch {
+    return [];
+  }
+}
+
 function getActiveFoldersForExport(siteData, mode) {
   const hidden = new Set(siteData.agency?.hiddenModelIds || []);
   const visible = (siteData.agency?.talents || []).filter((t) => !hidden.has(t.id));
@@ -860,6 +921,7 @@ const server = http.createServer(async (req, res) => {
         distExists,
         models,
         siteData,
+        agencyArt: listAgencyArtFiles(publicDir),
         previewUrl: `http://localhost:${activePreviewPort}`
       });
       return;
@@ -1097,6 +1159,40 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'POST' && pathname === '/api/upload-agency-art') {
+      const rawName = sanitizeSegment(urlObj.searchParams.get('name') || `backdrop_${Date.now()}.webp`);
+      const baseName = rawName.replace(/\.[^.]+$/, '') || `backdrop_${Date.now()}`;
+      const artDir = path.join(publicDir, 'agency-art');
+      fs.mkdirSync(artDir, { recursive: true });
+      const fileName = `${baseName}.webp`;
+      const outPath = safeJoin(artDir, fileName);
+      const buf = await readBodyBuffer(req);
+      await sharp(buf)
+        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 86 })
+        .toFile(outPath);
+      await packAllModels({ rootDir });
+      sendJson(res, 200, {
+        ok: true,
+        url: `/agency-art/${encodeURIComponent(fileName)}`,
+        agencyArt: listAgencyArtFiles(publicDir)
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/delete-agency-art') {
+      const { file } = await readJsonBody(req);
+      const decoded = decodeURIComponent(String(file || '')).replace(/^\/agency-art\//, '');
+      const clean = sanitizeSegment(decoded);
+      if (clean) {
+        const target = safeJoin(path.join(publicDir, 'agency-art'), clean);
+        if (fs.existsSync(target)) fs.rmSync(target, { force: true });
+        await packAllModels({ rootDir });
+      }
+      sendJson(res, 200, { ok: true, agencyArt: listAgencyArtFiles(publicDir) });
+      return;
+    }
+
     if (req.method === 'POST' && pathname === '/api/delete-model') {
       const existingModels = await scanModels({ writeManifest: false, rootDir });
       if (EDITION.isClient && EDITION.tier === 'solo') {
@@ -1270,6 +1366,12 @@ const server = http.createServer(async (req, res) => {
       const audioSrc = path.join(publicDir, 'audio');
       if (fs.existsSync(audioSrc)) {
         fs.cpSync(audioSrc, path.join(exportPublic, 'audio'), { recursive: true });
+      }
+      if (tier === 'agency') {
+        const artSrc = path.join(publicDir, 'agency-art');
+        if (fs.existsSync(artSrc)) {
+          fs.cpSync(artSrc, path.join(exportPublic, 'agency-art'), { recursive: true });
+        }
       }
 
       const activeFolders = new Set(getActiveFoldersForExport(lockedData, tier).filter(Boolean));

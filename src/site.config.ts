@@ -132,6 +132,18 @@ export interface AgencyNewsItem {
   headline: string;
 }
 
+export interface AgencyPillar {
+  label: string;
+  value: string;
+}
+
+export interface AgencyInquiry {
+  title: string;
+  body: string;
+  contact?: string;
+  url?: string;
+}
+
 export interface SiteConfig {
   mode: SiteMode;
   showModePreviewToggle: boolean;
@@ -174,11 +186,17 @@ export interface SiteConfig {
     name: string;
     unit: string;
     introSubtitle: string;
+    overviewHeading?: string;
     introSummary: string[];
+    pillars?: AgencyPillar[];
     overviewSpecs: TalentSpec[];
     news: AgencyNewsItem[];
     auditionTitle: string;
     auditionBody: string;
+    auditionRoles?: string;
+    auditionCtaLabel?: string;
+    auditionUrl?: string;
+    inquiries?: AgencyInquiry[];
     media: {
       videoTitle: string;
       liveVideoTitle?: string;
@@ -527,32 +545,60 @@ export const SITE_CONFIG: SiteConfig = {
   },
 
   agency: {
-    name: 'LUNARIS PRODUCTION',
+    name: 'V:UNIT',
     unit: 'FIRST GENERATION',
     introSubtitle: 'OFFICIAL VTUBER AGENCY',
+    overviewHeading: 'ABOUT V:UNIT',
     introSummary: [
-      'A curated midnight broadcasting house uniting Live2D storytellers, vocalists, and nocturnal creators.',
-      'Explore the roster below to inspect each talent inside their dedicated Live2D stage.'
+      'V:UNIT is an independent VTuber talent agency producing live broadcasts, original music, and events for international audiences.',
+      'We handle character production, management, and studio support so our talents can focus on streaming and creative work.'
+    ],
+    pillars: [
+      { label: 'MANAGEMENT', value: 'FULL TALENT SUPPORT AND SCHEDULING' },
+      { label: 'MUSIC', value: 'ORIGINAL SINGLES, COVERS, AND LIVE SETS' },
+      { label: 'EVENTS', value: 'GLOBAL STREAMS AND OFFICIAL MERCHANDISE' }
     ],
     overviewSpecs: [
       { label: 'FOUNDED', value: '2026', revealPhase: 'always' },
       { label: 'ROSTER', value: 'FIRST GENERATION', revealPhase: 'always', featured: true },
-      { label: 'TALENTS', value: 'THREE ACTIVE', revealPhase: 'always', featured: true },
+      { label: 'TALENTS', value: '4 ACTIVE', revealPhase: 'always', featured: true },
       { label: 'LANGUAGES', value: 'EN, JP, CN', revealPhase: 'always' },
-      { label: 'STAGE FORMAT', value: 'LIVE2D SHOWCASE', revealPhase: 'always' },
+      { label: 'HEADQUARTERS', value: 'TOKYO / REMOTE', revealPhase: 'always' },
       { label: 'AUDITIONS', value: 'OPEN FOR GEN II', revealPhase: 'always' }
     ],
     news: [
-      { date: 'NOV 19', category: 'SHOWCASE', headline: 'FIRST GENERATION LIVE2D STAGE NOW LIVE' },
-      { date: 'NOV 12', category: 'MUSIC', headline: 'LUNARIS ANTHEM ORIGINAL PV IN PRODUCTION' },
-      { date: 'NOV 04', category: 'AUDITION', headline: 'SECOND GENERATION VOCAL AND GAMING CASTING OPEN' },
-      { date: 'OCT 31', category: 'MERCH', headline: 'INAUGURAL SHRINE COLLECTION ON OFFICIAL BOOTH' }
+      { date: 'NOV 19', category: 'NEWS', headline: 'FIRST GENERATION OFFICIAL ROSTER ANNOUNCED' },
+      { date: 'NOV 12', category: 'MUSIC', headline: 'DEBUT GROUP SINGLE NOW IN PRODUCTION' },
+      { date: 'NOV 04', category: 'AUDITION', headline: 'SECOND GENERATION APPLICATIONS OPEN' }
     ],
     auditionTitle: 'SECOND GENERATION AUDITIONS',
-    auditionBody: 'Seeking distinct storytellers, vocalists, and bilingual broadcasters with original concepts. Submit reels via official channels.',
+    auditionBody: 'Applications are open for streamers, singers, and entertainers fluent in English or Japanese. Prior streaming experience is welcome.',
+    auditionRoles: 'STREAMERS  /  VOCALISTS  /  BILINGUAL TALENT',
+    auditionCtaLabel: 'SUBMIT APPLICATION',
+    auditionUrl: 'mailto:auditions@v-unit.jp',
+    inquiries: [
+      {
+        title: 'BUSINESS AND SPONSORSHIPS',
+        body: 'For brand partnerships, event appearances, and commercial licensing.',
+        contact: 'business@v-unit.jp',
+        url: 'mailto:business@v-unit.jp'
+      },
+      {
+        title: 'TALENT AUDITIONS',
+        body: 'Second Generation applications are reviewed on a rolling basis.',
+        contact: 'auditions@v-unit.jp',
+        url: 'mailto:auditions@v-unit.jp'
+      },
+      {
+        title: 'FAN WORKS AND PRESS',
+        body: 'Non-commercial fan art, stream clips, and press coverage are welcome with talent credit.',
+        contact: 'press@v-unit.jp',
+        url: 'mailto:press@v-unit.jp'
+      }
+    ],
     media: {
-      videoTitle: 'AGENCY TEASER PV',
-      liveVideoTitle: 'LUNARIS OFFICIAL PV',
+      videoTitle: 'V:UNIT TEASER PV',
+      liveVideoTitle: 'V:UNIT OFFICIAL PV',
       youtubeId: '',
       videoUrl: ''
     },
@@ -560,11 +606,8 @@ export const SITE_CONFIG: SiteConfig = {
       { id: 'youtube', label: 'OFFICIAL YOUTUBE', url: 'https://youtube.com' },
       { id: 'x', label: 'OFFICIAL X', url: 'https://x.com' },
       { id: 'bilibili', label: 'OFFICIAL BILIBILI', url: 'https://bilibili.com' },
-      { id: 'twitch', label: 'AGENCY TWITCH', url: 'https://twitch.tv' },
       { id: 'discord', label: 'COMMUNITY DISCORD', url: 'https://discord.com' },
-      { id: 'booth', label: 'OFFICIAL BOOTH', url: 'https://booth.pm' },
-      { id: 'fanbox', label: 'SUPPORTER FANBOX', url: 'https://fanbox.cc' },
-      { id: 'marshmallow', label: 'PRESS AND QA', url: 'https://marshmallow-qa.com' }
+      { id: 'booth', label: 'OFFICIAL STORE', url: 'https://booth.pm' }
     ],
     ambientArtEchoes: true,
     talents: [

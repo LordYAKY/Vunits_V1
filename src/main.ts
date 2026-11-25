@@ -5588,45 +5588,48 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
   ctx.lineTo(w - 90, 416);
   ctx.stroke();
 
-  // Left Editorial Column: Studio Manifesto & Creative Pillars
+  // Left Editorial Column: Grounded Agency Overview & Focus Pillars
   ctx.textAlign = 'left';
   setTracking(ctx, '4px');
   ctx.font = '700 26px "Barlow Condensed", sans-serif';
   ctx.fillStyle = 'rgba(200, 196, 212, 0.78)';
-  ctx.fillText('PRODUCTION HOUSE', 90, 454);
+  ctx.fillText((SITE_CONFIG.agency.overviewHeading || `ABOUT ${SITE_CONFIG.agency.name}`).toUpperCase(), 90, 468);
   setTracking(ctx, '0px');
 
-  let leftY = 498;
-  ctx.font = '600 33px "Barlow", "Zen Kaku Gothic New", sans-serif';
+  let leftY = 516;
+  ctx.font = '600 34px "Barlow", "Zen Kaku Gothic New", sans-serif';
   ctx.fillStyle = 'rgba(244, 239, 230, 0.90)';
   for (const line of SITE_CONFIG.agency.introSummary) {
-    leftY = drawWrappedLines(ctx, line, 90, leftY, 720, 48) + 10;
+    leftY = drawWrappedLines(ctx, line, 90, leftY, 720, 50) + 16;
   }
 
-  const pillars = [
-    { k: 'DIRECTION', v: 'BESPOKE LIVE2D CHARACTER PRODUCTION' },
-    { k: 'MUSIC', v: 'ORIGINAL RELEASES AND ACOUSTIC SETS' },
-    { k: 'GLOBAL', v: 'MULTILINGUAL LIVE BROADCASTING' }
-  ];
-  let py = Math.max(leftY + 24, 696);
+  const pillars =
+    Array.isArray(SITE_CONFIG.agency.pillars) && SITE_CONFIG.agency.pillars.length > 0
+      ? SITE_CONFIG.agency.pillars.slice(0, 4)
+      : [
+          { label: 'MANAGEMENT', value: 'FULL TALENT SUPPORT AND SCHEDULING' },
+          { label: 'MUSIC', value: 'ORIGINAL SINGLES, COVERS, AND LIVE SETS' },
+          { label: 'EVENTS', value: 'GLOBAL STREAMS AND OFFICIAL MERCHANDISE' }
+        ];
+  let py = Math.max(leftY + 34, 768);
   for (const pl of pillars) {
     setTracking(ctx, '3px');
     ctx.font = '700 24px "Barlow Condensed", sans-serif';
-    ctx.fillStyle = 'rgba(244, 239, 230, 0.45)';
-    ctx.fillText(pl.k, 90, py);
+    ctx.fillStyle = 'rgba(244, 239, 230, 0.46)';
+    ctx.fillText(pl.label, 90, py);
     setTracking(ctx, '0px');
     ctx.font = '800 34px "Barlow Condensed", sans-serif';
     ctx.fillStyle = '#f4efe6';
-    ctx.fillText(pl.v, 240, py - 4);
-    py += 62;
+    ctx.fillText(pl.value, 256, py - 4);
+    py += 68;
   }
 
-  // Vertical architectural hairline between manifesto and metrics ledger
+  // Vertical architectural hairline between overview and agency metrics
   ctx.strokeStyle = 'rgba(244, 239, 230, 0.12)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(860, 452);
-  ctx.lineTo(860, 900);
+  ctx.moveTo(860, 466);
+  ctx.lineTo(860, 996);
   ctx.stroke();
 
   // Right Column: Structured 2x3 Executive Agency Metrics Ledger
@@ -5636,7 +5639,7 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
     const x = 920 + col * 360;
-    const y = 456 + row * 150;
+    const y = 472 + row * 176;
 
     setTracking(ctx, '3px');
     ctx.font = '700 26px "Barlow Condensed", sans-serif';
@@ -5645,41 +5648,15 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
     setTracking(ctx, '0px');
 
     const val = sp.label === 'TALENTS' ? `${resolvedTalents.length} ACTIVE` : sp.value;
-    ctx.font = '800 48px "Barlow Condensed", sans-serif';
+    ctx.font = '800 50px "Barlow Condensed", sans-serif';
     ctx.fillStyle = sp.featured ? '#c8c4d4' : '#f2f0ec';
-    ctx.fillText(val, x, y + 32);
+    ctx.fillText(val, x, y + 34);
 
     if (sp.featured && fIdx < 4) {
       const vw = ctx.measureText(val).width;
-      hubFeaturedBoxes[fIdx++].copy(toUvRect(w, h, x - 14, y + 28, vw + 28, 70));
+      hubFeaturedBoxes[fIdx++].copy(toUvRect(w, h, x - 14, y + 30, vw + 28, 72));
     }
   });
-
-  // Bottom Executive Action Strip (3 clean actions, zero arrows/bullets)
-  ctx.strokeStyle = 'rgba(200, 196, 212, 0.16)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(90, 944);
-  ctx.lineTo(w - 90, 944);
-  ctx.stroke();
-
-  const actions = [
-    { id: 'hub_go_talents', label: 'MEET THE TALENTS', action: 'nav' as const, navTarget: 1, col: '#c43a3e', x: 330 },
-    { id: 'hub_play_pv', label: 'WATCH SHOWREEL', action: 'openVideo' as const, navTarget: undefined, col: '#f2f0ec', x: 840 },
-    { id: 'hub_go_broadcast', label: 'AUDITIONS AND NEWS', action: 'nav' as const, navTarget: 2, col: 'rgba(242, 240, 236, 0.60)', x: 1350 }
-  ];
-  ctx.textAlign = 'center';
-  for (const act of actions) {
-    setTracking(ctx, '5px');
-    ctx.font = '800 44px "Barlow Condensed", sans-serif';
-    ctx.fillStyle = act.col;
-    ctx.fillText(act.label, act.x, 996);
-    const aw = ctx.measureText(act.label).width;
-    setTracking(ctx, '0px');
-    addHit(10, act.id, act.action, w, h, act.x - aw * 0.5 - 28, 980, aw + 56, 82, {
-      navTarget: act.navTarget
-    });
-  }
 });
 const hubOverviewMat = makeGlyphMaterial(hubOverviewLayer.tex, -1);
 hubOverviewMat.uniforms.uSoftFade.value = 1.0;
@@ -6026,7 +6003,7 @@ function rebuildAgencyRosterStrip(): void {
 
 rebuildAgencyRosterStrip();
 
-let broadcastCategoryFilter: 'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION' = 'ALL';
+let broadcastCategoryFilter: 'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION' = 'ALL';
 
 const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   ctx.clearRect(0, 0, w, h);
@@ -6037,7 +6014,7 @@ const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   setTracking(ctx, '4px');
   ctx.font = '700 34px "Barlow Condensed", sans-serif';
   ctx.fillStyle = '#c8c4d4';
-  ctx.fillText('NEWSROOM AND CASTING', 54, 34);
+  ctx.fillText('ANNOUNCEMENTS AND AUDITIONS', 54, 34);
   setTracking(ctx, '0px');
 
   ctx.font = '800 176px "Barlow Condensed", sans-serif';
@@ -6045,7 +6022,7 @@ const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   ctx.fillText('BROADCAST', 48, 72);
 
   // Interactive Press Category Filter Tabs
-  const filters: Array<'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION'> = ['ALL', 'SHOWCASE', 'MUSIC', 'AUDITION'];
+  const filters: Array<'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION'> = ['ALL', 'NEWS', 'MUSIC', 'AUDITION'];
   let fx = 54;
   const fy = 268;
   ctx.font = '800 36px "Barlow Condensed", sans-serif';
@@ -6062,7 +6039,11 @@ const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   const filtered =
     broadcastCategoryFilter === 'ALL'
       ? allNews
-      : allNews.filter((n) => n.category.toUpperCase().includes(broadcastCategoryFilter));
+      : allNews.filter((n) => {
+          const cat = n.category.toUpperCase();
+          if (broadcastCategoryFilter === 'NEWS') return cat.includes('NEWS') || cat.includes('SHOWCASE') || cat.includes('EVENT');
+          return cat.includes(broadcastCategoryFilter);
+        });
   const list = filtered.length > 0 ? filtered.slice(0, 4) : allNews.slice(0, 4);
 
   let y = 346;
@@ -6088,7 +6069,7 @@ const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
     y = drawWrappedLines(ctx, item.headline, 54, y + 34, 1120, 44) + 30;
   }
 
-  y = Math.max(y + 18, 864);
+  y = Math.max(y + 18, 846);
   ctx.strokeStyle = 'rgba(200, 196, 212, 0.22)';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -6106,25 +6087,35 @@ const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   ctx.fillStyle = 'rgba(242, 240, 236, 0.84)';
   const endAudY = drawWrappedLines(ctx, SITE_CONFIG.agency.auditionBody, 54, y + 52, 1120, 44);
 
-  setTracking(ctx, '4px');
-  ctx.font = '700 26px "Barlow Condensed", sans-serif';
-  ctx.fillStyle = 'rgba(123, 130, 158, 0.96)';
-  ctx.fillText('VOCALISTS     STORYTELLERS     BILINGUAL CREATORS', 54, endAudY + 20);
+  const rolesLine = SITE_CONFIG.agency.auditionRoles?.trim();
+  let ctaY = endAudY + 28;
+  if (rolesLine) {
+    setTracking(ctx, '4px');
+    ctx.font = '700 26px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = 'rgba(164, 170, 194, 0.92)';
+    ctx.fillText(rolesLine.toUpperCase(), 54, endAudY + 20);
+    setTracking(ctx, '0px');
+    ctaY = endAudY + 72;
+  }
 
-  const subCta = 'APPLY VIA OFFICIAL CHANNELS';
-  ctx.font = '800 38px "Barlow Condensed", sans-serif';
-  ctx.fillStyle = '#c43a3e';
-  ctx.fillText(subCta, 54, endAudY + 72);
-  const subW = ctx.measureText(subCta).width;
-  setTracking(ctx, '0px');
-  addHit(12, 'hub_go_official', 'nav', w, h, 40, endAudY + 64, subW + 32, 60, { navTarget: 3 });
+  const audUrl = SITE_CONFIG.agency.auditionUrl?.trim();
+  if (audUrl) {
+    const subCta = (SITE_CONFIG.agency.auditionCtaLabel || 'SUBMIT APPLICATION').toUpperCase();
+    setTracking(ctx, '4px');
+    ctx.font = '800 38px "Barlow Condensed", sans-serif';
+    ctx.fillStyle = '#e0484c';
+    ctx.fillText(subCta, 54, ctaY);
+    const subW = ctx.measureText(subCta).width;
+    setTracking(ctx, '0px');
+    addHit(12, 'hub_audition_apply', 'link', w, h, 40, ctaY - 8, subW + 32, 60, { url: audUrl });
+  }
 });
 const hubBroadcastMat = makeGlyphMaterial(hubBroadcastLayer.tex, -1);
 hubBroadcastMat.uniforms.uSoftFade.value = 1.0;
 const hubBroadcastMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), hubBroadcastMat);
 hubUiGroup.add(hubBroadcastMesh);
 
-// Right-Column Live Aggregated Agency Schedule & Quick Shortcuts directly beneath the 3D PV Monitor on Stage 2
+// Right-Column Live Aggregated Agency Schedule directly beneath the 3D PV Monitor on Stage 2
 function getLocalTzLabel(): string {
   try {
     const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(new Date());
@@ -6144,7 +6135,7 @@ const hubBroadcastRightLayer = createCrispTex(1280, 620, (ctx, w, h) => {
   setTracking(ctx, '4px');
   ctx.font = '700 28px "Barlow Condensed", sans-serif';
   ctx.fillStyle = '#c8c4d4';
-  ctx.fillText('AGENCY STREAM SCHEDULE', 20, 14);
+  ctx.fillText('WEEKLY STREAM SCHEDULE', 20, 14);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(242, 240, 236, 0.46)';
@@ -6158,25 +6149,33 @@ const hubBroadcastRightLayer = createCrispTex(1280, 620, (ctx, w, h) => {
   ctx.lineTo(w - 20, 58);
   ctx.stroke();
 
-  // Aggregate real schedules across all active agency talents dynamically
+  // Aggregate unique upcoming schedule entries across all active agency talents dynamically
   const combined: Array<{ day: string; utcHour: number; utcMinute: number; talent: string; show: string }> = [];
+  const usedSlots = new Set<string>();
   for (const tal of resolvedTalents) {
-    const firstSlot = tal.schedule?.[0];
-    if (firstSlot) {
-      combined.push({
-        day: firstSlot.day,
-        utcHour: firstSlot.utcHour,
-        utcMinute: firstSlot.utcMinute,
-        talent: `${tal.firstName} ${tal.lastName}`,
-        show: firstSlot.show
-      });
-    }
+    const slots = tal.schedule ?? [];
+    if (slots.length === 0) continue;
+    const picked = slots.find((s) => !usedSlots.has(`${s.day}:${s.utcHour}:${s.utcMinute}`)) || slots[0];
+    usedSlots.add(`${picked.day}:${picked.utcHour}:${picked.utcMinute}`);
+    combined.push({
+      day: picked.day,
+      utcHour: picked.utcHour,
+      utcMinute: picked.utcMinute,
+      talent: `${tal.firstName} ${tal.lastName}`.trim(),
+      show: picked.show
+    });
   }
   const dayOrder: Record<string, number> = { MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6, SUN: 7 };
-  combined.sort((a, b) => (dayOrder[a.day] ?? 9) - (dayOrder[b.day] ?? 9));
+  combined.sort((a, b) => {
+    const ka = (dayOrder[a.day] ?? 9) * 1440 + a.utcHour * 60 + a.utcMinute;
+    const kb = (dayOrder[b.day] ?? 9) * 1440 + b.utcHour * 60 + b.utcMinute;
+    return ka - kb;
+  });
 
-  combined.slice(0, 4).forEach((row, i) => {
-    const y = 84 + i * 94;
+  const rows = combined.slice(0, 5);
+  const rowStep = rows.length > 4 ? 102 : 114;
+  rows.forEach((row, i) => {
+    const y = 88 + i * rowStep;
     const localTime = formatLocalScheduleTime(row.utcHour, row.utcMinute);
 
     ctx.textAlign = 'left';
@@ -6197,40 +6196,15 @@ const hubBroadcastRightLayer = createCrispTex(1280, 620, (ctx, w, h) => {
     ctx.fillText(row.show, w - 20, y + 3);
     setTracking(ctx, '0px');
 
-    if (i < 3) {
+    if (i < rows.length - 1) {
       ctx.strokeStyle = 'rgba(242, 240, 236, 0.08)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(20, y + 66);
-      ctx.lineTo(w - 20, y + 66);
+      ctx.moveTo(20, y + Math.round(rowStep * 0.72));
+      ctx.lineTo(w - 20, y + Math.round(rowStep * 0.72));
       ctx.stroke();
     }
   });
-
-  // Bottom Quick Shortcut Bar (Matches agency utility)
-  const ytLink = SITE_CONFIG.agency.officialLinks.find((l) => l.id === 'youtube')?.url || 'https://youtube.com';
-  const shortcuts = [
-    { id: 'bcast_roster', label: 'TALENT ROSTER', action: 'nav' as const, navTarget: 1, url: undefined, col: '#f2f0ec' },
-    { id: 'bcast_yt', label: 'OFFICIAL YOUTUBE', action: 'link' as const, navTarget: undefined, url: ytLink, col: '#c8c4d4' },
-    { id: 'bcast_official', label: 'ALL CHANNELS', action: 'nav' as const, navTarget: 3, url: undefined, col: 'rgba(242, 240, 236, 0.60)' }
-  ];
-
-  ctx.textAlign = 'left';
-  let sx = 20;
-  const sy = 516;
-  ctx.font = '800 38px "Barlow Condensed", sans-serif';
-  for (const sc of shortcuts) {
-    setTracking(ctx, '4px');
-    ctx.fillStyle = sc.col;
-    ctx.fillText(sc.label, sx, sy);
-    const sw = ctx.measureText(sc.label).width;
-    setTracking(ctx, '0px');
-    addHit(15, sc.id, sc.action, w, h, sx - 12, sy - 10, sw + 24, 58, {
-      navTarget: sc.navTarget,
-      url: sc.url
-    });
-    sx += sw + 66;
-  }
 });
 const hubBroadcastRightMat = makeGlyphMaterial(hubBroadcastRightLayer.tex, 1);
 hubBroadcastRightMat.uniforms.uSoftFade.value = 1.0;
@@ -6254,33 +6228,58 @@ const hubOfficialLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
   ctx.fillStyle = '#f4efe6';
   ctx.fillText('OFFICIAL', 84, 102);
 
-  // Left Column: Corporate Desk, Partnerships & Press Guidelines
-  const deskItems = [
-    {
-      k: 'BUSINESS AND PARTNERSHIPS',
-      v: 'Brand collaborations, live concerts, and original music licensing inquiries.'
-    },
-    {
-      k: 'TALENT CASTING',
-      v: 'Second Generation auditions open worldwide for original vocalists and storytellers.'
-    },
-    {
-      k: 'FAN WORKS AND PRESS',
-      v: 'Stream clips, illustrations, and editorial press coverage welcome with official credits.'
-    }
-  ];
-  let dy = 356;
-  for (const item of deskItems) {
+  // Left Column: Real Agency Contact Desks, Sponsorships & Guidelines
+  const deskItems =
+    Array.isArray(SITE_CONFIG.agency.inquiries) && SITE_CONFIG.agency.inquiries.length > 0
+      ? SITE_CONFIG.agency.inquiries.slice(0, 4)
+      : [
+          {
+            title: 'BUSINESS AND SPONSORSHIPS',
+            body: 'For brand partnerships, event appearances, and commercial licensing.',
+            contact: 'business@v-unit.jp',
+            url: 'mailto:business@v-unit.jp'
+          },
+          {
+            title: 'TALENT AUDITIONS',
+            body: 'Second Generation applications are reviewed on a rolling basis.',
+            contact: 'auditions@v-unit.jp',
+            url: 'mailto:auditions@v-unit.jp'
+          },
+          {
+            title: 'FAN WORKS AND PRESS',
+            body: 'Non-commercial fan art, stream clips, and press coverage are welcome with talent credit.',
+            contact: 'press@v-unit.jp',
+            url: 'mailto:press@v-unit.jp'
+          }
+        ];
+
+  let dy = 340;
+  deskItems.forEach((item, idx) => {
     setTracking(ctx, '3px');
     ctx.font = '700 28px "Barlow Condensed", sans-serif';
     ctx.fillStyle = '#c8c4d4';
-    ctx.fillText(item.k, 90, dy);
+    ctx.fillText(item.title.toUpperCase(), 90, dy);
     setTracking(ctx, '0px');
 
     ctx.font = '600 32px "Barlow", "Zen Kaku Gothic New", sans-serif';
     ctx.fillStyle = 'rgba(244, 239, 230, 0.86)';
-    dy = drawWrappedLines(ctx, item.v, 90, dy + 40, 690, 46) + 52;
-  }
+    let nextY = drawWrappedLines(ctx, item.body, 90, dy + 38, 690, 44);
+
+    if (item.contact && item.contact.trim()) {
+      const cText = item.contact.trim();
+      ctx.font = '700 30px "Barlow", sans-serif';
+      ctx.fillStyle = '#e0484c';
+      ctx.fillText(cText, 90, nextY + 10);
+      const cw = ctx.measureText(cText).width;
+      const targetUrl = (item.url || (cText.includes('@') ? `mailto:${cText}` : '')).trim();
+      if (targetUrl) {
+        addHit(13, `hub_inquiry_${idx}`, 'link', w, h, 80, nextY + 4, cw + 24, 46, { url: targetUrl });
+      }
+      nextY += 54;
+    }
+
+    dy = nextY + 44;
+  });
 
   // Architectural Hairline Separator
   ctx.strokeStyle = 'rgba(200, 196, 212, 0.18)';
@@ -6969,7 +6968,7 @@ function renderMobileDeck(): void {
           (sp) => `
           <div class="m-spec-cell">
             <span class="m-spec-lbl">${escMobileHtml(sp.label)}</span>
-            <span class="m-spec-val ${sp.featured ? 'is-featured' : ''}">${escMobileHtml(sp.value)}</span>
+            <span class="m-spec-val ${sp.featured ? 'is-featured' : ''}">${escMobileHtml(sp.label === 'TALENTS' ? `${resolvedTalents.length} ACTIVE` : sp.value)}</span>
           </div>`
         )
         .join('');
@@ -6988,10 +6987,8 @@ function renderMobileDeck(): void {
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
           <div class="m-lore">${escMobileHtml((SITE_CONFIG.agency.introSummary || []).join(' '))}</div>
           <div class="m-spec-grid">${specsHtml}</div>
-          <button type="button" class="m-cta-btn" data-m-act="goto-talents">MEET THE TALENTS</button>
         </div>
       `;
-      mobileStageDeck.querySelector('[data-m-act="goto-talents"]')?.addEventListener('click', () => goToStage(1));
     } else if (targetStage === 1) {
       const tal = activeTalent;
       const specsHtml = (tal.specs ?? [])
@@ -7025,10 +7022,13 @@ function renderMobileDeck(): void {
     } else if (targetStage === 2) {
       const mediaCfg = getActiveMediaConfig();
       const videoTitle = activePhase === 'predebut' ? mediaCfg.videoTitle : (mediaCfg.liveVideoTitle ?? mediaCfg.videoTitle);
-      const cats: Array<'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION'> = ['ALL', 'SHOWCASE', 'MUSIC', 'AUDITION'];
-      const newsItems = (SITE_CONFIG.agency.news ?? []).filter(
-        (n) => broadcastCategoryFilter === 'ALL' || n.category === broadcastCategoryFilter
-      );
+      const cats: Array<'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION'> = ['ALL', 'NEWS', 'MUSIC', 'AUDITION'];
+      const newsItems = (SITE_CONFIG.agency.news ?? []).filter((n) => {
+        if (broadcastCategoryFilter === 'ALL') return true;
+        const cat = n.category.toUpperCase();
+        if (broadcastCategoryFilter === 'NEWS') return cat.includes('NEWS') || cat.includes('SHOWCASE') || cat.includes('EVENT');
+        return cat.includes(broadcastCategoryFilter);
+      });
       const newsHtml = newsItems
         .slice(0, 6)
         .map(
@@ -7039,9 +7039,13 @@ function renderMobileDeck(): void {
           </div>`
         )
         .join('');
+      const audUrl = SITE_CONFIG.agency.auditionUrl?.trim();
+      const audCtaHtml = audUrl
+        ? `<a class="m-cta-btn" href="${escMobileHtml(audUrl)}" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">${escMobileHtml((SITE_CONFIG.agency.auditionCtaLabel || 'SUBMIT APPLICATION').toUpperCase())}</a>`
+        : '';
       mobileStageDeck.innerHTML = `
         <div class="m-head">
-          <div class="m-kicker">AGENCY BROADCAST</div>
+          <div class="m-kicker">ANNOUNCEMENTS AND AUDITIONS</div>
           <div class="m-title-row"><span class="m-title">BROADCAST</span></div>
           <div class="m-cat-bar">
             ${cats
@@ -7054,17 +7058,42 @@ function renderMobileDeck(): void {
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
           ${buildInlineMobileVideoHtml(videoTitle || 'OFFICIAL PV')}
           <div class="m-note-list">${newsHtml}</div>
+          ${
+            SITE_CONFIG.agency.auditionTitle
+              ? `<div class="m-note-item" style="margin-top:10px;">
+                   <div class="m-spec-lbl">${escMobileHtml(SITE_CONFIG.agency.auditionTitle)}</div>
+                   <div class="m-note-body">${escMobileHtml(SITE_CONFIG.agency.auditionBody || '')}</div>
+                   ${audCtaHtml}
+                 </div>`
+              : ''
+          }
         </div>
       `;
       bindInlineMobileVideo(mobileStageDeck, videoTitle || 'OFFICIAL PV');
       mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-bcat]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          broadcastCategoryFilter = btn.dataset.mBcat as 'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION';
+          broadcastCategoryFilter = btn.dataset.mBcat as 'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION';
           hubBroadcastLayer.redraw();
           renderMobileDeck();
         });
       });
     } else {
+      const inquiriesHtml = (SITE_CONFIG.agency.inquiries ?? [])
+        .map((iq) => {
+          const targetUrl = (iq.url || (iq.contact && iq.contact.includes('@') ? `mailto:${iq.contact}` : '')).trim();
+          const contactHtml = iq.contact
+            ? targetUrl
+              ? `<a href="${escMobileHtml(targetUrl)}" target="_blank" rel="noopener noreferrer" style="color:#e0484c;font-weight:700;text-decoration:none;display:inline-block;margin-top:4px;">${escMobileHtml(iq.contact)}</a>`
+              : `<div style="color:#e0484c;font-weight:700;margin-top:4px;">${escMobileHtml(iq.contact)}</div>`
+            : '';
+          return `
+            <div class="m-note-item">
+              <div class="m-spec-lbl">${escMobileHtml(iq.title)}</div>
+              <div class="m-note-body">${escMobileHtml(iq.body)}</div>
+              ${contactHtml}
+            </div>`;
+        })
+        .join('');
       const linksHtml = (SITE_CONFIG.agency.officialLinks ?? [])
         .map(
           (lnk) => `
@@ -7080,6 +7109,7 @@ function renderMobileDeck(): void {
           <div class="m-title-row"><span class="m-title">OFFICIAL</span></div>
         </div>
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+          ${inquiriesHtml ? `<div class="m-note-list" style="margin-bottom:14px;">${inquiriesHtml}</div>` : ''}
           <div class="m-links-grid">${linksHtml}</div>
         </div>
       `;
@@ -8925,6 +8955,10 @@ async function loadRuntimeSiteData(): Promise<void> {
           Array.isArray(ext.agency.introSummary) && ext.agency.introSummary.length > 0
             ? ext.agency.introSummary
             : SITE_CONFIG.agency.introSummary,
+        pillars:
+          Array.isArray(ext.agency.pillars) && ext.agency.pillars.length > 0
+            ? ext.agency.pillars
+            : SITE_CONFIG.agency.pillars,
         overviewSpecs:
           Array.isArray(ext.agency.overviewSpecs) && ext.agency.overviewSpecs.length > 0
             ? ext.agency.overviewSpecs
@@ -8933,6 +8967,10 @@ async function loadRuntimeSiteData(): Promise<void> {
           Array.isArray(ext.agency.news) && ext.agency.news.length > 0
             ? ext.agency.news
             : SITE_CONFIG.agency.news,
+        inquiries:
+          Array.isArray(ext.agency.inquiries) && ext.agency.inquiries.length > 0
+            ? ext.agency.inquiries
+            : SITE_CONFIG.agency.inquiries,
         officialLinks:
           Array.isArray(ext.agency.officialLinks) && ext.agency.officialLinks.length > 0
             ? ext.agency.officialLinks
@@ -8944,28 +8982,53 @@ async function loadRuntimeSiteData(): Promise<void> {
       };
     }
 
+    // Keep browser URL completely clean (store preview overrides in sessionStorage, never ?mode=... or #...)
     const urlParams = new URLSearchParams(window.location.search);
-    const qMode = urlParams.get('mode');
+    const readSession = (k: string): string | null => {
+      try {
+        return window.sessionStorage.getItem(k);
+      } catch {
+        return null;
+      }
+    };
+    const writeSession = (k: string, v: string): void => {
+      try {
+        window.sessionStorage.setItem(k, v);
+      } catch {
+        // Ignore private browsing storage limits
+      }
+    };
+
+    const qMode = urlParams.get('mode') || readSession('vtuber_preview_mode');
     if (
       SITE_CONFIG.showModePreviewToggle &&
       (qMode === 'solo' || qMode === 'duo' || qMode === 'agency')
     ) {
       SITE_CONFIG.mode = qMode;
+      writeSession('vtuber_preview_mode', qMode);
     }
-    const qPhase = urlParams.get('phase');
+    const qPhase = urlParams.get('phase') || readSession('vtuber_preview_phase');
     if (
       SITE_CONFIG.showPhasePreviewToggle &&
       (qPhase === 'live' || qPhase === 'predebut')
     ) {
       SITE_CONFIG.phase = qPhase;
+      writeSession('vtuber_preview_phase', qPhase);
     }
-    const qEchoes = urlParams.get('echoes');
+    const qEchoes = urlParams.get('echoes') || readSession('vtuber_preview_echoes');
     if (qEchoes === '0' || qEchoes === 'false') {
       agencyEchoesEnabled = false;
     } else if (qEchoes === '1' || qEchoes === 'true') {
       agencyEchoesEnabled = true;
     } else {
       agencyEchoesEnabled = SITE_CONFIG.agency.ambientArtEchoes !== false;
+    }
+    if (window.location.search || window.location.hash) {
+      try {
+        window.history.replaceState(null, '', window.location.pathname || '/');
+      } catch {
+        // Ignore restricted history API contexts
+      }
     }
 
     activeMode = SITE_CONFIG.mode;
@@ -9542,11 +9605,15 @@ document.body.appendChild(modeFadeVeil);
 
 function reloadWithPreviewState(nextMode: SiteMode, nextPhase: ResolvedPhase): void {
   modeFadeVeil.classList.add('is-active');
-  const nextUrl = new URL(window.location.href);
-  nextUrl.searchParams.set('mode', nextMode);
-  nextUrl.searchParams.set('phase', nextPhase);
+  try {
+    window.sessionStorage.setItem('vtuber_preview_mode', nextMode);
+    window.sessionStorage.setItem('vtuber_preview_phase', nextPhase);
+  } catch {
+    // Ignore restricted storage contexts
+  }
+  const cleanUrl = `${window.location.origin}${window.location.pathname || '/'}`;
   window.setTimeout(() => {
-    window.location.href = nextUrl.toString();
+    window.location.replace(cleanUrl);
   }, 220);
 }
 
@@ -9567,6 +9634,11 @@ modeToggleBtn.addEventListener('click', () => {
 
 echoToggleBtn.addEventListener('click', () => {
   agencyEchoesEnabled = !agencyEchoesEnabled;
+  try {
+    window.sessionStorage.setItem('vtuber_preview_echoes', agencyEchoesEnabled ? '1' : '0');
+  } catch {
+    // Ignore storage limits
+  }
   if (agencyEchoesEnabled) syncAgencyEchoTextures();
   syncDockLabels();
 });
@@ -9875,7 +9947,7 @@ window.addEventListener('click', (e) => {
   } else if (hoveredZone.action === 'openVideo') {
     openVideoPlayer();
   } else if (hoveredZone.action === 'broadcastFilter') {
-    const nextF = hoveredZone.id.replace('bfilter_', '') as 'ALL' | 'SHOWCASE' | 'MUSIC' | 'AUDITION';
+    const nextF = hoveredZone.id.replace('bfilter_', '') as 'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION';
     if (nextF !== broadcastCategoryFilter) {
       broadcastCategoryFilter = nextF;
       hubBroadcastLayer.redraw();
@@ -9917,7 +9989,11 @@ window.addEventListener('click', (e) => {
   } else if (hoveredZone.action === 'voiceCue') {
     triggerVoiceCue(hoveredZone.id, hoveredZone.audioUrl);
   } else if (hoveredZone.action === 'link' && hoveredZone.url) {
-    window.open(hoveredZone.url, '_blank', 'noopener,noreferrer');
+    if (/^mailto:/i.test(hoveredZone.url)) {
+      window.location.href = hoveredZone.url;
+    } else {
+      window.open(hoveredZone.url, '_blank', 'noopener,noreferrer');
+    }
   }
 });
 

@@ -162,9 +162,24 @@
     "name": "V:UNIT",
     "unit": "FIRST GENERATION",
     "introSubtitle": "OFFICIAL VTUBER AGENCY",
+    "overviewHeading": "ABOUT V:UNIT",
     "introSummary": [
-      "A curated midnight broadcasting house uniting Live2D storytellers and vocalists.",
-      "Select any talent medallion to inspect their full Live2D showcase."
+      "V:UNIT is an independent VTuber talent agency producing live broadcasts, original music, and events for international audiences.",
+      "We handle character production, management, and studio support so our talents can focus on streaming and creative work."
+    ],
+    "pillars": [
+      {
+        "label": "MANAGEMENT",
+        "value": "FULL TALENT SUPPORT AND SCHEDULING"
+      },
+      {
+        "label": "MUSIC",
+        "value": "ORIGINAL SINGLES, COVERS, AND LIVE SETS"
+      },
+      {
+        "label": "EVENTS",
+        "value": "GLOBAL STREAMS AND OFFICIAL MERCHANDISE"
+      }
     ],
     "overviewSpecs": [
       {
@@ -190,8 +205,8 @@
         "revealPhase": "always"
       },
       {
-        "label": "STAGE FORMAT",
-        "value": "LIVE2D SHOWCASE",
+        "label": "HEADQUARTERS",
+        "value": "TOKYO / REMOTE",
         "revealPhase": "always"
       },
       {
@@ -203,25 +218,48 @@
     "news": [
       {
         "date": "NOV 19",
-        "category": "SHOWCASE",
-        "headline": "FIRST GENERATION LIVE2D STAGE NOW LIVE"
+        "category": "NEWS",
+        "headline": "FIRST GENERATION OFFICIAL ROSTER ANNOUNCED"
       },
       {
         "date": "NOV 12",
         "category": "MUSIC",
-        "headline": "OFFICIAL AGENCY ANTHEM PV IN PRODUCTION"
+        "headline": "DEBUT GROUP SINGLE NOW IN PRODUCTION"
       },
       {
         "date": "NOV 04",
         "category": "AUDITION",
-        "headline": "SECOND GENERATION CASTING NOW OPEN"
+        "headline": "SECOND GENERATION APPLICATIONS OPEN"
       }
     ],
     "auditionTitle": "SECOND GENERATION AUDITIONS",
-    "auditionBody": "Seeking distinct storytellers, vocalists, and bilingual broadcasters with original concepts.",
+    "auditionBody": "Applications are open for streamers, singers, and entertainers fluent in English or Japanese. Prior streaming experience is welcome.",
+    "auditionRoles": "STREAMERS  /  VOCALISTS  /  BILINGUAL TALENT",
+    "auditionCtaLabel": "SUBMIT APPLICATION",
+    "auditionUrl": "mailto:auditions@v-unit.jp",
+    "inquiries": [
+      {
+        "title": "BUSINESS AND SPONSORSHIPS",
+        "body": "For brand partnerships, event appearances, and commercial licensing.",
+        "contact": "business@v-unit.jp",
+        "url": "mailto:business@v-unit.jp"
+      },
+      {
+        "title": "TALENT AUDITIONS",
+        "body": "Second Generation applications are reviewed on a rolling basis.",
+        "contact": "auditions@v-unit.jp",
+        "url": "mailto:auditions@v-unit.jp"
+      },
+      {
+        "title": "FAN WORKS AND PRESS",
+        "body": "Non-commercial fan art, stream clips, and press coverage are welcome with talent credit.",
+        "contact": "press@v-unit.jp",
+        "url": "mailto:press@v-unit.jp"
+      }
+    ],
     "media": {
-      "videoTitle": "AGENCY TEASER PV",
-      "liveVideoTitle": "LUNARIS OFFICIAL PV",
+      "videoTitle": "V:UNIT TEASER PV",
+      "liveVideoTitle": "V:UNIT OFFICIAL PV",
       "youtubeId": "",
       "videoUrl": ""
     },
@@ -248,7 +286,7 @@
       },
       {
         "id": "booth",
-        "label": "OFFICIAL BOOTH",
+        "label": "OFFICIAL STORE",
         "url": "https://booth.pm"
       }
     ],
@@ -460,16 +498,16 @@
         ],
         "schedule": [
           {
-            "day": "TUE",
+            "day": "MON",
             "utcHour": 13,
             "utcMinute": 0,
-            "show": "LATE NIGHT TALK"
+            "show": "FREE TALK AND Q&A"
           },
           {
             "day": "THU",
             "utcHour": 14,
             "utcMinute": 0,
-            "show": "FEATURED GAME"
+            "show": "INDIE HORROR NIGHT"
           },
           {
             "day": "SAT",
@@ -771,22 +809,22 @@
         ],
         "schedule": [
           {
-            "day": "TUE",
+            "day": "WED",
+            "utcHour": 15,
+            "utcMinute": 0,
+            "show": "VARIETY CO-OP"
+          },
+          {
+            "day": "FRI",
+            "utcHour": 16,
+            "utcMinute": 0,
+            "show": "DRAWING AND ART REVIEW"
+          },
+          {
+            "day": "SUN",
             "utcHour": 13,
             "utcMinute": 0,
-            "show": "LATE NIGHT TALK"
-          },
-          {
-            "day": "THU",
-            "utcHour": 14,
-            "utcMinute": 0,
-            "show": "FEATURED GAME"
-          },
-          {
-            "day": "SAT",
-            "utcHour": 12,
-            "utcMinute": 0,
-            "show": "ACOUSTIC KARAOKE"
+            "show": "SUNDAY CHATTING"
           }
         ],
         "credits": [
@@ -1033,22 +1071,22 @@
         ],
         "schedule": [
           {
-            "day": "TUE",
-            "utcHour": 13,
-            "utcMinute": 0,
-            "show": "LATE NIGHT TALK"
-          },
-          {
             "day": "THU",
-            "utcHour": 14,
+            "utcHour": 17,
             "utcMinute": 0,
-            "show": "FEATURED GAME"
+            "show": "RPG PLAYTHROUGH"
           },
           {
             "day": "SAT",
-            "utcHour": 12,
+            "utcHour": 18,
             "utcMinute": 0,
-            "show": "ACOUSTIC KARAOKE"
+            "show": "LATE NIGHT KARAOKE"
+          },
+          {
+            "day": "SUN",
+            "utcHour": 15,
+            "utcMinute": 0,
+            "show": "VIEWER WATCHALONG"
           }
         ],
         "credits": [
@@ -1344,22 +1382,22 @@
         ],
         "schedule": [
           {
-            "day": "TUE",
-            "utcHour": 13,
-            "utcMinute": 0,
-            "show": "LATE NIGHT TALK"
-          },
-          {
-            "day": "THU",
+            "day": "FRI",
             "utcHour": 14,
             "utcMinute": 0,
-            "show": "FEATURED GAME"
+            "show": "RANKED FPS SESSION"
           },
           {
             "day": "SAT",
+            "utcHour": 15,
+            "utcMinute": 30,
+            "show": "UNARCHIVED SINGING"
+          },
+          {
+            "day": "SUN",
             "utcHour": 12,
             "utcMinute": 0,
-            "show": "ACOUSTIC KARAOKE"
+            "show": "CHILL DRAWING STREAM"
           }
         ],
         "credits": [
