@@ -441,18 +441,50 @@ export async function packAllModels({ rootDir = ROOT_DIR, ensureOnly = false } =
 
   catalogModels.sort((a, b) => a.name.localeCompare(b.name));
 
-  // Remove stale .pak / .webp artifacts from deleted models
+  // Auto-discover optional Agency backdrop art (vertical/horizontal, transparent or opaque) in public/agency-art/ or public/images/
+  const agencyArtUrls = [];
+  const artDirs = [path.join(pubDir, 'agency-art'), path.join(pubDir, 'images')];
+  const seenArtFiles = [];
+  for (const dir of artDirs) {
+    if (!fs.existsSync(dir)) continue;
+    for (const full of walkFiles(dir, 2)) {
+      if (/\.(webp|png|jpe?g)$/i.test(full)) seenArtFiles.push(full);
+    }
+  }
+  seenArtFiles.sort();
+  let artChanged = false;
+  for (const full of seenArtFiles) {
+    const relKey = toPosix(path.relative(pubDir, full));
+    const st = fs.statSync(full);
+    const artHash = crypto.createHash('sha256').update(`art:${relKey}`).digest('hex').slice(0, 10);
+    const artName = `art_${artHash}.webp`;
+    const artOut = path.join(paksDir, artName);
+    const artFp = `${st.size}:${Math.trunc(st.mtimeMs)}`;
+    keepFiles.add(artName);
+    if (prevCache[`art:${artHash}`]?.fp !== artFp || !fs.existsSync(artOut)) {
+      await sharp(full)
+        .resize(1440, 1440, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 84, effort: 4 })
+        .toFile(artOut);
+      artChanged = true;
+    }
+    nextCache[`art:${artHash}`] = { fp: artFp };
+    agencyArtUrls.push(`/paks/${artName}`);
+  }
+
+  // Remove stale .pak / .webp artifacts from deleted models or removed backdrop art
   for (const entry of fs.readdirSync(paksDir)) {
     if (!keepFiles.has(entry)) {
       fs.rmSync(path.join(paksDir, entry), { recursive: true, force: true });
     }
   }
 
-  if (!ensureOnly || packedCount > 0 || !fs.existsSync(catalogPath)) {
+  if (!ensureOnly || packedCount > 0 || artChanged || !fs.existsSync(catalogPath)) {
     const catalogJson = JSON.stringify({
       v: PACK_SCHEMA_VERSION,
       generatedAt: new Date().toISOString(),
-      models: catalogModels
+      models: catalogModels,
+      agencyArt: agencyArtUrls
     });
     const catalogPak = encodePakEnvelope(Buffer.from(catalogJson, 'utf8'));
     fs.writeFileSync(catalogPath, catalogPak);

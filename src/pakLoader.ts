@@ -16,6 +16,7 @@ export interface PakCatalog {
   v: number;
   generatedAt?: string;
   models: PakCatalogEntry[];
+  agencyArt?: string[];
 }
 
 interface PakArchiveFileDesc {

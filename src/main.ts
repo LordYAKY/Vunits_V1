@@ -2736,7 +2736,11 @@ in vec2 vUv;
 uniform sampler2D uTex;
 uniform float uTime;
 uniform float uOpacity;
+uniform float uHover;
 uniform float uSeed;
+uniform float uHasAlpha;
+uniform vec2 uCoverScale;
+uniform vec2 uCoverOffset;
 uniform vec3 uAccentA;
 uniform vec3 uAccentB;
 
@@ -2773,30 +2777,44 @@ float fbmEcho(vec2 p) {
 void main() {
   if (uOpacity <= 0.002) discard;
 
+  float mist = fbmEcho(vUv * 3.0 + vec2(uSeed * 1.9, -uTime * 0.055));
+  float mist2 = fbmEcho(vUv * 5.2 - vec2(uTime * 0.038, uSeed * 1.4));
+  float warpAmp = mix(0.024, 0.011, uHover);
+
+  // Aspect-safe UV mapping (supports true vertical, horizontal, transparent PNGs, and opaque photos without stretching)
+  vec2 baseUv = (vUv - 0.5) * uCoverScale + 0.5 + uCoverOffset;
+  vec2 driftUv = clamp(baseUv + vec2((mist - 0.5) * warpAmp, (mist2 - 0.5) * warpAmp * 0.85), 0.005, 0.995);
+  vec4 tex = texture(uTex, driftUv, mix(0.65, 0.15, uHover));
+
+  // Dual-mode borderless dissolve:
+  // - Transparent cutouts (uHasAlpha > 0.5): preserve natural subject silhouette + soft bottom/edge mist fade
+  // - Opaque photos (uHasAlpha < 0.5): deep feathered SDF vignette + FBM cloud edge melt + dark-floor absorption
   vec2 centered = (vUv - 0.5) * 2.0;
-  float r = length(centered * vec2(1.04, 1.0));
-  float mist = fbmEcho(vUv * 3.2 + vec2(uSeed * 2.1, -uTime * 0.06));
-  float mist2 = fbmEcho(vUv * 5.6 - vec2(uTime * 0.04, uSeed * 1.7));
+  float edgeX = smoothstep(0.0, 0.34, vUv.x) * (1.0 - smoothstep(0.66, 1.0, vUv.x));
+  float edgeY = smoothstep(0.0, 0.32, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
+  float radialSoft = 1.0 - smoothstep(0.18, 1.02, length(centered * vec2(0.96, 0.96)) + (mist - 0.5) * 0.42);
+  float opaqueEdgeMask = pow(max(edgeX * edgeY, 1e-4), 0.85) * radialSoft;
 
-  // Soft silk-drift UV warp so the background impression breathes with the obsidian cloth
-  vec2 driftUv = clamp(vUv + vec2((mist - 0.5) * 0.032, (mist2 - 0.5) * 0.026), 0.01, 0.99);
-  vec4 tex = texture(uTex, driftUv, 0.35);
+  float cutEdgeSoft =
+    smoothstep(0.0, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x)) *
+    smoothstep(0.02, 0.28, vUv.y) * (1.0 - smoothstep(0.84, 1.0, vUv.y));
+  float cutoutMask = tex.a * cutEdgeSoft;
 
-  // Organic elliptical + cloud feathering so zero rectangular edges ever appear
-  float radialMask = 1.0 - smoothstep(0.24, 0.96, r + (mist - 0.5) * 0.34);
-  float topBotSoft = smoothstep(0.02, 0.24, vUv.y) * (1.0 - smoothstep(0.76, 0.98, vUv.y));
-  float cloudReveal = smoothstep(0.20, 0.84, mist * 0.65 + mist2 * 0.35 + 0.22);
-  float mask = radialMask * topBotSoft * (0.58 + 0.42 * cloudReveal) * tex.a;
+  float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+  // Absorb dark backgrounds of opaque photos straight into the #060609 obsidian stage
+  float darkFloorMelt = mix(smoothstep(0.06, 0.38, luma), 1.0, uHasAlpha);
+  float mistVeil = 0.52 + 0.48 * smoothstep(0.18, 0.86, mist * 0.62 + mist2 * 0.38 + 0.16);
+  float mask = mix(opaqueEdgeMask, cutoutMask, uHasAlpha) * darkFloorMelt * mistVeil;
   if (mask <= 0.004) discard;
 
-  // Editorial desaturated silver-porcelain + subtle stage accent duotone grading
-  float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 silverGrade = mix(vec3(luma * 0.88), tex.rgb, 0.36);
-  vec3 tintWash = mix(uAccentA, uAccentB, smoothstep(0.15, 0.85, vUv.y));
-  vec3 col = mix(silverGrade, silverGrade * 0.72 + tintWash * (0.28 + luma * 0.35), 0.38);
-  col += tintWash * (1.0 - radialMask) * 0.16;
+  // Deep obsidian-integrated editorial grading (lifts slightly in clarity & warmth when hovered)
+  vec3 mono = vec3(luma * 0.90);
+  vec3 graded = mix(mono, tex.rgb, mix(0.28, 0.52, uHover));
+  vec3 stageWash = mix(uAccentA, uAccentB, smoothstep(0.12, 0.88, vUv.y));
+  vec3 col = mix(graded * 0.78, graded * 0.68 + stageWash * (0.24 + luma * 0.36), 0.46);
+  col += stageWash * ((1.0 - radialSoft) * 0.14 + uHover * 0.10 * smoothstep(0.35, 0.90, luma));
 
-  float outA = clamp(mask * uOpacity, 0.0, 0.32);
+  float outA = clamp(mask * uOpacity, 0.0, 0.42);
   fragColor = vec4(col, outA);
 }
 `;
@@ -3589,45 +3607,76 @@ agencyArchMesh.position.set(0, -0.55, -5.2);
 agencyArchMesh.frustumCulled = false;
 agencyArchScene.add(agencyArchMesh);
 
-// Optional Ethereal Agency Art-Echoes Scene (Desktop Agency Only — mathematically stratified outer-margin impressions alongside shaders)
+// Optional Ethereal Agency Art-Echoes Scene (Desktop Agency Hub — 3D scrollable, hover-tilting, vertical/horizontal/transparent-aware!)
 interface AgencyEchoSlot {
   mesh: THREE.Mesh;
   mat: THREE.ShaderMaterial;
   tex: THREE.Texture | null;
   loadedUrl: string;
-  baseX: number;
-  baseY: number;
-  baseSize: number;
+  stageAnchor: number;
+  side: -1 | 1;
+  worldXFrac: number;
+  worldYOff: number;
+  worldZ: number;
+  baseH: number;
+  fallbackAspect: number;
+  imgAspect: number;
+  isFallbackArt: boolean;
   driftPhase: number;
   fadePhase: number;
   fadeSpeed: number;
-  parallax: number;
   rotBase: number;
+  smoothHover: number;
+  smoothTiltX: number;
+  smoothTiltY: number;
+  smoothShiftX: number;
+  smoothShiftY: number;
+  smoothLiftZ: number;
 }
 const agencyEchoScene = new THREE.Scene();
 const agencyEchoTexLoader = new THREE.TextureLoader();
 const agencyEchoSlots: AgencyEchoSlot[] = [];
+let catalogAgencyArtUrls: string[] = [];
 let agencyEchoesEnabled = SITE_CONFIG.agency.ambientArtEchoes !== false;
 let smoothAgencyEchoVis = 0;
+
+function detectImageTransparency(img: HTMLImageElement): boolean {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 24;
+    c.height = 24;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.drawImage(img, 0, 0, 24, 24);
+    const data = ctx.getImageData(0, 0, 24, 24).data;
+    let transparentPx = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 235) transparentPx++;
+    }
+    return transparentPx >= 18;
+  } catch {
+    return false;
+  }
+}
 
 function initAgencyEchoSlots(): void {
   if (isPortrait || agencyEchoSlots.length > 0) return;
   const GOLDEN = 0.61803398875;
   const sessionOffset = Math.random();
-  // 4 stratified outer-margin quadrants around the center editorial column (never obscures V:UNIT or body text)
-  const quadrantAnchors: Array<{ xMin: number; xMax: number; yMin: number; yMax: number; size: number; rot: number }> = [
-    { xMin: -0.92, xMax: -0.60, yMin: 0.14, yMax: 0.68, size: 0.64, rot: -0.05 },
-    { xMin: 0.60, xMax: 0.92, yMin: 0.12, yMax: 0.66, size: 0.68, rot: 0.04 },
-    { xMin: -0.90, xMax: -0.56, yMin: -0.74, yMax: -0.22, size: 0.60, rot: 0.045 },
-    { xMin: 0.56, xMax: 0.90, yMin: -0.74, yMax: -0.20, size: 0.62, rot: -0.04 }
+  // 6 mathematically stratified 3D editorial slots spanning ALL 4 Agency Hub scroll stages (scrolls naturally with uiCam!)
+  const layoutSeeds: Array<{ stage: number; side: -1 | 1; yOff: number; z: number; h: number; aspect: number; rot: number }> = [
+    { stage: 0, side: -1, yOff: 0.36, z: -1.45, h: 2.35, aspect: 0.72, rot: -0.045 },  // Stage 0 upper-left vertical
+    { stage: 0, side: 1, yOff: -0.42, z: -1.65, h: 1.95, aspect: 1.38, rot: 0.038 },   // Stage 0 lower-right horizontal
+    { stage: 1, side: -1, yOff: 0.45, z: -1.75, h: 2.05, aspect: 1.32, rot: -0.035 },  // Stage 1 outer-left horizontal
+    { stage: 2, side: -1, yOff: -0.18, z: -1.55, h: 2.40, aspect: 0.74, rot: 0.042 },  // Stage 2 left vertical
+    { stage: 2, side: 1, yOff: 0.42, z: -1.70, h: 1.92, aspect: 1.40, rot: -0.040 },   // Stage 2 upper-right horizontal
+    { stage: 3, side: 1, yOff: -0.10, z: -1.50, h: 2.32, aspect: 0.75, rot: 0.036 }    // Stage 3 right vertical
   ];
 
-  for (let i = 0; i < quadrantAnchors.length; i++) {
-    const q = quadrantAnchors[i];
+  for (let i = 0; i < layoutSeeds.length; i++) {
+    const ls = layoutSeeds[i];
     const h1 = (sessionOffset + (i + 1) * GOLDEN) % 1;
-    const h2 = (sessionOffset * 1.37 + (i + 1) * 0.7548776662) % 1;
-    const baseX = lerp(q.xMin, q.xMax, h1);
-    const baseY = lerp(q.yMin, q.yMax, h2);
+    const h2 = (sessionOffset * 1.41 + (i + 1) * 0.7548776662) % 1;
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: AGENCY_ECHO_VERT,
@@ -3639,28 +3688,42 @@ function initAgencyEchoSlots(): void {
         uTex: { value: null },
         uTime: { value: 0 },
         uOpacity: { value: 0 },
-        uSeed: { value: h1 * 12.0 + i * 3.7 },
+        uHover: { value: 0 },
+        uSeed: { value: h1 * 14.0 + i * 2.9 },
+        uHasAlpha: { value: 0.0 },
+        uCoverScale: { value: new THREE.Vector2(1, 1) },
+        uCoverOffset: { value: new THREE.Vector2(0, 0) },
         uAccentA: { value: new THREE.Color('#c8c4d4') },
         uAccentB: { value: new THREE.Color('#c43a3e') }
       }
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
     mesh.visible = false;
-    mesh.position.set(baseX, baseY, 0);
     agencyEchoScene.add(mesh);
     agencyEchoSlots.push({
       mesh,
       mat,
       tex: null,
       loadedUrl: '',
-      baseX,
-      baseY,
-      baseSize: q.size * (0.90 + 0.22 * h2),
+      stageAnchor: ls.stage,
+      side: ls.side,
+      worldXFrac: ls.side * lerp(0.56, 0.76, h1),
+      worldYOff: ls.yOff + (h2 - 0.5) * 0.55,
+      worldZ: ls.z + (h1 - 0.5) * 0.35,
+      baseH: ls.h * (0.90 + 0.20 * h2),
+      fallbackAspect: ls.aspect,
+      imgAspect: ls.aspect,
+      isFallbackArt: false,
       driftPhase: h1 * Math.PI * 2,
-      fadePhase: (i * 1.57 + h2 * 1.2),
-      fadeSpeed: 0.16 + 0.07 * h1,
-      parallax: 0.035 + 0.025 * h2,
-      rotBase: q.rot * (0.7 + 0.6 * h1)
+      fadePhase: i * 1.15 + h2 * 1.4,
+      fadeSpeed: 0.14 + 0.06 * h1,
+      rotBase: ls.rot * (0.75 + 0.5 * h2),
+      smoothHover: 0,
+      smoothTiltX: 0,
+      smoothTiltY: 0,
+      smoothShiftX: 0,
+      smoothShiftY: 0,
+      smoothLiftZ: 0
     });
   }
 }
@@ -3669,19 +3732,23 @@ function syncAgencyEchoTextures(): void {
   if (isPortrait || activeMode !== 'agency') return;
   initAgencyEchoSlots();
   const configured = Array.isArray(SITE_CONFIG.agency.ambientArtImages)
-    ? SITE_CONFIG.agency.ambientArtImages.filter((u) => typeof u === 'string' && u.trim().length > 0)
+    ? SITE_CONFIG.agency.ambientArtImages.filter((u) => typeof u === 'string' && u.trim().length > 0).map(encodeAssetPath)
     : [];
-  const rosterIcons = resolvedTalents
-    .map((t) => encodeAssetPath(t.iconUrl))
-    .filter((u) => u.length > 0);
-  const sources = (configured.length > 0 ? configured.map(encodeAssetPath) : rosterIcons).slice(0, 4);
+  const customSources = configured.length > 0 ? configured : catalogAgencyArtUrls;
+  const usingFallback = customSources.length === 0;
+  const sources = (
+    usingFallback
+      ? resolvedTalents.map((t) => encodeAssetPath(t.iconUrl)).filter((u) => u.length > 0)
+      : customSources
+  ).slice(0, 6);
   if (sources.length === 0) return;
 
   for (let i = 0; i < agencyEchoSlots.length; i++) {
     const slot = agencyEchoSlots[i];
     const url = sources[i % sources.length];
-    if (!url || slot.loadedUrl === url) continue;
+    if (!url || (slot.loadedUrl === url && slot.isFallbackArt === usingFallback)) continue;
     slot.loadedUrl = url;
+    slot.isFallbackArt = usingFallback;
     agencyEchoTexLoader.load(
       url,
       (tex) => {
@@ -3692,6 +3759,32 @@ function syncAgencyEchoTextures(): void {
         if (slot.tex) slot.tex.dispose();
         slot.tex = tex;
         slot.mat.uniforms.uTex.value = tex;
+
+        const img = tex.image as HTMLImageElement | undefined;
+        const iw = img?.naturalWidth || img?.width || 1;
+        const ih = img?.naturalHeight || img?.height || 1;
+        const natAspect = THREE.MathUtils.clamp(iw / Math.max(1, ih), 0.45, 2.2);
+        const hasAlpha = img ? detectImageTransparency(img) : false;
+
+        if (!usingFallback) {
+          // Real custom art (vertical, horizontal, transparent PNG, or full-bleed photo): use exact natural aspect ratio!
+          slot.imgAspect = natAspect;
+          slot.mat.uniforms.uHasAlpha.value = hasAlpha ? 1.0 : 0.0;
+          (slot.mat.uniforms.uCoverScale.value as THREE.Vector2).set(1, 1);
+          (slot.mat.uniforms.uCoverOffset.value as THREE.Vector2).set(0, 0);
+        } else {
+          // Demo fallback when no custom images are dropped in public/agency-art/ yet:
+          // Frame artistically into varied vertical/horizontal cinema crops so they never read as square icon badges!
+          slot.imgAspect = slot.fallbackAspect;
+          slot.mat.uniforms.uHasAlpha.value = 0.0;
+          const planeAspect = slot.fallbackAspect;
+          if (planeAspect > natAspect) {
+            (slot.mat.uniforms.uCoverScale.value as THREE.Vector2).set(0.88, (natAspect / planeAspect) * 0.88);
+          } else {
+            (slot.mat.uniforms.uCoverScale.value as THREE.Vector2).set((planeAspect / natAspect) * 0.88, 0.88);
+          }
+          (slot.mat.uniforms.uCoverOffset.value as THREE.Vector2).set(0, -0.04);
+        }
       },
       undefined,
       () => undefined
@@ -7086,6 +7179,10 @@ uniform float uSilhouette;
 uniform float uTransPulse;
 uniform float uScanPulse;
 uniform vec4 uScanRect;
+uniform float uImpactVeil;
+uniform float uCancelWave;
+uniform vec2 uImpactCenter;
+uniform vec3 uAccentB;
 uniform vec2 uTexelSize;
 uniform vec3 uRimColor;
 uniform vec3 uAmbientColor;
@@ -7137,6 +7234,27 @@ void main() {
 
     float vaporLift = (1.0 - localBuild) * 0.032;
     teleUv = clamp(vTextureCoord + vec2((silkNoise - 0.5) * vaporLift * 0.6, vaporLift), vec2(0.0), vec2(1.0));
+  }
+
+  vec2 screenUv = vec2(
+    gl_FragCoord.x / max(uViewport.x, 1.0),
+    1.0 - gl_FragCoord.y / max(uViewport.y, 1.0)
+  );
+  float screenAspect = uViewport.x / max(uViewport.y, 1.0);
+
+  // Expanding shockwave UV ripple across the live mesh when an anime expression bolt strikes!
+  float impactRing = 0.0;
+  float impactPhase = 0.0;
+  if (uImpactVeil > 0.005) {
+    impactPhase = sin(clamp(uImpactVeil, 0.0, 1.0) * 3.14159265);
+    vec2 ringD = (screenUv - uImpactCenter) * vec2(screenAspect, 1.0);
+    float ringLen = length(ringD);
+    float ringR = (1.0 - uImpactVeil) * 0.34;
+    impactRing = exp(-abs(ringLen - ringR) * 28.0);
+    vec2 ringDir = ringLen > 0.004 ? (ringD / ringLen) : vec2(1.0, 0.0);
+    float silkRipple = sin(screenUv.y * 26.0 - uTime * 7.0) * 0.0016 * impactPhase;
+    vec2 distort = ringDir * impactRing * impactPhase * 0.0065 + vec2(silkRipple, 0.0);
+    teleUv = clamp(teleUv + distort, vec2(0.0), vec2(1.0));
   }
 
   vec4 tex = texture(uTexture, teleUv);
@@ -7197,6 +7315,25 @@ void main() {
     gradedRgb += scanCol * (beam * 0.92 + rimFocus * 0.42);
   }
 
+  // Anime Spell Impact Ring + Chromatic Rim Shimmer on the main Live2D mesh
+  if (uImpactVeil > 0.005) {
+    float hiGlow = smoothstep(0.50, 0.95, luma);
+    vec3 impactCol = mix(uRimColor, uAccentB, 0.38);
+    gradedRgb += impactCol * (impactRing * 0.86 + edgeMask * 0.72) * impactPhase;
+    gradedRgb += vec3(1.0, 0.96, 0.90) * (impactRing * 0.34 + hiGlow * 0.22) * impactPhase;
+  }
+
+  // Silk Vertical Dispel Wave when toggling an expression OFF
+  if (uCancelWave > 0.005) {
+    float cancelPhase = sin(clamp(uCancelWave, 0.0, 1.0) * 3.14159265);
+    float washY = mix(0.08, 0.92, 1.0 - uCancelWave);
+    float silkBand = exp(-abs(screenUv.y - washY) * 22.0);
+    float fineMist = noise(vec2(screenUv.x * 16.0, screenUv.y * 8.0 + uTime * 3.0));
+    vec3 dispelCol = mix(uAccentB * 1.25, vec3(0.95, 0.93, 0.98), 0.54);
+    gradedRgb = mix(gradedRgb, gradedRgb * 0.84 + dispelCol * 0.24, silkBand * cancelPhase * 0.58);
+    gradedRgb += dispelCol * (silkBand * (0.50 + 0.32 * fineMist) + edgeMask * 0.44) * cancelPhase;
+  }
+
   float edgePhase = sin(localBuild * 3.14159265) * (1.0 - smoothstep(0.92, 1.0, uDissolve));
   vec3 summonTint = mix(uRimColor, vec3(0.98, 0.94, 0.86), 0.35);
   gradedRgb = mix(gradedRgb, summonTint * (0.68 + 0.65 * pow(max(streaks, 1e-4), 1.6)), edgePhase * 0.72);
@@ -7204,10 +7341,6 @@ void main() {
   // Soft editorial atmospheric veil ONLY where wide wings/accessories intrude behind the text column
   float veilFade = 0.0;
   if (uUiVeilStrength > 0.005) {
-    vec2 screenUv = vec2(
-      gl_FragCoord.x / max(uViewport.x, 1.0),
-      1.0 - gl_FragCoord.y / max(uViewport.y, 1.0)
-    );
     float inX = smoothstep(uUiVeilRect.x - 0.04, uUiVeilRect.x + 0.06, screenUv.x) *
                 (1.0 - smoothstep(uUiVeilRect.z - 0.07, uUiVeilRect.z + 0.05, screenUv.x));
     float inY = smoothstep(uUiVeilRect.y - 0.06, uUiVeilRect.y + 0.06, screenUv.y) *
@@ -7240,6 +7373,10 @@ const showcaseFilter = Filter.from({
       uTransPulse: { value: 0, type: 'f32' },
       uScanPulse: { value: 0, type: 'f32' },
       uScanRect: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+      uImpactVeil: { value: 0, type: 'f32' },
+      uCancelWave: { value: 0, type: 'f32' },
+      uImpactCenter: { value: new Float32Array([0.33, 0.48]), type: 'vec2<f32>' },
+      uAccentB: { value: new Float32Array([0.77, 0.23, 0.24]), type: 'vec3<f32>' },
       uTexelSize: { value: new Float32Array([1 / window.innerWidth, 1 / window.innerHeight]), type: 'vec2<f32>' },
       uRimColor: { value: new Float32Array([0.78, 0.77, 0.83]), type: 'vec3<f32>' },
       uAmbientColor: { value: new Float32Array([0.07, 0.07, 0.10]), type: 'vec3<f32>' },
@@ -7264,6 +7401,10 @@ const duoP2ExitFilter = Filter.from({
       uTransPulse: { value: 0, type: 'f32' },
       uScanPulse: { value: 0, type: 'f32' },
       uScanRect: { value: new Float32Array([0, 0, 0, 0]), type: 'vec4<f32>' },
+      uImpactVeil: { value: 0, type: 'f32' },
+      uCancelWave: { value: 0, type: 'f32' },
+      uImpactCenter: { value: new Float32Array([0.33, 0.48]), type: 'vec2<f32>' },
+      uAccentB: { value: new Float32Array([0.77, 0.23, 0.24]), type: 'vec3<f32>' },
       uTexelSize: { value: new Float32Array([1 / window.innerWidth, 1 / window.innerHeight]), type: 'vec2<f32>' },
       uRimColor: { value: new Float32Array([0.78, 0.77, 0.83]), type: 'vec3<f32>' },
       uAmbientColor: { value: new Float32Array([0.07, 0.07, 0.10]), type: 'vec3<f32>' },
@@ -7479,6 +7620,8 @@ let deskFocusInit = false;
 let deskFocusLX = 0;
 let deskFocusLY = -220;
 let deskFocusSpan = 320;
+let mainImpactCenterU = 0.33;
+let mainImpactCenterV = 0.48;
 
 function parseTalentHeightCm(talent: TalentProfile): number {
   const sp = talent.specs.find((s) => /height/i.test(s.label));
@@ -8450,6 +8593,7 @@ async function syncModelsFromManifest(): Promise<void> {
     const catalog = await fetchPakCatalog('/paks/catalog.pak');
     if (catalog && catalog.models.length > 0) {
       entries = catalog.models;
+      catalogAgencyArtUrls = Array.isArray(catalog.agencyArt) ? catalog.agencyArt : [];
     } else if (import.meta.env.DEV) {
       const res = await fetch('/models-manifest.json');
       if (res.ok) {
@@ -8813,7 +8957,7 @@ async function bootLive2D(): Promise<void> {
     if (activeMode === 'agency') {
       renderer.compile(agencyArchScene, agencyArchCam);
       syncAgencyEchoTextures();
-      renderer.compile(agencyEchoScene, orthoCam);
+      renderer.compile(agencyEchoScene, uiCam);
     }
     const fx = ensureFxRenderer();
     fx.compile(uiScene, uiCam);
@@ -9311,6 +9455,21 @@ let videoBoxHovered = false;
 const stageVis = [0, 0, 0];
 const hubStageVis = [0, 0, 0, 0];
 
+function getMainExpressionTargetUv(slot: ModelSlot, expId: string): [number, number] {
+  const reg = slot.ensureExpRegion?.(expId) ?? slot.expRegionMap.get(expId);
+  if (slot.model && reg) {
+    const W = Math.max(1, window.innerWidth);
+    const H = Math.max(1, window.innerHeight);
+    const targetPxX = slot.model.position.x + reg.cxLocal * slot.model.scale.x;
+    const targetPxY = slot.model.position.y + reg.cyLocal * slot.model.scale.y;
+    return [
+      THREE.MathUtils.clamp(targetPxX / W, isPortrait ? 0.15 : 0.14, isPortrait ? 0.85 : 0.62),
+      THREE.MathUtils.clamp(targetPxY / H, 0.12, isPortrait ? 0.58 : 0.84)
+    ];
+  }
+  return isPortrait ? [0.50, 0.28] : [0.38, 0.44];
+}
+
 function activateExpressionWithLimit(slot: ModelSlot, expId: string): void {
   const limit = isPortrait ? 3 : MAX_ACTIVE_EXPRESSIONS;
   while (!slot.activeExpSet.has(expId) && slot.activeExpSet.size >= limit) {
@@ -9321,6 +9480,9 @@ function activateExpressionWithLimit(slot: ModelSlot, expId: string): void {
   slot.ensureExpRegion?.(expId);
   slot.activeExpSet.add(expId);
   slot.lastToggledExpId = expId;
+  const [impU, impV] = getMainExpressionTargetUv(slot, expId);
+  mainImpactCenterU = impU;
+  mainImpactCenterV = impV;
   closeupMorphVeil = 1.0;
 }
 
@@ -9344,20 +9506,10 @@ function launchExpressionProjectile(slot: ModelSlot, expId: string): void {
 
   const startX = ndcOrigin.x * fxHalfW;
   const startY = ndcOrigin.y * fxHalfH;
-  // On vertical/mobile screens, aim directly at the main Live2D mesh in the upper half (no 2nd render)
-  let endX = isPortrait ? 0.0 : (0.175 * 2 - 1) * fxHalfW;
-  let endY = isPortrait ? fxHalfH * 0.42 : 0.0;
-  if (isPortrait && slot.model) {
-    const reg = slot.expRegionMap.get(expId);
-    if (reg) {
-      const targetPxX = slot.model.position.x + reg.cxLocal * slot.model.scale.x;
-      const targetPxY = slot.model.position.y + reg.cyLocal * slot.model.scale.y;
-      const uTarget = THREE.MathUtils.clamp(targetPxX / Math.max(1, window.innerWidth), 0.15, 0.85);
-      const vTarget = THREE.MathUtils.clamp(targetPxY / Math.max(1, window.innerHeight), 0.12, 0.58);
-      endX = (uTarget * 2 - 1) * fxHalfW;
-      endY = (1 - vTarget * 2) * fxHalfH;
-    }
-  }
+  // Aim directly at the MAIN Live2D model's exact expression focal region (never the old 2nd render slot!)
+  const [uTarget, vTarget] = getMainExpressionTargetUv(slot, expId);
+  const endX = (uTarget * 2 - 1) * fxHalfW;
+  const endY = (1 - vTarget * 2) * fxHalfH;
 
   const mat = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
@@ -9952,8 +10104,15 @@ function tick(now: number): void {
     }
   }
 
+  const boltFxDist = fxCam.position.z - 0.2;
+  const boltFxHalfH = Math.tan(THREE.MathUtils.degToRad(fxCam.fov * 0.5)) * boltFxDist;
+  const boltFxHalfW = boltFxHalfH * fxCam.aspect;
   for (let i = activeSpellBolts.length - 1; i >= 0; i--) {
     const b = activeSpellBolts[i];
+    // Continuously home onto the main model's live expression focal coordinates as she moves/zooms
+    const [liveU, liveV] = getMainExpressionTargetUv(b.slot, b.expId);
+    b.endX = (liveU * 2 - 1) * boltFxHalfW;
+    b.endY = (1 - liveV * 2) * boltFxHalfH;
     b.progress = Math.min(1, b.progress + dt * 2.70);
     const t = easeInOutCubic(b.progress);
 
@@ -10330,22 +10489,23 @@ function tick(now: number): void {
         }
 
         if (deskExpZoomBlend > 0.002) {
-          const targetZoomFactor = THREE.MathUtils.clamp((H * 0.45) / Math.max(250, deskFocusSpan), 1.52, 2.30);
+          // Calibrated close-up zoom like the classic 2nd render (1.92x..2.88x) centered cleanly in the open left showcase zone!
+          const targetZoomFactor = THREE.MathUtils.clamp((H * 0.60) / Math.max(210, deskFocusSpan), 1.92, 2.88);
           const targetZoomScale = activeStageSlot.baseScale * targetZoomFactor;
           const blendedScale = Math.exp(
             lerp(Math.log(Math.max(1e-5, baseScalePx)), Math.log(Math.max(1e-5, targetZoomScale)), deskExpZoomBlend)
           );
-          // Stay right in her Stage 1 left-side showcase slot (STAGE_X[1] = 0.44) while zooming into the active region
-          const focalScreenX = W * 0.5 + (STAGE_X[1] - 0.5) * refW;
-          const focalScreenY = H * 0.46;
+          // Center the zoomed expression region cleanly in the open left half beside the right-side FORM panel (x ≈ 0.31, y ≈ 0.48)
+          const focalScreenX = W * 0.5 + (0.31 - 0.5) * refW;
+          const focalScreenY = H * 0.48;
           const zoomAnchorX = focalScreenX - deskFocusLX * blendedScale;
           const zoomAnchorY = focalScreenY - deskFocusLY * blendedScale;
           const posX = lerp(baseFramedX, zoomAnchorX, deskExpZoomBlend);
           const posY = lerp(finalModelY, zoomAnchorY, deskExpZoomBlend);
           activeStageSlot.model.position.set(posX, posY);
           activeStageSlot.model.scale.set(blendedScale);
-          curX = THREE.MathUtils.clamp(posX / Math.max(1, W), 0.15, 0.85);
-          curY = THREE.MathUtils.clamp(posY / Math.max(1, H), 0.12, 0.86);
+          curX = THREE.MathUtils.clamp(posX / Math.max(1, W), 0.14, 0.86);
+          curY = THREE.MathUtils.clamp(posY / Math.max(1, H), 0.12, 0.88);
         } else {
           deskFocusInit = false;
           activeStageSlot.model.position.set(baseFramedX, finalModelY);
@@ -10386,6 +10546,10 @@ function tick(now: number): void {
     uTransPulse: number;
     uScanPulse: number;
     uScanRect: Float32Array;
+    uImpactVeil: number;
+    uCancelWave: number;
+    uImpactCenter: Float32Array;
+    uAccentB: Float32Array;
     uRimColor: Float32Array;
     uAmbientColor: Float32Array;
     uLightDir: Float32Array;
@@ -10397,6 +10561,13 @@ function tick(now: number): void {
   cu.uSilhouette = smoothSilhouette;
   cu.uTransPulse = isPortrait ? 1.0 : transPulse;
   cu.uScanPulse = 0;
+  cu.uImpactVeil = isPortrait ? 0 : closeupMorphVeil;
+  cu.uCancelWave = isPortrait ? 0 : closeupCancelWave;
+  cu.uImpactCenter[0] = mainImpactCenterU;
+  cu.uImpactCenter[1] = mainImpactCenterV;
+  cu.uAccentB[0] = curAccentB.r;
+  cu.uAccentB[1] = curAccentB.g;
+  cu.uAccentB[2] = curAccentB.b;
 
   // Screen-space atmospheric veil strapped strictly to each settled text column (lower half band on portrait!)
   const inDuoCenterPhase = activeMode === 'duo' && !isHubView() && introClock < 2.25;
@@ -10535,36 +10706,82 @@ function tick(now: number): void {
       agencyArchCam.position.y = 2.25 - smoothStage * 0.06 + Math.cos(elapsed * 0.10) * 0.08;
       agencyArchCam.lookAt(smoothArchFX * 0.10, 0.04, -4.5);
 
-      // Update Optional Ethereal Agency Backdrop Art-Echoes (Desktop Agency Only — leaves existing shaders untouched!)
+      // Update Optional 3D Scrollable & Hover-Tilting Ethereal Agency Backdrop Art (Desktop Agency Hub Only!)
       const echoTargetVis =
-        agencyEchoesEnabled && agencyEchoSlots.length > 0
-          ? s0MetaAppear * (isHubView() ? lerp(1.0, 0.28, hubStageVis[1]) : 0.22)
+        agencyEchoesEnabled && isHubView() && agencyEchoSlots.length > 0
+          ? s0MetaAppear * lerp(1.0, 0.36, hubStageVis[1])
           : 0.0;
-      smoothAgencyEchoVis += (echoTargetVis - smoothAgencyEchoVis) * (1 - Math.exp(-dt * 3.0));
+      smoothAgencyEchoVis += (echoTargetVis - smoothAgencyEchoVis) * (1 - Math.exp(-dt * 3.2));
       if (smoothAgencyEchoVis > 0.004) {
-        const aspectNow = window.innerWidth / Math.max(1, window.innerHeight);
-        const stageScrollDrift = (smoothStage - 1.5) * 0.08;
+        uiCam.updateMatrixWorld();
+        const echoDamp = 1 - Math.exp(-dt * 6.0);
         for (let i = 0; i < agencyEchoSlots.length; i++) {
           const sl = agencyEchoSlots[i];
           if (!sl.tex) {
             sl.mesh.visible = false;
             continue;
           }
-          // Independent slow breathing crossfade so 2-4 ethereal impressions softly emerge & dissolve
-          const breathe = 0.36 + 0.64 * smoothstepJS(-0.65, 0.75, Math.sin(elapsed * sl.fadeSpeed + sl.fadePhase));
-          const op = smoothAgencyEchoVis * breathe * 0.165;
+          // World position anchored to its Agency Hub section so pictures physically scroll up & down with the page!
+          const distToCam = Math.max(2.0, uiCam.position.z - sl.worldZ);
+          const halfHAtZ = Math.tan(THREE.MathUtils.degToRad(uiCam.fov * 0.5)) * distToCam;
+          const halfWAtZ = halfHAtZ * uiCam.aspect;
+          const anchorWorldX = sl.worldXFrac * halfWAtZ;
+          const anchorWorldY = -sl.stageAnchor * SECTION_STEP_Y + sl.worldYOff;
+
+          // Distance from current camera scroll viewport -> cull cleanly offscreen sections
+          const stageDist = Math.abs(smoothStage - sl.stageAnchor);
+          const sectionFade = 1.0 - smoothstepJS(0.85, 1.65, stageDist);
+          if (sectionFade <= 0.005) {
+            sl.mesh.visible = false;
+            continue;
+          }
+
+          // Project slot anchor to NDC to drive smooth 3D hover tilt & magnetic float
+          const proj = new THREE.Vector3(anchorWorldX, anchorWorldY, sl.worldZ).project(uiCam);
+          const dxNdc = pX - proj.x;
+          const dyNdc = pY - proj.y;
+          const ndcDist = Math.hypot(dxNdc * 0.85, dyNdc);
+          const targetHover = 1.0 - smoothstepJS(0.10, 0.68, ndcDist);
+          sl.smoothHover += (targetHover - sl.smoothHover) * echoDamp;
+
+          // Tactile 3D perspective tilt + magnetic float responding to pointer proximity
+          const tgtTiltY = THREE.MathUtils.clamp(dxNdc * (0.14 + 0.34 * sl.smoothHover), -0.34, 0.34);
+          const tgtTiltX = THREE.MathUtils.clamp(-dyNdc * (0.12 + 0.28 * sl.smoothHover), -0.28, 0.28);
+          const tgtShiftX = THREE.MathUtils.clamp(dxNdc * (0.12 + 0.28 * sl.smoothHover), -0.32, 0.32);
+          const tgtShiftY = THREE.MathUtils.clamp(dyNdc * (0.10 + 0.22 * sl.smoothHover), -0.26, 0.26);
+          const tgtLiftZ = sl.smoothHover * 0.34;
+          sl.smoothTiltX += (tgtTiltX - sl.smoothTiltX) * echoDamp;
+          sl.smoothTiltY += (tgtTiltY - sl.smoothTiltY) * echoDamp;
+          sl.smoothShiftX += (tgtShiftX - sl.smoothShiftX) * echoDamp;
+          sl.smoothShiftY += (tgtShiftY - sl.smoothShiftY) * echoDamp;
+          sl.smoothLiftZ += (tgtLiftZ - sl.smoothLiftZ) * echoDamp;
+
+          // Slow organic breathing crossfade + subtle hover illumination lift
+          const breathe = 0.44 + 0.56 * smoothstepJS(-0.65, 0.72, Math.sin(elapsed * sl.fadeSpeed + sl.fadePhase));
+          const baseOp = sl.isFallbackArt ? 0.145 : 0.21;
+          const op = smoothAgencyEchoVis * sectionFade * (breathe * baseOp + sl.smoothHover * 0.085);
           sl.mesh.visible = op > 0.003;
           if (!sl.mesh.visible) continue;
 
-          const dx = Math.sin(elapsed * 0.14 + sl.driftPhase) * 0.032 - wallPtr.x * sl.parallax;
-          const dy = Math.cos(elapsed * 0.11 + sl.driftPhase * 1.3) * 0.028 + wallPtr.y * sl.parallax - stageScrollDrift * (i % 2 === 0 ? 1 : -1);
-          const scY = sl.baseSize * (1.0 + 0.035 * Math.sin(elapsed * 0.18 + sl.fadePhase));
-          const scX = scY / Math.max(0.7, aspectNow);
-          sl.mesh.position.set(sl.baseX + dx, sl.baseY + dy, 0);
-          sl.mesh.scale.set(scX, scY, 1);
-          sl.mesh.rotation.z = sl.rotBase + Math.sin(elapsed * 0.09 + sl.driftPhase) * 0.018;
+          const floatX = Math.sin(elapsed * 0.22 + sl.driftPhase) * 0.09;
+          const floatY = Math.cos(elapsed * 0.18 + sl.driftPhase * 1.25) * 0.08;
+          const scH = sl.baseH * (1.0 + 0.03 * Math.sin(elapsed * 0.24 + sl.fadePhase) + sl.smoothHover * 0.045);
+          const scW = scH * sl.imgAspect;
+
+          sl.mesh.position.set(
+            anchorWorldX + floatX + sl.smoothShiftX,
+            anchorWorldY + floatY + sl.smoothShiftY,
+            sl.worldZ + sl.smoothLiftZ
+          );
+          sl.mesh.scale.set(scW, scH, 1);
+          sl.mesh.rotation.set(
+            sl.smoothTiltX,
+            sl.smoothTiltY,
+            sl.rotBase + Math.sin(elapsed * 0.11 + sl.driftPhase) * 0.018
+          );
           sl.mat.uniforms.uTime.value = elapsed;
           sl.mat.uniforms.uOpacity.value = op;
+          sl.mat.uniforms.uHover.value = sl.smoothHover;
           (sl.mat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
           (sl.mat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
         }
@@ -11009,7 +11226,7 @@ function tick(now: number): void {
   }
   if (!isPortrait && smoothAgencyEchoVis > 0.004) {
     renderer.clearDepth();
-    renderer.render(agencyEchoScene, orthoCam);
+    renderer.render(agencyEchoScene, uiCam);
   }
 
   if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
