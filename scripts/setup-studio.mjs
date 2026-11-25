@@ -93,29 +93,85 @@ function buildStartStudioBat(tier = '') {
   ].join('\r\n');
 }
 
-function buildClientGuide(tier) {
-  const tierName = tier ? tier.charAt(0).toUpperCase() + tier.slice(1).toLowerCase() : 'Solo';
-  const scopeNote =
+function buildClientGuide(opts) {
+  const tier = typeof opts === 'string' ? opts : (opts?.tier || 'solo');
+  const tierName = tier.charAt(0).toUpperCase() + tier.slice(1).toLowerCase();
+  const includeEditor = typeof opts === 'object' ? opts.includeSetupEditor !== false : true;
+  const domainNote = typeof opts === 'object' ? String(opts.clientDomainNote || '').trim() : '';
+  const customNote = typeof opts === 'object' ? String(opts.clientCustomNote || '').trim() : '';
+  const businessEmail = typeof opts === 'object' ? String(opts.businessEmail || '').trim() : '';
+  const auditionTarget = typeof opts === 'object' ? String(opts.auditionTarget || '').trim() : '';
+
+  const scopeLines =
     tier === 'solo'
-      ? '   Replace your Live2D model folder or edit your profile, schedule, voice lines, links, and palette.'
+      ? [
+          '   - Replace your Live2D model folder (modern File Explorer picker).',
+          '   - Edit bio, specs, expressions, voice lines, YouTube PV, schedule, and social links.',
+          '   - Toggle Live / Pre-Debut countdown or change site theme colors.'
+        ]
       : tier === 'duo'
-      ? '   Manage your two partner Live2D models, swap Partner 1 and 2, and edit shared Duo content and palette.'
-      : '   Manage your Agency Hub (name, news, auditions, official links) and your talent roster.';
-  return [
-    `Live2D Stage (${tierName} Edition)`,
-    '',
-    '1. Publish right away (no code required)',
-    '   Upload the "dist" folder to Netlify Drop, Cloudflare Pages, or Vercel.',
-    '',
-    '2. Edit your site locally on any PC',
-    '   a) Install Node.js LTS from https://nodejs.org (one time only).',
-    '   b) Double click Setup.bat inside this folder.',
-    '      First launch installs packages automatically and opens the editor in your browser.',
-    scopeNote,
-    '   c) Open the Build tab and click Build website to refresh the "dist" folder.',
-    '   d) Upload the updated "dist" folder to publish your changes.',
+      ? [
+          '   - Manage both partner Live2D models and swap Partner 1 / Partner 2.',
+          '   - Edit shared Duo identity, duet media, schedule, and each partner profile.',
+          '   - Toggle Live / Pre-Debut countdown or change site theme colors.'
+        ]
+      : [
+          '   - Edit Agency Overview (name, pillars, metrics, and Section 1 backdrop artwork).',
+          '   - Update Broadcast announcements, agency PV video, and auditions link/email.',
+          '   - Edit Official contact emails, channels, and add/reorder/hide talents on the roster.'
+        ];
+
+  const lines = [
+    `================================================================`,
+    `  ${tierName.toUpperCase()} WEBSITE PACKAGE — QUICK SETUP GUIDE`,
+    `================================================================`,
     ''
-  ].join('\r\n');
+  ];
+
+  if (customNote) {
+    lines.push('NOTE FROM CREATOR', `  ${customNote}`, '');
+  }
+
+  lines.push(
+    '1. PUBLISH ONLINE (READY RIGHT NOW)',
+    '   Your finished website is inside the "dist" folder.',
+    '   - Cloudflare Pages (Free, recommended): dash.cloudflare.com -> Pages -> Upload assets -> drop "dist".',
+    '   - Netlify Drop (Free): app.netlify.com/drop -> drag and drop the "dist" folder.',
+    '   - Vercel / Any static host: upload the contents of "dist".',
+    domainNote ? `   - Target domain / host: ${domainNote} (connect it in your host dashboard -> Custom Domains).` : '   - Custom domain: connect your domain inside your host dashboard -> Custom Domains.',
+    ''
+  );
+
+  if (includeEditor) {
+    lines.push(
+      '2. EDIT CONTENT OR MODELS LOCALLY (NO CODING NEEDED)',
+      '   a) Install Node.js LTS once from https://nodejs.org (skip if already installed).',
+      '   b) Double-click "Setup.bat" in this folder. Your browser opens the visual editor.',
+      ...scopeLines,
+      '   c) Open the "Build" tab and click "Build website" to update the "dist" folder.',
+      '   d) Re-upload the updated "dist" folder to publish your changes.',
+      ''
+    );
+  }
+
+  lines.push(
+    includeEditor ? '3. EMAIL, AUDITIONS & CONTACT LINKS (IF NEEDED)' : '2. EMAIL, AUDITIONS & CONTACT LINKS (IF NEEDED)',
+    '   - Direct email links use "mailto:you@yourdomain.com" (opens the visitor\'s mail app).',
+    '   - Want free custom-domain email (e.g. business@yourdomain.com)?',
+    '     Use Cloudflare Email Routing (free) or Zoho Mail Free to forward to your personal Gmail.',
+    '   - Prefer a form instead of email for auditions or business?',
+    '     Paste any Google Form, Typeform, or Tally URL into the Auditions URL or Official Desk URL field.',
+    businessEmail ? `   - Configured business email: ${businessEmail}` : '',
+    auditionTarget ? `   - Configured auditions link/email: ${auditionTarget}` : '',
+    '',
+    includeEditor ? '4. VIDEO PV & STREAM SCHEDULE TIPS' : '3. VIDEO PV & STREAM SCHEDULE TIPS',
+    '   - Video PV: paste any full YouTube link (watch, youtu.be, or shorts) — the ID is extracted automatically.',
+    '   - Stream schedule: enter times in UTC; visitors automatically see times converted to their local timezone.',
+    '   - Live2D rigs: textures are automatically compressed to WebP and packed into secure .pak bundles on build.',
+    ''
+  );
+
+  return lines.filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\r\n');
 }
 
 function openFolderInExplorer(targetDir) {
@@ -221,20 +277,76 @@ function openNativeFolderDialog(title) {
   if (process.platform !== 'win32') {
     return Promise.resolve({ cancelled: true, unsupported: true });
   }
-  const safeTitle = String(title || 'Select Folder').replace(/'/g, "''");
-  const psScript = [
-    'Add-Type -AssemblyName System.Windows.Forms',
-    '$owner = New-Object System.Windows.Forms.Form',
-    '$owner.TopMost = $true',
-    "$owner.StartPosition = 'CenterScreen'",
-    '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
-    `$dlg.Description = '${safeTitle}'`,
-    '$dlg.ShowNewFolderButton = $false',
-    '$dlg.RootFolder = [System.Environment+SpecialFolder]::MyComputer',
-    '$res = $dlg.ShowDialog($owner)',
-    '$owner.Dispose()',
-    'if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }'
-  ].join('; ');
+  const safeTitle = String(title || 'Select Folder').replace(/"/g, '').replace(/'/g, "''");
+  // Modern Windows 10/11 Explorer IFileOpenDialog (FOS_PICKFOLDERS) with Desktop, Quick Access & Address Bar
+  const psScript = `
+$code = @"
+using System;
+using System.Runtime.InteropServices;
+
+public static class ModernFolderPicker {
+  [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+  private class FileOpenDialog {}
+
+  [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  private interface IFileOpenDialog {
+    [PreserveSig] int Show(IntPtr parent);
+    void SetFileTypes();
+    void SetFileTypeIndex();
+    void GetFileTypeIndex();
+    void Advise();
+    void Unadvise();
+    void SetOptions(uint fos);
+    void GetOptions(out uint pfos);
+    void SetDefaultFolder(IShellItem psi);
+    void SetFolder(IShellItem psi);
+    void GetFolder(out IShellItem ppsi);
+    void GetCurrentSelection(out IShellItem ppsi);
+    void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+    void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+    void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+    void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+    void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+    void GetResult(out IShellItem ppsi);
+  }
+
+  [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  private interface IShellItem {
+    void BindToHandler();
+    void GetParent();
+    void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+    void GetAttributes();
+    void Compare();
+  }
+
+  [DllImport("user32.dll")]
+  private static extern IntPtr GetForegroundWindow();
+
+  public static string Pick(string title) {
+    var dialog = (IFileOpenDialog)new FileOpenDialog();
+    try {
+      uint options;
+      dialog.GetOptions(out options);
+      dialog.SetOptions(options | 0x00000020 | 0x00000040 | 0x00000800);
+      if (!string.IsNullOrEmpty(title)) dialog.SetTitle(title);
+      dialog.SetOkButtonLabel("Select Folder");
+      int hr = dialog.Show(GetForegroundWindow());
+      if (hr != 0) return "";
+      IShellItem item;
+      dialog.GetResult(out item);
+      string path;
+      item.GetDisplayName(0x80058000, out path);
+      return path ?? "";
+    } finally {
+      Marshal.ReleaseComObject(dialog);
+    }
+  }
+}
+"@
+Add-Type -TypeDefinition $code -Language CSharp
+$picked = [ModernFolderPicker]::Pick('${safeTitle}')
+if ($picked) { Write-Output $picked }
+`.trim();
 
   return new Promise((resolve, reject) => {
     execFile(
@@ -1318,8 +1430,21 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const { clientName, lockMode, lockPhase, hideDemoToggles, keepCreatorNotch, siteData } =
-        await readJsonBody(req);
+      const {
+        clientName,
+        lockMode,
+        lockPhase,
+        hideDemoToggles,
+        keepCreatorNotch,
+        ambientArtEchoes,
+        includeSetupEditor,
+        includeClientGuide,
+        overrideBusinessEmail,
+        overrideAuditionTarget,
+        clientDomainNote,
+        clientCustomNote,
+        siteData
+      } = await readJsonBody(req);
       const slug = sanitizeSegment(clientName || 'production').replace(/\s+/g, '') || 'production';
       const exportDir = safeJoin(path.join(rootDir, 'exports'), slug);
 
@@ -1340,16 +1465,31 @@ const server = http.createServer(async (req, res) => {
         ...(lockedData.creator || {}),
         showCreatorNotch: Boolean(keepCreatorNotch)
       };
+      if (tier === 'agency' && typeof ambientArtEchoes === 'boolean') {
+        lockedData.agency.ambientArtEchoes = ambientArtEchoes;
+      }
+      const cleanBizEmail = String(overrideBusinessEmail || '').trim();
+      if (tier === 'agency' && cleanBizEmail && Array.isArray(lockedData.agency?.inquiries) && lockedData.agency.inquiries[0]) {
+        lockedData.agency.inquiries[0].contact = cleanBizEmail;
+        lockedData.agency.inquiries[0].url = /^https?:\/\/|^mailto:/i.test(cleanBizEmail)
+          ? cleanBizEmail
+          : `mailto:${cleanBizEmail}`;
+      }
+      const cleanAudTarget = String(overrideAuditionTarget || '').trim();
+      if (tier === 'agency' && cleanAudTarget) {
+        lockedData.agency.auditionUrl = /^https?:\/\/|^mailto:/i.test(cleanAudTarget)
+          ? cleanAudTarget
+          : `mailto:${cleanAudTarget}`;
+        if (Array.isArray(lockedData.agency?.inquiries) && lockedData.agency.inquiries[1]) {
+          lockedData.agency.inquiries[1].contact = cleanAudTarget.replace(/^mailto:/i, '');
+          lockedData.agency.inquiries[1].url = lockedData.agency.auditionUrl;
+        }
+      }
 
-      const rootItems = [
-        'index.html',
-        'package.json',
-        'package-lock.json',
-        'tsconfig.json',
-        'vite.config.ts',
-        'src',
-        'scripts'
-      ];
+      const wantEditor = includeSetupEditor !== false;
+      const rootItems = wantEditor
+        ? ['index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'src', 'scripts']
+        : [];
       for (const item of rootItems) {
         const srcItem = path.join(rootDir, item);
         if (fs.existsSync(srcItem)) {
@@ -1395,14 +1535,16 @@ const server = http.createServer(async (req, res) => {
       }
       atomicWriteJson(path.join(exportPublic, 'site-data.json'), lockedData);
 
-      // Lock client package scripts/studio-edition.json to its exported tier
-      atomicWriteJson(path.join(exportDir, 'scripts', 'studio-edition.json'), {
-        edition: 'client',
-        tier,
-        keepCreatorNotch: Boolean(keepCreatorNotch),
-        creator: lockedData.creator,
-        exportedAt: new Date().toISOString()
-      });
+      if (wantEditor) {
+        // Lock client package scripts/studio-edition.json to its exported tier
+        atomicWriteJson(path.join(exportDir, 'scripts', 'studio-edition.json'), {
+          edition: 'client',
+          tier,
+          keepCreatorNotch: Boolean(keepCreatorNotch),
+          creator: lockedData.creator,
+          exportedAt: new Date().toISOString()
+        });
+      }
 
       const allModels = await scanModels({ writeManifest: false, rootDir });
       const exportedModels = allModels
@@ -1426,8 +1568,27 @@ const server = http.createServer(async (req, res) => {
         pruneDistRawRigs({ rootDir: exportDir });
       }
 
-      fs.writeFileSync(path.join(exportDir, 'Setup.bat'), buildStartStudioBat(tier), 'utf8');
-      fs.writeFileSync(path.join(exportDir, 'Guide.txt'), buildClientGuide(tier), 'utf8');
+      if (!wantEditor && fs.existsSync(exportPublic)) {
+        fs.rmSync(exportPublic, { recursive: true, force: true });
+      }
+
+      if (wantEditor) {
+        fs.writeFileSync(path.join(exportDir, 'Setup.bat'), buildStartStudioBat(tier), 'utf8');
+      }
+      if (includeClientGuide !== false) {
+        fs.writeFileSync(
+          path.join(exportDir, 'Guide.txt'),
+          buildClientGuide({
+            tier,
+            includeSetupEditor: wantEditor,
+            clientDomainNote,
+            clientCustomNote,
+            businessEmail: cleanBizEmail || lockedData.agency?.inquiries?.[0]?.contact || '',
+            auditionTarget: cleanAudTarget || lockedData.agency?.auditionUrl || ''
+          }),
+          'utf8'
+        );
+      }
 
       sendJson(res, 200, {
         ok: true,
