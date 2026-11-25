@@ -2508,8 +2508,8 @@ void main() {
   }
 
   float chromaSplit = uAirPressure * 0.0028;
-  // Gentle LOD bias (-0.15) keeps typography sharp while preserving full sub-pixel anti-aliasing
-  vec4 tex = texture(uTex, sampleUv, -0.15);
+  // Crisp LOD bias (-0.50) keeps small body copy razor-sharp on mipmapped UI canvases without stair-stepping
+  vec4 tex = texture(uTex, sampleUv, -0.50);
   if (chromaSplit > 0.0005) {
     vec4 texUp = textureLod(uTex, clamp(sampleUv + vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
     vec4 texDn = textureLod(uTex, clamp(sampleUv - vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
@@ -2748,29 +2748,31 @@ void main() {
   // Subtle brushed metal grain
   float brushedGrain = (sin(vUv.y * 280.0 + nFine * 4.0) * 0.5 + 0.5) * 0.032;
 
-  // Lower smoked-titanium obsidian reflection -> Upper satin porcelain-chrome
-  vec3 lowerChrome = mix(vec3(0.38, 0.37, 0.46), uAccentA * 0.72 + vec3(0.18), 0.34);
-  vec3 upperPorcelain = mix(vec3(0.92, 0.91, 0.94), vec3(1.0, 0.99, 0.97), smoothstep(0.52, 0.92, vUv.y));
+  // Lower smoked-obsidian chrome -> Upper satin-silver porcelain (calibrated below 1.0 so caustics & horizon never clip to flat white!)
+  vec3 lowerChrome = mix(vec3(0.22, 0.22, 0.30), uAccentA * 0.58 + vec3(0.10), 0.38);
+  vec3 upperPorcelain = mix(vec3(0.76, 0.75, 0.82), vec3(0.92, 0.91, 0.95), smoothstep(0.50, 0.94, vUv.y));
   vec3 faceCol = mix(lowerChrome, upperPorcelain, upperHalf) + brushedGrain;
 
   // Flowing iridescent liquid-silk caustic veil across the sculpted metal face
   float cW1 = sin(vUv.x * 11.0 + nFlow * 3.8 - uTime * 0.55);
   float cW2 = cos(vUv.y * 9.0 - nFine * 3.2 + uTime * 0.42);
-  float causticSilk = pow(max(clamp(1.0 - abs(cW1 + cW2) * 0.52, 0.0, 1.0), 1e-4), 3.2);
-  float horizonGlow = exp(-abs(vUv.y - horizonWave) * 14.0);
+  float causticSilk = pow(max(clamp(1.0 - abs(cW1 + cW2) * 0.52, 0.0, 1.0), 1e-4), 2.8);
+  float horizonGlow = exp(-abs(vUv.y - horizonWave) * 16.0);
   vec3 prismTint = mix(uAccentA, uAccentB, smoothstep(0.18, 0.82, vUv.x + (nFlow - 0.5) * 0.35));
-  faceCol += prismTint * (causticSilk * 0.24 + horizonGlow * 0.18);
+  faceCol = mix(faceCol, faceCol * 0.78 + prismTint * 0.58, causticSilk * 0.44);
+  faceCol += mix(prismTint, vec3(0.98, 0.96, 1.0), 0.35) * horizonGlow * 0.24;
 
   // Broad studio light blade + dramatic kinetic impact sweep on slam
   float settleEnv = sin(clamp(uImpact, 0.0, 1.0) * 3.14159265);
   float sweepX = mix(-0.30, 1.30, 1.0 - clamp(uImpact, 0.0, 1.0));
   float impactBlade = exp(-pow(max(((vUv.x - sweepX) + (vUv.y - 0.5) * 0.28) * 3.6, 1e-4), 2.0)) * settleEnv;
   float idlePhase = fract(uTime * 0.11);
-  float idleBlade = exp(-pow(max(((vUv.x - mix(-0.35, 1.35, idlePhase)) + (vUv.y - 0.5) * 0.34) * 5.2, 1e-4), 2.0)) * 0.24;
+  float idleBlade = exp(-pow(max(((vUv.x - mix(-0.35, 1.35, idlePhase)) + (vUv.y - 0.5) * 0.34) * 5.2, 1e-4), 2.0)) * 0.20;
 
-  vec3 specCol = mix(vec3(1.0, 0.99, 0.97), uAccentA, 0.28);
-  faceCol += specCol * (impactBlade * 0.56 + idleBlade + keyCatch * (0.48 + settleEnv * 0.65));
-  faceCol += mix(uAccentB, uAccentA, 0.45) * backCatch * 0.38;
+  vec3 specCol = mix(vec3(1.0, 0.99, 0.97), uAccentA, 0.26);
+  faceCol += specCol * (impactBlade * 0.48 + idleBlade + keyCatch * (0.36 + settleEnv * 0.55));
+  faceCol += mix(uAccentB, uAccentA, 0.45) * backCatch * 0.34;
+  faceCol = clamp(faceCol, 0.0, 1.0);
   faceCol = mix(faceCol, mix(uAccentA, uAccentB, 0.40), clamp(uTrailFactor * 0.68, 0.0, 0.68));
 
   // Tapered smoked-glass depth wall + fine anodized rim lip under the letters
@@ -3380,8 +3382,8 @@ function computeViewportScales() {
     portrait ? (ultraLowEnd ? 1.25 : 1.50) : compact ? 1.05 : 1.15,
     (portrait ? (ultraLowEnd ? 720 : 960) : compact ? 1360 : 1920) / w
   );
-  // Crisp UI typography capped at 1.25x / 2048px desktop (cuts 4x MSAA fillrate & VRAM by ~50% while staying razor sharp!)
-  const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.15 : 1.25, (portrait ? 960 : compact ? 1600 : 2048) / w);
+  // Full native-crisp UI typography resolution (zero downscaling blur on 1440p/4K/HiDPI displays, while antialias:false saves 4x MSAA fillrate!)
+  const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
   return { bgScale, l2dScale, uiScale };
 }
 
@@ -3406,7 +3408,7 @@ function ensureFxRenderer(): THREE.WebGLRenderer {
   fxRenderer = new THREE.WebGLRenderer({
     canvas: fxCanvas,
     alpha: true,
-    antialias: !isLowPowerDevice,
+    antialias: false,
     powerPreference: 'high-performance'
   });
   fxRenderer.setPixelRatio(uiDpr);
