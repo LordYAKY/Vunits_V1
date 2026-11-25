@@ -13,6 +13,7 @@ import {
   hasLive2DModel,
   toPosix
 } from './sync-models.mjs';
+import { packAllModels, pruneDistRawRigs } from './pack-models.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1262,7 +1263,7 @@ const server = http.createServer(async (req, res) => {
 
       const exportPublic = path.join(exportDir, 'public');
       fs.mkdirSync(exportPublic, { recursive: true });
-      for (const coreFile of ['live2d.min.js', 'live2dcubismcore.min.js', 'model-path.json', 'schedule.json']) {
+      for (const coreFile of ['live2d.min.js', 'live2dcubismcore.min.js', 'schedule.json']) {
         const sf = path.join(publicDir, coreFile);
         if (fs.existsSync(sf)) fs.copyFileSync(sf, path.join(exportPublic, coreFile));
       }
@@ -1310,6 +1311,8 @@ const server = http.createServer(async (req, res) => {
         models: exportedModels
       });
 
+      await packAllModels({ rootDir: exportDir });
+
       const exportDist = path.join(exportDir, 'dist');
       const rootDistAssets = path.join(rootDir, 'dist', 'assets');
       const rootDistHtml = path.join(rootDir, 'dist', 'index.html');
@@ -1318,6 +1321,7 @@ const server = http.createServer(async (req, res) => {
         fs.cpSync(rootDistAssets, path.join(exportDist, 'assets'), { recursive: true });
         fs.copyFileSync(rootDistHtml, path.join(exportDist, 'index.html'));
         fs.cpSync(exportPublic, exportDist, { recursive: true });
+        pruneDistRawRigs({ rootDir: exportDir });
       }
 
       fs.writeFileSync(path.join(exportDir, 'Setup.bat'), buildStartStudioBat(tier), 'utf8');

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
+import { packAllModels } from './pack-models.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -392,15 +393,16 @@ export async function compressAndSyncModels({ rootDir = ROOT_DIR } = {}) {
   }
 
   const models = await scanModels({ writeManifest: true, rootDir });
+  const packSummary = await packAllModels({ rootDir });
   const savedMB = Number(Math.max(0, (bytesBefore - bytesAfter) / (1024 * 1024)).toFixed(2));
-  return { models, filesOptimized, savedMB, details };
+  return { models, filesOptimized, savedMB, details, packSummary };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   compressAndSyncModels()
     .then((res) => {
       console.log(
-        `[sync-models] Synced ${res.models.length} models, optimized ${res.filesOptimized} files, saved ${res.savedMB} MB.`
+        `[sync-models] Synced ${res.models.length} models, optimized ${res.filesOptimized} files, saved ${res.savedMB} MB | packed ${res.packSummary.pakMB} MB (${res.packSummary.rawMB} MB raw).`
       );
     })
     .catch((err) => {

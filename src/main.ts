@@ -9,9 +9,12 @@ import {
   Filter,
   ImageSource,
   Rectangle,
+  RenderTexture,
+  Sprite,
   Texture,
   Ticker
 } from 'pixi.js';
+import { fetchPakCatalog, MountedPakModel, mountPakForSlot, registerLive2DPakMiddleware } from './pakLoader';
 import {
   encodeAssetPath,
   ExpressionCategory,
@@ -3232,21 +3235,29 @@ renderer.setPixelRatio(bgDpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.autoClear = false;
 
-const fxRenderer = new THREE.WebGLRenderer({
-  canvas: fxCanvas,
-  alpha: true,
-  antialias: !isLowPowerDevice,
-  powerPreference: 'high-performance'
-});
-fxRenderer.setPixelRatio(isPortrait ? 1 : uiDpr);
-fxRenderer.setSize(isPortrait ? 1 : window.innerWidth, isPortrait ? 1 : window.innerHeight, !isPortrait);
-fxRenderer.setClearColor(0x000000, 0);
-fxRenderer.autoClear = false;
+let fxRenderer: THREE.WebGLRenderer | null = null;
+let fxRendererWarmed = false;
+function ensureFxRenderer(): THREE.WebGLRenderer {
+  if (fxRenderer) return fxRenderer;
+  fxRenderer = new THREE.WebGLRenderer({
+    canvas: fxCanvas,
+    alpha: true,
+    antialias: !isLowPowerDevice,
+    powerPreference: 'high-performance'
+  });
+  fxRenderer.setPixelRatio(uiDpr);
+  fxRenderer.setSize(window.innerWidth, window.innerHeight, true);
+  fxRenderer.setClearColor(0x000000, 0);
+  fxRenderer.autoClear = false;
+  return fxRenderer;
+}
 if (isPortrait) {
   fxCanvas.style.display = 'none';
+} else {
+  ensureFxRenderer();
 }
 
-const maxAniso = fxRenderer.capabilities.getMaxAnisotropy();
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
 const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const wallTexturesToPrewarm: THREE.Texture[] = [];
 const allTexturesToPrewarm: THREE.Texture[] = [];
@@ -3255,7 +3266,8 @@ function createCrispTex(
   w: number,
   h: number,
   drawFn: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
-  forWall = false
+  forWall = false,
+  trackPrewarm = true
 ) {
   // Adaptive supersampling keeps desktop typography razor sharp while cutting mobile canvas RAM/draw cost in half
   const maxDim = Math.max(w, h);
@@ -3271,8 +3283,10 @@ function createCrispTex(
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = maxAniso;
-  if (forWall) wallTexturesToPrewarm.push(tex);
-  else allTexturesToPrewarm.push(tex);
+  if (trackPrewarm) {
+    if (forWall) wallTexturesToPrewarm.push(tex);
+    else allTexturesToPrewarm.push(tex);
+  }
   const redraw = () => {
     ctx.setTransform(ss, 0, 0, ss, 0, 0);
     drawFn(ctx, w, h);
@@ -3744,6 +3758,7 @@ interface ModelSlot {
   modelUrl: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   model: any | null;
+  pakCleanup: (() => void) | null;
   applyOverridesNow: (() => void) | null;
   ensureExpRegion: ((expId: string) => ExpRegion | undefined) | null;
   baseScale: number;
@@ -3768,6 +3783,7 @@ function createModelSlot(): ModelSlot {
     talentId: '',
     modelUrl: '',
     model: null,
+    pakCleanup: null,
     applyOverridesNow: null,
     ensureExpRegion: null,
     baseScale: 0.25,
@@ -4202,9 +4218,9 @@ function buildGlyphSet(
         ctx.font = '800 500px "Barlow Condensed", sans-serif';
         ctx.fillText(spec.ch, w * 0.5, h * 0.53);
       }
-    });
+    }, false, false);
     layer.redraw();
-    fxRenderer.initTexture(layer.tex);
+    fxRenderer?.initTexture(layer.tex);
     const mat = makeHeroNameMaterial(layer.tex, spec.lead, globalIdx / Math.max(1, words.length - 1));
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(512 / 640, 1), mat);
     talentUiGroup.add(mesh);
@@ -4227,6 +4243,17 @@ function buildGlyphSet(
 function disposeGlyphList(list: MorphGlyph[]): void {
   for (const old of list) {
     talentUiGroup.remove(old.mesh);
+    const tex = old.mat.uniforms?.uTex?.value as THREE.Texture | undefined;
+    if (tex) {
+      tex.dispose();
+      const idx = allTexturesToPrewarm.indexOf(tex);
+      if (idx >= 0) allTexturesToPrewarm.splice(idx, 1);
+      const img = tex.image as HTMLCanvasElement | undefined;
+      if (img && typeof img.width === 'number') {
+        img.width = 0;
+        img.height = 0;
+      }
+    }
     old.mesh.geometry.dispose();
     old.mat.dispose();
   }
@@ -7244,28 +7271,45 @@ let mainLayer: Container | null = null;
 let closeupLayer: Container | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let cubismModuleRef: any = null;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let closeupModel: any = null;
-let closeupBoundKey = '';
-let closeupInFlightKey = '';
-let closeupLoadToken = 0;
-
-function getCloseupSlotKey(slot: ModelSlot): string {
-  if (!slot.modelUrl) return '';
-  return `${slot === secondarySlot ? 'B' : 'A'}:${slot.modelUrl}:${loadSessionToken}`;
-}
+let closeupRT: RenderTexture | null = null;
+let closeupSprite: Sprite | null = null;
+let closeupRTW = 0;
+let closeupRTH = 0;
+let closeupRTRes = 0;
 let modelReady = false;
 let currentMouthOpen = 0;
 let liveWindPush = 0;
 let talentSummonClock = 99;
 let loadSessionToken = 0;
 
-interface WmParam {
-  Id: string;
-  Value: number;
+function ensureCloseupRT(): RenderTexture {
+  const panelW = Math.max(64, Math.round(window.innerWidth * 0.365));
+  const panelH = Math.max(64, window.innerHeight);
+  const rtRes = Math.min(0.85, 840 / panelH);
+  if (!closeupRT || closeupRTW !== panelW || closeupRTH !== panelH || Math.abs(closeupRTRes - rtRes) > 0.01) {
+    if (closeupRT) {
+      closeupRT.destroy(true);
+      closeupRT = null;
+    }
+    closeupRT = RenderTexture.create({
+      width: panelW,
+      height: panelH,
+      resolution: rtRes,
+      antialias: !isLowPowerDevice
+    });
+    closeupRTW = panelW;
+    closeupRTH = panelH;
+    closeupRTRes = rtRes;
+    if (!closeupSprite) {
+      closeupSprite = new Sprite(closeupRT);
+      closeupSprite.position.set(0, 0);
+      closeupLayer?.addChild(closeupSprite);
+    } else {
+      closeupSprite.texture = closeupRT;
+    }
+  }
+  return closeupRT;
 }
-let wmParams: WmParam[] = [];
-let wmParts: Array<{ id: string }> = [];
 
 function parseTalentHeightCm(talent: TalentProfile): number {
   const sp = talent.specs.find((s) => /height/i.test(s.label));
@@ -7443,20 +7487,22 @@ function fitAllLoadedSlots(): void {
   fitSlotScale(secondarySlot);
 }
 
-function unloadCloseupModel(): void {
-  closeupLoadToken++;
-  closeupInFlightKey = '';
-  closeupBoundKey = '';
-  if (closeupModel) {
-    try {
-      closeupLayer?.removeChild(closeupModel);
-      if (typeof closeupModel.destroy === 'function') closeupModel.destroy();
-    } catch {
-      // Ignore Pixi/Cubism teardown race
-    }
-    closeupModel = null;
-  }
+function unloadCloseupModel(destroyTarget = false): void {
   if (closeupLayer) closeupLayer.visible = false;
+  if (destroyTarget) {
+    if (closeupSprite) {
+      closeupLayer?.removeChild(closeupSprite);
+      closeupSprite.destroy();
+      closeupSprite = null;
+    }
+    if (closeupRT) {
+      closeupRT.destroy(true);
+      closeupRT = null;
+      closeupRTW = 0;
+      closeupRTH = 0;
+      closeupRTRes = 0;
+    }
+  }
   closeupVis = 0;
   closeupSummon = 0;
   closeupMorphVeil = 0;
@@ -7476,6 +7522,14 @@ function destroyModelSlot(slot: ModelSlot): void {
       // Ignore Pixi/Cubism teardown edge cases
     }
     slot.model = null;
+  }
+  if (slot.pakCleanup) {
+    try {
+      slot.pakCleanup();
+    } catch {
+      // Ignore pak teardown edge cases
+    }
+    slot.pakCleanup = null;
   }
   slot.applyOverridesNow = null;
   slot.ensureExpRegion = null;
@@ -7497,7 +7551,6 @@ function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boole
   if (!rawModel?.parameters || !rawModel?.parts) return;
 
   const pIds = Array.from(rawModel.parameters.ids, String);
-  const partIds = Array.from(rawModel.parts.ids, String);
   const findParamIdx = (id: string) => pIds.indexOf(id);
 
   const restParamValues = new Float32Array(rawModel.parameters.defaultValues);
@@ -7505,29 +7558,6 @@ function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boole
   for (const params of slot.expressionDefs.values()) {
     for (const p of params) controlledExpIndices.add(p.idx);
   }
-
-  const wmTargetNames = new Set<string>(['watermark', ...wmParams.map((w) => w.Id)]);
-  for (const pid of pIds) {
-    if (/water|mark|水印|盗|禁|shui|booth/i.test(pid)) wmTargetNames.add(pid);
-  }
-
-  const wmTargets: Array<{ idx: number; hideVal: number }> = [];
-  for (const name of wmTargetNames) {
-    const idx = findParamIdx(name);
-    if (idx >= 0) {
-      const defV = rawModel.parameters.defaultValues[idx];
-      const minV = rawModel.parameters.minimumValues[idx];
-      const maxV = rawModel.parameters.maximumValues[idx];
-      wmTargets.push({ idx, hideVal: defV === maxV ? minV : maxV });
-    }
-  }
-
-  const hidePartIndices: number[] = [];
-  partIds.forEach((pid, i) => {
-    if (wmParts.some((w) => w.id === pid) || /water|mark|水印|盗|禁|shui|booth|文字|版权/i.test(pid)) {
-      hidePartIndices.push(i);
-    }
-  });
 
   const breathIdx = findParamIdx('ParamBreath');
   const angleXIdx = findParamIdx('ParamAngleX');
@@ -7548,9 +7578,6 @@ function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boole
     lastOverrideTime = nowMs;
     const t = nowMs * 0.001 + phaseOffset;
     const vals = rawModel.parameters.values;
-
-    for (const wt of wmTargets) vals[wt.idx] = wt.hideVal;
-    for (const pIdx of hidePartIndices) rawModel.parts.opacities[pIdx] = 0;
 
     for (const idx of controlledExpIndices) {
       vals[idx] = restParamValues[idx];
@@ -7622,7 +7649,14 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
 
   destroyModelSlot(slot);
 
-  const safeUrl = encodeAssetPath(talent.modelUrl);
+  const lockMobileTex = isPortrait || isLowPowerDevice;
+  const useCompactPak = isPortrait || isLowPowerDevice || hwCores <= 4 || devMem <= 4;
+  const rawPakCandidate =
+    (useCompactPak && talent.mobilePakUrl) ||
+    talent.pakUrl ||
+    (/\.pak($|\?)/i.test(talent.modelUrl) ? talent.modelUrl : '');
+  const selectedPakUrl = rawPakCandidate ? encodeAssetPath(rawPakCandidate) : '';
+  const safeUrl = selectedPakUrl || encodeAssetPath(talent.modelUrl);
   const baseDir = safeUrl.slice(0, safeUrl.lastIndexOf('/') + 1);
   const overrideMap = new Map(talent.expressions.map((e) => [e.id.toLowerCase(), e]));
 
@@ -7635,56 +7669,8 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
       category: e.category
     }));
 
-  let primaryTexUrl = '';
-  try {
-    const m3Res = await fetch(safeUrl);
-    if (m3Res.ok) {
-      const m3Json = (await m3Res.json()) as {
-        FileReferences?: {
-          Textures?: string[];
-          Expressions?: Array<{ Name: string; File: string }>;
-        };
-      };
-      const firstTex = m3Json.FileReferences?.Textures?.[0];
-      if (firstTex) {
-        const cleanTex = firstTex.replace(/\\/g, '/');
-        primaryTexUrl =
-          cleanTex.startsWith('http') || cleanTex.startsWith('/')
-            ? encodeAssetPath(cleanTex)
-            : `${baseDir}${encodeAssetPath(cleanTex)}`;
-      }
-      const m3Exps = m3Json.FileReferences?.Expressions ?? [];
-      if (m3Exps.length > 0) {
-        const merged = new Map<string, ResolvedExpression>();
-        m3Exps.forEach((entry, idx) => {
-          const cleanId = entry.Name.replace(/\.exp3\.json$/i, '');
-          const ov = overrideMap.get(cleanId.toLowerCase());
-          if (ov?.category === 'hidden') return;
-          merged.set(cleanId.toLowerCase(), {
-            id: cleanId,
-            label: ov?.label
-              ? ov.label.toUpperCase()
-              : resolveCleanExpressionLabel(cleanId, talent.expressions, idx),
-            fileUrl: entry.File.replace(/\\/g, '/'),
-            category: ov?.category
-          });
-        });
-        for (const extra of expList) {
-          if (!merged.has(extra.id.toLowerCase()) && extra.fileUrl) {
-            merged.set(extra.id.toLowerCase(), extra);
-          }
-        }
-        expList = Array.from(merged.values());
-      }
-    }
-  } catch {
-    // Fallback to manifest/configured expressions
-  }
-
-  if (token !== loadSessionToken) return;
-
-  // Start extracting the talent's signature colors IMMEDIATELY from the tiny (~15KB) icon thumbnail
-  // BEFORE downloading the multi-MB Live2D model so slow WiFi never waits for the model to show its palette!
+  // Start extracting the talent's signature colors IMMEDIATELY from the tiny (~15-50KB) icon thumbnail
+  // BEFORE downloading the multi-MB Live2D bundle so slow WiFi never waits for the model to show its palette!
   const earlyIconUrl = encodeAssetPath(talent.iconUrl);
   const earlyColorPromise = earlyIconUrl
     ? extractModelSignatureColors(earlyIconUrl, '#f2f0ec', '#9aa0b4').then(([cA, cB]) => {
@@ -7697,11 +7683,76 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
       })
     : null;
 
+  let mountedPak: MountedPakModel | null = null;
+  let primaryTexUrl = '';
+
+  const mergeModel3Expressions = (m3Exps: Array<{ Name: string; File: string }>) => {
+    if (m3Exps.length === 0) return;
+    const merged = new Map<string, ResolvedExpression>();
+    m3Exps.forEach((entry, idx) => {
+      const cleanId = entry.Name.replace(/\.exp3\.json$/i, '');
+      const ov = overrideMap.get(cleanId.toLowerCase());
+      if (ov?.category === 'hidden') return;
+      merged.set(cleanId.toLowerCase(), {
+        id: cleanId,
+        label: ov?.label
+          ? ov.label.toUpperCase()
+          : resolveCleanExpressionLabel(cleanId, talent.expressions, idx),
+        fileUrl: entry.File.replace(/\\/g, '/'),
+        category: ov?.category
+      });
+    });
+    for (const extra of expList) {
+      if (!merged.has(extra.id.toLowerCase()) && extra.fileUrl) {
+        merged.set(extra.id.toLowerCase(), extra);
+      }
+    }
+    expList = Array.from(merged.values());
+  };
+
+  if (selectedPakUrl) {
+    mountedPak = await mountPakForSlot(selectedPakUrl, cubismModuleRef);
+    if (token !== loadSessionToken) {
+      mountedPak.cleanup();
+      return;
+    }
+    primaryTexUrl = mountedPak.primaryTexBlobUrl;
+    mergeModel3Expressions(mountedPak.model3Json.FileReferences?.Expressions ?? []);
+  } else {
+    try {
+      const m3Res = await fetch(safeUrl);
+      if (m3Res.ok) {
+        const m3Json = (await m3Res.json()) as {
+          FileReferences?: {
+            Textures?: string[];
+            Expressions?: Array<{ Name: string; File: string }>;
+          };
+        };
+        const firstTex = m3Json.FileReferences?.Textures?.[0];
+        if (firstTex) {
+          const cleanTex = firstTex.replace(/\\/g, '/');
+          primaryTexUrl =
+            cleanTex.startsWith('http') || cleanTex.startsWith('/')
+              ? encodeAssetPath(cleanTex)
+              : `${baseDir}${encodeAssetPath(cleanTex)}`;
+        }
+        mergeModel3Expressions(m3Json.FileReferences?.Expressions ?? []);
+      }
+    } catch {
+      // Fallback to manifest/configured expressions
+    }
+  }
+
+  if (token !== loadSessionToken) {
+    mountedPak?.cleanup();
+    return;
+  }
+
   // On mobile/low-power TBDR GPUs (Adreno/Mali/Apple), disable per-drawable HighPrecisionMask (which ping-pongs
   // gl.bindFramebuffer 150-300 times/frame, forcing full-screen GMEM tile flush/reloads on every expression zoom!)
   // and disable dynamic 'single-auto' LOD swaps. Single-pass 512px mask atlas stays crisp at 60-120fps!
-  const lockMobileTex = isPortrait || isLowPowerDevice;
-  const model = await cubismModuleRef.Live2DModel.from(safeUrl, {
+  const modelSource = mountedPak ? mountedPak.settings : safeUrl;
+  const model = await cubismModuleRef.Live2DModel.from(modelSource, {
     autoUpdate: !isPortrait, // On phones, update lock-stepped inside tick() right before pixiApp.render() to eliminate 120Hz/60Hz beat stutter!
     autoFocus: false,
     autoHitTest: false,
@@ -7719,27 +7770,28 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
 
   if (token !== loadSessionToken) {
     if (typeof model.destroy === 'function') model.destroy();
+    mountedPak?.cleanup();
     return;
   }
 
-  // One-time hardware-accelerated off-thread texture cap (2048px flagship/mid, 1536px ultra-low-RAM) BEFORE summon:
-  // Keeps Retina crispness while cutting 8192x8192 (512MB) sheets to 16-32MB, safely cached so revisiting Agency talents never poisons PIXI.Assets!
+  // Fallback runtime texture cap (only triggers if a non-packed or oversized texture exceeds the tier cap;
+  // pre-baked mobile _m.pak bundles already ship 1536px WebP so zero client-side resize RAM spike occurs!).
   if (lockMobileTex && Array.isArray(model.textures)) {
     const maxMobileTex = hwCores <= 4 || devMem <= 4 ? 1536 : 2048;
     for (let ti = 0; ti < model.textures.length; ti++) {
       const origTex = model.textures[ti] as Texture | undefined;
       const src = origTex?.source;
-      const texKey = String(origTex?.label || src?.label || `${talent.id}:${ti}`);
+      const pw = src?.pixelWidth ?? 0;
+      const ph = src?.pixelHeight ?? 0;
+      const maxDim = Math.max(pw, ph);
+      if (!origTex || !src || maxDim <= maxMobileTex || !src.resource) continue;
+
+      const texKey = mountedPak ? `${talent.id}:m:${ti}` : String(origTex.label || src.label || `${talent.id}:${ti}`);
       const cachedCap = mobileCappedTexCache.get(texKey);
       if (cachedCap && !cachedCap.destroyed) {
         model.textures[ti] = cachedCap;
         continue;
       }
-
-      const pw = src?.pixelWidth ?? 0;
-      const ph = src?.pixelHeight ?? 0;
-      const maxDim = Math.max(pw, ph);
-      if (!origTex || !src || maxDim <= maxMobileTex || !src.resource) continue;
 
       const ratio = maxMobileTex / maxDim;
       const tw = Math.max(64, Math.round(pw * ratio));
@@ -7791,8 +7843,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
         if (cappedTex) {
           mobileCappedTexCache.set(texKey, cappedTex);
           model.textures[ti] = cappedTex;
-          // Safely evict giant raw 4K/8K bitmap from PIXI.Assets cache without leaving a poisoned destroyed reference!
-          if (texKey.startsWith('/') || texKey.startsWith('http')) {
+          if (!mountedPak && (texKey.startsWith('/') || texKey.startsWith('http'))) {
             void Assets.unload(texKey).catch(() => undefined);
           }
         }
@@ -7804,6 +7855,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
 
   if (token !== loadSessionToken) {
     if (typeof model.destroy === 'function') model.destroy();
+    mountedPak?.cleanup();
     return;
   }
 
@@ -7815,6 +7867,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   slot.talentId = talent.id;
   slot.modelUrl = safeUrl;
   slot.model = model;
+  slot.pakCleanup = mountedPak ? mountedPak.cleanup : null;
   slot.resolvedExpressions = expList;
 
   try {
@@ -7833,13 +7886,19 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
       expList.map(async (exp) => {
         slot.expressionWeights.set(exp.id, 0);
         try {
-          const expPath =
-            exp.fileUrl.startsWith('http') || exp.fileUrl.startsWith('/')
-              ? encodeAssetPath(exp.fileUrl)
-              : `${baseDir}${encodeAssetPath(exp.fileUrl)}`;
-          const er = await fetch(expPath);
-          if (!er.ok) return;
-          const ej = (await er.json()) as { Parameters?: Array<{ Id: string; Value: number; Blend?: string }> };
+          let ej: { Parameters?: Array<{ Id: string; Value: number; Blend?: string }> } | null = null;
+          if (mountedPak) {
+            ej = mountedPak.readJson<{ Parameters?: Array<{ Id: string; Value: number; Blend?: string }> }>(exp.fileUrl);
+          } else {
+            const expPath =
+              exp.fileUrl.startsWith('http') || exp.fileUrl.startsWith('/')
+                ? encodeAssetPath(exp.fileUrl)
+                : `${baseDir}${encodeAssetPath(exp.fileUrl)}`;
+            const er = await fetch(expPath);
+            if (!er.ok) return;
+            ej = (await er.json()) as { Parameters?: Array<{ Id: string; Value: number; Blend?: string }> };
+          }
+          if (!ej) return;
           const list: ParsedExpParam[] = [];
           for (const p of ej.Parameters ?? []) {
             const idx = pIds.indexOf(p.Id);
@@ -7854,6 +7913,9 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
       })
     );
   }
+
+  // Drop multi-MB uncompressed .moc3 / .webp / .exp3 slices immediately so JS heap stays lean
+  mountedPak?.releaseHeavyBuffers();
 
   if (token !== loadSessionToken) return;
 
@@ -8185,83 +8247,15 @@ async function mountModelsForCurrentMode(): Promise<void> {
   if (!isPortrait) s1PanelLayer.redraw();
 }
 
-async function ensureCloseupModelLoaded(slot: ModelSlot): Promise<void> {
-  if (!pixiApp || !cubismModuleRef || !slot.modelUrl) return;
-  const desiredKey = getCloseupSlotKey(slot);
-  if (!desiredKey) return;
-  if (closeupModel && closeupBoundKey === desiredKey) return;
-  if (closeupInFlightKey === desiredKey) return;
-
-  const myToken = ++closeupLoadToken;
-  closeupInFlightKey = desiredKey;
-  const targetUrl = slot.modelUrl;
-
-  try {
-    const model2 = await cubismModuleRef.Live2DModel.from(targetUrl, {
-      autoFocus: false,
-      autoHitTest: false,
-      textureOptions: { lod: 'single-auto' }
-    });
-
-    const currentKey = getCloseupSlotKey(getActiveFormSlot());
-    if (
-      myToken !== closeupLoadToken ||
-      currentKey !== desiredKey ||
-      !pixiApp ||
-      targetStage !== 1 ||
-      activePhase !== 'live' ||
-      isHubView()
-    ) {
-      try {
-        if (typeof model2.destroy === 'function') model2.destroy();
-      } catch {
-        // Ignore cancelled load cleanup
-      }
-      return;
-    }
-
-    if (closeupModel) {
-      try {
-        closeupLayer?.removeChild(closeupModel);
-        if (typeof closeupModel.destroy === 'function') closeupModel.destroy();
-      } catch {
-        // Ignore old closeup teardown
-      }
-      closeupModel = null;
-    }
-
-    model2.visible = false;
-    model2.anchor.set(0.5, 0.20);
-    model2.filters = [];
-    try {
-      void model2.motion('Idle', 0);
-    } catch {
-      // Procedural breathing handles idle
-    }
-    attachCubismHooks(model2, slot, false);
-    (closeupLayer ?? pixiApp.stage).addChild(model2);
-    closeupModel = model2;
-    closeupBoundKey = desiredKey;
-    previewFocusInitialized = false;
-
-    if (slot.activeExpSet.size > 0) {
-      closeupSummon = Math.max(closeupSummon, 0.08);
-      closeupMorphVeil = 1.0;
-    }
-  } finally {
-    if (closeupInFlightKey === desiredKey) {
-      closeupInFlightKey = '';
-    }
-  }
-}
-
 function buildSynthesizedTalent(entry: ManifestModelEntry, idx: number): TalentProfile {
   const base = SITE_CONFIG.agency.talents[idx % SITE_CONFIG.agency.talents.length];
   const rawName = (entry.name || entry.folder || entry.id || `TALENT ${idx + 1}`).trim();
   const cleanTokens = rawName.replace(/[^A-Za-z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
   const firstName = (cleanTokens[0] || `TALENT`).toUpperCase();
   const lastName = (cleanTokens[1] || String.fromCharCode(65 + (idx % 26))).toUpperCase();
-  const modelUrl = encodeAssetPath(entry.modelUrl || entry.model3Url || base.modelUrl);
+  const pakUrl = entry.pakUrl ? encodeAssetPath(entry.pakUrl) : undefined;
+  const mobilePakUrl = entry.mobilePakUrl ? encodeAssetPath(entry.mobilePakUrl) : undefined;
+  const modelUrl = pakUrl || encodeAssetPath(entry.modelUrl || entry.model3Url || base.modelUrl);
   const iconUrl = encodeAssetPath(entry.iconUrl || '');
 
   return {
@@ -8269,6 +8263,8 @@ function buildSynthesizedTalent(entry: ManifestModelEntry, idx: number): TalentP
     id: (entry.id || rawName).toLowerCase().replace(/\s+/g, '-'),
     folderMatch: (entry.folder || entry.name || '').toLowerCase(),
     modelUrl,
+    pakUrl,
+    mobilePakUrl,
     iconUrl,
     firstName,
     lastName,
@@ -8282,10 +8278,17 @@ function buildSynthesizedTalent(entry: ManifestModelEntry, idx: number): TalentP
 
 async function syncModelsFromManifest(): Promise<void> {
   try {
-    const res = await fetch('/models-manifest.json');
-    if (!res.ok) return;
-    const raw = (await res.json()) as ManifestModelEntry[] | { models?: ManifestModelEntry[] };
-    const entries = Array.isArray(raw) ? raw : Array.isArray(raw.models) ? raw.models : [];
+    let entries: ManifestModelEntry[] = [];
+    const catalog = await fetchPakCatalog('/paks/catalog.pak');
+    if (catalog && catalog.models.length > 0) {
+      entries = catalog.models;
+    } else if (import.meta.env.DEV) {
+      const res = await fetch('/models-manifest.json');
+      if (res.ok) {
+        const raw = (await res.json()) as ManifestModelEntry[] | { models?: ManifestModelEntry[] };
+        entries = Array.isArray(raw) ? raw : Array.isArray(raw.models) ? raw.models : [];
+      }
+    }
     if (entries.length === 0) return;
 
     const templates = SITE_CONFIG.agency.talents.map((t) => ({ ...t }));
@@ -8304,7 +8307,9 @@ async function syncModelsFromManifest(): Promise<void> {
       if (entryIdx < 0) return;
       usedEntryIdx.add(entryIdx);
       const entry = entries[entryIdx];
-      const rawModelUrl = entry.modelUrl || entry.model3Url || '';
+      const pakUrl = entry.pakUrl ? encodeAssetPath(entry.pakUrl) : tpl.pakUrl;
+      const mobilePakUrl = entry.mobilePakUrl ? encodeAssetPath(entry.mobilePakUrl) : tpl.mobilePakUrl;
+      const rawModelUrl = entry.pakUrl || entry.modelUrl || entry.model3Url || '';
       const rawIconUrl = typeof entry.iconUrl === 'string' ? entry.iconUrl : '';
       const ovById = new Map(tpl.expressions.map((o) => [o.id.toLowerCase(), o]));
       const manifestExps =
@@ -8328,7 +8333,9 @@ async function syncModelsFromManifest(): Promise<void> {
       merged.push({
         ...tpl,
         modelUrl: encodeAssetPath(rawModelUrl || tpl.modelUrl),
-        iconUrl: encodeAssetPath(rawIconUrl),
+        pakUrl,
+        mobilePakUrl,
+        iconUrl: encodeAssetPath(rawIconUrl || tpl.iconUrl),
         expressions: manifestExps
       });
     });
@@ -8511,17 +8518,10 @@ async function bootLive2D(): Promise<void> {
     document.fonts.load('700 64px "Zen Kaku Gothic New"').catch(() => undefined)
   ]);
 
-  // Fetch site-data.json first, then manifest + optional overrides in parallel
+  // Fetch site-data.json first, then packed catalog + optional schedule in parallel
   await loadRuntimeSiteData();
   await Promise.all([
     syncModelsFromManifest(),
-    fetch('/model-path.json')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((cfg) => {
-        if (cfg && Array.isArray(cfg.wmParams)) wmParams = cfg.wmParams;
-        if (cfg && Array.isArray(cfg.wmParts)) wmParts = cfg.wmParts;
-      })
-      .catch(() => undefined),
     loadedSchedule.length === 0
       ? fetch('/schedule.json')
           .then((res) => (res.ok ? res.json() : null))
@@ -8535,6 +8535,7 @@ async function bootLive2D(): Promise<void> {
 
   const [, cubismPkg] = await Promise.all([pixiInitPromise, cubismImportPromise]);
   cubismModuleRef = cubismPkg;
+  registerLive2DPakMiddleware(cubismPkg);
 
   pixiApp.ticker.stop();
   if (isPortrait) {
@@ -8639,8 +8640,9 @@ async function bootLive2D(): Promise<void> {
     renderer.compile(bgSmokeScene, bgSmokeCam);
     if (activeMode === 'duo') renderer.compile(duoSplineScene, orthoCam);
     if (activeMode === 'agency') renderer.compile(agencyArchScene, agencyArchCam);
-    fxRenderer.compile(uiScene, uiCam);
-    fxRenderer.compile(fxScene, fxCam);
+    const fx = ensureFxRenderer();
+    fx.compile(uiScene, uiCam);
+    fx.compile(fxScene, fxCam);
   }
 
   await modelMountPromise;
@@ -8651,6 +8653,7 @@ async function bootLive2D(): Promise<void> {
   // Defer off-stage desktop panels & PBR video box prewarming to idle frames (skip completely on phones so summon stays 60-120fps!)
   if (!isPortrait) {
     const warmDeferred = () => {
+      if (isPortrait) return;
       videoFaceLayer.redraw();
       s1PanelLayer.redraw();
       s2PanelLayer.redraw();
@@ -8665,10 +8668,12 @@ async function bootLive2D(): Promise<void> {
         hubOfficialLayer.redraw();
         hubRosterRedraw?.();
       }
+      const fx = ensureFxRenderer();
       for (const t of allTexturesToPrewarm) {
-        fxRenderer.initTexture(t);
+        fx.initTexture(t);
       }
-      fxRenderer.compile(pbrScene, uiCam);
+      fx.compile(pbrScene, uiCam);
+      fxRendererWarmed = true;
     };
     const winIdle = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
     if (typeof winIdle.requestIdleCallback === 'function') {
@@ -9046,12 +9051,9 @@ function goToStage(idx: number): void {
     resetFormExpressionsImmediate();
   }
   targetStage = clamped;
-  // On phone/portrait, skip the scroll glowy arc shockwave and never load the 2nd closeup model
+  // On phone/portrait, skip the scroll glowy arc shockwave
   if (!isPortrait) {
     transPulse = 0.001;
-    if (!isHubView() && clamped === 1 && activePhase === 'live') {
-      void ensureCloseupModelLoaded(getActiveFormSlot());
-    }
   }
   navLayer.redraw();
   if (isPortrait) renderMobileDeck();
@@ -9343,7 +9345,6 @@ window.addEventListener('click', (e) => {
     const currentEffective = pendingProfileTab ?? profileSubTab;
     if (nextTab !== currentEffective) {
       pendingProfileTab = nextTab;
-      pendingProfileTab = nextTab;
       profileTabPhase = 'out';
       profileTabTimer = 0;
     }
@@ -9385,7 +9386,7 @@ window.addEventListener('resize', () => {
   const prevPortrait = isPortrait;
   const nextPortrait = isPortraitViewport();
   if (nextPortrait && !prevPortrait) {
-    unloadCloseupModel();
+    unloadCloseupModel(true);
   }
   isPortrait = nextPortrait;
   adaptiveQuality = isPortrait ? 0.1 : isLowPowerDevice ? 0.4 : 1.0;
@@ -9400,8 +9401,43 @@ window.addEventListener('resize', () => {
   uiDpr = nextScales.uiScale;
   renderer.setPixelRatio(bgDpr);
   renderer.setSize(w, h);
-  fxRenderer.setPixelRatio(nextPortrait ? 1 : uiDpr);
-  fxRenderer.setSize(nextPortrait ? 1 : w, nextPortrait ? 1 : h, !nextPortrait);
+  if (nextPortrait) {
+    if (fxRenderer) {
+      fxRenderer.setPixelRatio(1);
+      fxRenderer.setSize(1, 1, false);
+    }
+    fxCanvas.style.display = 'none';
+  } else {
+    const fx = ensureFxRenderer();
+    fx.setPixelRatio(uiDpr);
+    fx.setSize(w, h, true);
+    fxCanvas.style.display = 'block';
+    if (!fxRendererWarmed) {
+      const heroNames = getHeroDisplayNames();
+      if (morphGlyphs.length === 0) rebuildHeroNameMeshes(heroNames.first, heroNames.last);
+      bgTimerLayer.redraw();
+      affilLayer.redraw();
+      introLabelLayer.redraw();
+      s0MetaLayer.redraw();
+      videoFaceLayer.redraw();
+      s1PanelLayer.redraw();
+      s2PanelLayer.redraw();
+      s3PanelLayer.redraw();
+      agencyIntroSubLayer.redraw();
+      agencyIntroLayer.redraw();
+      hubOverviewLayer.redraw();
+      hubTalentsInfoLayer.redraw();
+      hubBroadcastLayer.redraw();
+      hubBroadcastRightLayer.redraw();
+      hubOfficialLayer.redraw();
+      hubRosterRedraw?.();
+      for (const t of allTexturesToPrewarm) fx.initTexture(t);
+      fx.compile(uiScene, uiCam);
+      fx.compile(fxScene, fxCam);
+      fx.compile(pbrScene, uiCam);
+      fxRendererWarmed = true;
+    }
+  }
   if (!nextPortrait && agencyRosterBar.offsetHeight > 0) {
     cachedAgBarH = agencyRosterBar.offsetHeight;
   }
@@ -9530,6 +9566,8 @@ function tick(now: number): void {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
   elapsed += dt;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let closeupPendingCapture: { model: any; zoomScale: number; posX: number; posY: number } | null = null;
 
   if (modelReady) {
     introClock += dt;
@@ -9590,9 +9628,7 @@ function tick(now: number): void {
       redrawAllTalentPanels();
       // Gently start right on the newly chosen partner's name when swapped on Stage 0
       heroCycleClock = 7.75;
-      if (!isPortrait && targetStage === 1 && activePhase === 'live') {
-        void ensureCloseupModelLoaded(getActiveFormSlot());
-      }
+      previewFocusInitialized = false;
       duoSwapPhase = 'in';
       duoSwapTimer = 0;
     }
@@ -10420,14 +10456,10 @@ function tick(now: number): void {
       0
     );
 
-    // 2nd Live2D Closeup Render (Desktop/Landscape only)
+    // Single-Rig Live2D Closeup Render (Desktop/Landscape only — reuses formSlot.model via RenderTexture, zero duplicate .moc3!)
     const formSlot = getActiveFormSlot();
     const currentSlot = formSlot;
     const onFormStage = !isHubView() && targetStage === 1 && activePhase === 'live';
-    const desiredCloseupKey = getCloseupSlotKey(formSlot);
-    if (onFormStage && modelReady && desiredCloseupKey && closeupBoundKey !== desiredCloseupKey && closeupInFlightKey !== desiredCloseupKey) {
-      void ensureCloseupModelLoaded(formSlot);
-    }
     const hasActiveExp = onFormStage && formSlot.activeExpSet.size > 0;
     const targetCloseupVis = hasActiveExp ? Math.max(0.0, Math.min(1.0, stageVis[0])) : 0;
     const visRate = hasActiveExp ? 7.0 : 18.0;
@@ -10439,7 +10471,7 @@ function tick(now: number): void {
       closeupSummon = Math.max(0.0, closeupSummon - dt * 4.5);
     }
 
-    if (closeupModel && modelReady) {
+    if (formSlot.model && modelReady) {
       const cfu = closeupFilter.resources.closeupUniforms.uniforms as {
         uTime: number;
         uAlpha: number;
@@ -10496,15 +10528,13 @@ function tick(now: number): void {
           Math.max(formSlot.baseScale * 1.72, (refStageW * 0.285) / Math.max(230, smoothFocusSpan))
         );
 
-        closeupModel.scale.set(zoomScale);
-        closeupModel.position.set(
-          targetScreenX - smoothFocusLX * zoomScale,
-          targetScreenY - smoothFocusLY * zoomScale
-        );
-        closeupModel.visible = true;
-        if (closeupLayer) closeupLayer.visible = true;
+        closeupPendingCapture = {
+          model: formSlot.model,
+          zoomScale,
+          posX: targetScreenX - smoothFocusLX * zoomScale,
+          posY: targetScreenY - smoothFocusLY * zoomScale
+        };
       } else {
-        closeupModel.visible = false;
         if (closeupLayer) closeupLayer.visible = false;
         previewFocusInitialized = false;
       }
@@ -10791,6 +10821,38 @@ function tick(now: number): void {
         }
       }
     }
+    if (!isPortrait && closeupPendingCapture && closeupLayer) {
+      const rt = ensureCloseupRT();
+      const m = closeupPendingCapture.model;
+      const prevX = m.x;
+      const prevY = m.y;
+      const prevSX = m.scale.x;
+      const prevSY = m.scale.y;
+      const prevAlpha = m.alpha;
+      const prevVis = m.visible;
+      const prevFilters = m.filters;
+
+      m.scale.set(closeupPendingCapture.zoomScale);
+      m.position.set(closeupPendingCapture.posX, closeupPendingCapture.posY);
+      m.alpha = 1;
+      m.visible = true;
+      m.filters = [];
+      pixiApp.renderer.render({
+        container: m,
+        target: rt,
+        clear: true,
+        clearColor: [0, 0, 0, 0]
+      });
+
+      m.scale.set(prevSX, prevSY);
+      m.position.set(prevX, prevY);
+      m.alpha = prevAlpha;
+      m.visible = prevVis;
+      m.filters = prevFilters;
+      closeupLayer.visible = true;
+    } else if (closeupLayer) {
+      closeupLayer.visible = false;
+    }
     pixiApp.render();
   }
 
@@ -10798,15 +10860,16 @@ function tick(now: number): void {
     if (fxCanvas.style.display !== 'none') fxCanvas.style.display = 'none';
   } else {
     if (fxCanvas.style.display === 'none') fxCanvas.style.display = 'block';
-    fxRenderer.clear();
+    const fx = ensureFxRenderer();
+    fx.clear();
     if (pbrVideoBox.visible) {
-      fxRenderer.render(pbrScene, uiCam);
-      fxRenderer.clearDepth();
+      fx.render(pbrScene, uiCam);
+      fx.clearDepth();
     }
-    fxRenderer.render(uiScene, uiCam);
+    fx.render(uiScene, uiCam);
     if (smokeInstanced.visible || agencyFxMesh.visible || fxScene.children.length > 2) {
-      fxRenderer.clearDepth();
-      fxRenderer.render(fxScene, fxCam);
+      fx.clearDepth();
+      fx.render(fxScene, fxCam);
     }
   }
 }

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 exports/
+public/paks/
 .setup-install.log
 *.tmp
 *.__incoming_*

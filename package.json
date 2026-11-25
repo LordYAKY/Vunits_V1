@@ -4,10 +4,12 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/pack-models.mjs --ensure && vite",
     "build": "vite build",
     "sync-models": "node scripts/sync-models.mjs",
+    "pack-models": "node scripts/pack-models.mjs",
     "prebuild": "node scripts/sync-models.mjs",
+    "postbuild": "node scripts/pack-models.mjs --prune-dist",
     "setup": "node scripts/setup-studio.mjs"
   },
   "dependencies": {

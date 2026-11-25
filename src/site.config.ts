@@ -60,6 +60,8 @@ export interface ManifestModelEntry {
   folder?: string;
   modelUrl?: string;
   model3Url?: string;
+  pakUrl?: string;
+  mobilePakUrl?: string;
   iconUrl?: string;
   expressions?: Array<string | ManifestExpressionEntry>;
 }
@@ -68,6 +70,8 @@ export interface TalentProfile {
   id: string;
   folderMatch?: string;
   modelUrl: string;
+  pakUrl?: string;
+  mobilePakUrl?: string;
   iconUrl: string;
   firstName: string;
   lastName: string;
