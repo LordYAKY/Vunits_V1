@@ -2730,55 +2730,56 @@ void main() {
   float underAlpha = clamp(depthAlpha * 0.96, 0.0, 1.0);
   float baseAlpha = clamp(a + underAlpha * (1.0 - a), 0.0, 1.0);
 
-  // Professional Compressed-Air / Studio Vapor Blast peeling outward strictly off the edges of the letters (~1.65s after slam)
+  // True Silky Studio Compressed-Air / Vapor Puff peeling off the letter contours (~1.65s after slam, ZERO ghosted letter outlines!)
   float blastP = 1.0 - clamp(uImpact, 0.0, 1.0);
   float airAlpha = 0.0;
   vec3 airCol = vec3(0.0);
   if (uImpact > 0.004 && uExtrude > 0.5 && a < 0.995) {
-    // Fast initial pneumatic release with smooth aerodynamic deceleration & long graceful dissipation
-    float travel = pow(blastP, 0.50);
-    float airEnv = smoothstep(0.0, 0.045, blastP) * pow(1.0 - blastP, 1.32);
-    float tightEnv = smoothstep(0.0, 0.03, blastP) * pow(1.0 - blastP, 2.35);
+    float travel = pow(blastP, 0.52);
+    float airEnv = smoothstep(0.0, 0.06, blastP) * pow(1.0 - blastP, 1.45);
 
-    // Local outward expansion direction biased gently away from wordmark center + vertical buoyancy curl
-    vec2 centerDelta = vec2((vUv.x - 0.5) * 1.15, (vUv.y - 0.5) * 0.62);
+    // Per-pixel golden-angle spiral jitter (interleaved gradient noise) eliminates ALL stepped ghost outlines!
+    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec2 centerDelta = vec2((vUv.x - 0.5) * 1.15, (vUv.y - 0.5) * 0.60);
     vec2 radialOut = length(centerDelta) > 0.001 ? normalize(centerDelta) : vec2(0.0, 1.0);
-    vec2 airCoord = vec2(vUv.x * 9.5, vUv.y * 5.2);
+    vec2 airCoord = vec2(vUv.x * 8.5, vUv.y * 4.8);
     vec2 curlFlow = vec2(
-      fbmLogo(airCoord + vec2(blastP * 1.8, -blastP * 1.1)) - 0.5,
-      fbmLogo(airCoord + vec2(3.7 - blastP * 1.4, 2.1 + blastP * 1.5)) - 0.5
+      fbmLogo(airCoord + vec2(blastP * 1.6, -blastP * 1.0)) - 0.5,
+      fbmLogo(airCoord + vec2(4.1 - blastP * 1.3, 1.9 + blastP * 1.4)) - 0.5
     );
-    vec2 aspectScale = vec2(0.0075, 0.0215);
 
-    // Sample inward from surrounding glyph edges across 6 outward-venting air angles so every letter contour puffs cleanly
-    float nearVent = 0.0;
-    float farPlume = 0.0;
-    for (int k = 0; k < 6; k++) {
-      float ang = float(k) * 1.0471975 + (curlFlow.x - 0.15) * 0.85;
-      vec2 dir = normalize(mix(vec2(cos(ang), sin(ang)), radialOut, 0.34));
-      vec2 stepNear = (dir * (0.35 + 1.35 * travel) + curlFlow * (0.45 * travel)) * aspectScale;
-      vec2 stepFar = (dir * (0.95 + 3.15 * travel) + curlFlow * (1.25 * travel) + vec2(0.0, -0.55 * blastP)) * aspectScale;
-      nearVent = max(nearVent, texture(uTex, clamp(vUv - stepNear, 0.0, 1.0), 0.0).a);
-      farPlume += texture(uTex, clamp(vUv - stepFar, 0.0, 1.0), 0.0).a * (1.0 / 6.0);
+    // Smooth outward-drifting Gaussian air envelope sampled over a jittered 12-tap Vogel disk (pure weighted average, NEVER max!)
+    vec2 aspectScale = vec2(0.0095, 0.0265);
+    vec2 driftBack = (radialOut * (0.65 + 1.85 * travel) + curlFlow * (1.15 * travel) + vec2(0.0, -0.45 * blastP)) * aspectScale;
+    float blurRad = 0.55 + 2.35 * travel;
+    float avgPlume = 0.0;
+    float weightSum = 0.0;
+    for (int k = 0; k < 12; k++) {
+      float fk = float(k);
+      float r = sqrt((fk + 0.5) / 12.0) * blurRad;
+      float ang = fk * 2.3999632 + ign * 6.2831853;
+      float w = exp(-r * r / max(blurRad * blurRad * 0.62, 0.05));
+      vec2 tapUv = clamp(vUv - driftBack + vec2(cos(ang), sin(ang)) * r * aspectScale, 0.0, 1.0);
+      avgPlume += texture(uTex, tapUv, 0.0).a * w;
+      weightSum += w;
     }
+    avgPlume /= max(weightSum, 1e-4);
 
-    // Fine turbulent filament wisps (sculpted dry-ice / compressed-air texture, never a flat muddy blur!)
-    float wispN1 = fbmLogo(airCoord * 1.45 - radialOut * (blastP * 3.2) + curlFlow * 2.2);
-    float wispN2 = noise2a(airCoord * 3.1 + vec2(-blastP * 2.6, blastP * 1.9) + wispN1 * 1.8);
-    float filaments = smoothstep(0.26, 0.84, wispN1 * 0.68 + wispN2 * 0.32);
+    // Soft billowing curl-warped vapor wisps break up the silhouette into authentic fine studio mist
+    float wisp1 = fbmLogo(airCoord * 1.55 - radialOut * (blastP * 2.8) + curlFlow * 2.4);
+    float wisp2 = fbmLogo(airCoord * 2.85 + vec2(-blastP * 2.1, blastP * 1.7) + wisp1 * 1.9);
+    float vaporMask = smoothstep(0.24, 0.86, wisp1 * 0.62 + wisp2 * 0.38);
 
-    float exteriorMask = (1.0 - a) * smoothstep(0.015, 0.075, vUv.x) * (1.0 - smoothstep(0.925, 0.985, vUv.x))
-      * smoothstep(0.02, 0.09, vUv.y) * (1.0 - smoothstep(0.91, 0.98, vUv.y));
+    float exteriorMask = (1.0 - a)
+      * smoothstep(0.02, 0.09, vUv.x) * (1.0 - smoothstep(0.91, 0.98, vUv.x))
+      * smoothstep(0.03, 0.11, vUv.y) * (1.0 - smoothstep(0.89, 0.97, vUv.y));
 
-    float sheath = nearVent * tightEnv * (0.58 + 0.42 * filaments) * 0.44;
-    float mist = smoothstep(0.04, 0.62, farPlume) * filaments * airEnv * 0.42;
-    airAlpha = clamp((sheath + mist) * exteriorMask, 0.0, 0.44);
+    float softEdge = smoothstep(0.04, 0.64, avgPlume);
+    airAlpha = clamp(softEdge * (0.28 + 0.72 * vaporMask) * airEnv * exteriorMask * 0.36, 0.0, 0.32);
 
-    // Cool frosted studio-platinum vapor subtly kissed by accent prism light on turbulent crests
-    vec3 coolMist = vec3(0.86, 0.90, 0.96);
-    vec3 rimTint = mix(uAccentA, uAccentB, smoothstep(0.25, 0.78, wispN1));
-    airCol = mix(coolMist, mix(coolMist, rimTint, 0.42), smoothstep(0.32, 0.82, wispN2));
-    airCol += vec3(0.14, 0.15, 0.18) * sheath;
+    vec3 mistBase = vec3(0.76, 0.80, 0.88);
+    vec3 mistAccent = mix(uAccentB, uAccentA, smoothstep(0.25, 0.78, wisp1));
+    airCol = mix(mistBase, mistAccent, 0.32 + 0.22 * wisp2);
   }
 
   float outAlpha = clamp(baseAlpha + airAlpha * (1.0 - baseAlpha), 0.0, 1.0);
@@ -2954,8 +2955,8 @@ void main() {
 }
 `;
 
-// Bespoke Architectural Gallery Light-Well & Bowed Anamorphic Crystal Ribbon Behind Agency Wordmark
-// (Volumetric angled studio light curtains, fluted smoked-glass caustics, tapered prismatic anamorphic ribbon — zero harsh wire or oval!)
+// Luxury Dark-Obsidian Gallery Atmosphere & Floating Studio Dust Motes Behind Agency Wordmark
+// (Zero horizontal gray streak, zero lens-flare bar — rich asymmetric deep-tinted velvet aura, flowing dark-glass silk threads & subtle drifting dust motes!)
 const AGENCY_FX_FRAG = /* glsl */ `
 in vec2 vUv;
 
@@ -2973,6 +2974,11 @@ float hash21fx(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
   p += dot(p, p + 34.5);
   return fract(p.x * p.y);
+}
+
+vec2 hash22fx(vec2 p) {
+  float n = hash21fx(p);
+  return vec2(n, hash21fx(p + n * 19.3 + vec2(37.2, 17.5)));
 }
 
 float noise2fx(vec2 p) {
@@ -2997,86 +3003,66 @@ float fbmFx(vec2 p) {
   return v;
 }
 
+float dustLayer(vec2 uv, float scale, float t, vec2 drift) {
+  vec2 g = uv * scale + drift * t;
+  vec2 id = floor(g);
+  vec2 f = fract(g) - 0.5;
+  vec2 rnd = hash22fx(id);
+  vec2 pos = (rnd - 0.5) * 0.62 + vec2(sin(t * 0.65 + rnd.y * 6.28), cos(t * 0.52 + rnd.x * 6.28)) * 0.12;
+  float d = length(f - pos);
+  float size = mix(0.018, 0.052, rnd.x * rnd.x);
+  float twinkle = 0.45 + 0.55 * sin(t * (1.2 + rnd.y * 1.8) + rnd.x * 12.0);
+  float present = step(0.68, rnd.y);
+  return smoothstep(size, size * 0.18, d) * twinkle * present;
+}
+
 void main() {
   float ambientVis = clamp(uWarp, 0.0, 1.0);
-  float imp = clamp(uImpact, 0.0, 1.0);
-  if (ambientVis <= 0.004 && imp <= 0.004) discard;
+  if (ambientVis <= 0.004) discard;
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 d = (vUv - uTitleUv) * vec2(aspect, 1.0);
-  float absX = abs(d.x);
+  float tS = uTime * 0.12;
 
-  // Soft wide gallery light-well envelope (never an oval ring — gently breathes behind the hero wordmark)
-  float stageEnv = exp(-pow(d.x * 1.02, 2.0)) * exp(-pow((d.y - 0.015) * 2.55, 2.0));
-  // Subtle recessed contrast pocket right behind the core letters so V:UNIT remains razor-legible
-  float coreRecess = mix(0.42, 1.0, smoothstep(0.08, 0.42, length(d * vec2(0.92, 2.2))));
+  // 1) Rich Asymmetric Velvet Studio Backlight (deeply saturated accent pools — zero muddy white/gray wash!)
+  vec2 poolAPos = vec2(-0.26 + sin(tS * 0.72) * 0.06, 0.04 + cos(tS * 0.58) * 0.03);
+  vec2 poolBPos = vec2(0.28 + cos(tS * 0.64) * 0.06, -0.03 + sin(tS * 0.52) * 0.03);
+  float poolA = exp(-dot((d - poolAPos) * vec2(1.45, 2.75), (d - poolAPos) * vec2(1.45, 2.75)) * 2.1);
+  float poolB = exp(-dot((d - poolBPos) * vec2(1.38, 2.65), (d - poolBPos) * vec2(1.38, 2.65)) * 2.1);
 
-  // 1) Angled Architectural Studio Light Curtains (3 tall volumetric gallery beams drifting silently behind the name)
-  float tS = uTime * 0.14;
-  vec2 beamP = mat2(0.92, 0.39, -0.39, 0.92) * d;
-  float nFlow = fbmFx(vec2(beamP.x * 2.8 + tS * 0.45, beamP.y * 1.4 - tS * 0.28));
-  float nDetail = fbmFx(vec2(d.x * 4.2 - tS * 0.32, d.y * 5.6 + tS * 0.24) + nFlow * 1.35);
+  // 2) Flowing Organic Silk-Aurora Caustic Threads curving gracefully through the dark gallery space (no straight bars!)
+  vec2 wQ = vec2(
+    fbmFx(d * vec2(2.6, 3.8) + vec2(tS * 0.42, -tS * 0.25)),
+    fbmFx(d * vec2(2.4, 3.4) + vec2(4.7 - tS * 0.34, 1.9 + tS * 0.30))
+  );
+  float silkField = fbmFx(d * vec2(3.6, 4.8) + (wQ - 0.5) * 2.15 + vec2(-tS * 0.28, tS * 0.22));
+  float ridgeA = pow(max(1.0 - abs(silkField * 2.0 - 1.0), 0.0), 4.5);
+  float ridgeB = pow(max(1.0 - abs(fract(silkField * 2.4 + wQ.x * 0.45) * 2.0 - 1.0), 0.0), 5.2);
+  float outerEnv = exp(-dot(d * vec2(1.08, 2.35), d * vec2(1.08, 2.35)) * 1.45);
+  float centerQuiet = mix(0.28, 1.0, smoothstep(0.06, 0.34, length(d * vec2(0.95, 2.2))));
+  float silkCaustics = (ridgeA * 0.68 + ridgeB * 0.32) * outerEnv * centerQuiet;
 
-  float shaft1 = exp(-pow((beamP.x + 0.28 + sin(tS * 0.85) * 0.08 + (nFlow - 0.5) * 0.12) * 5.2, 2.0));
-  float shaft2 = exp(-pow((beamP.x - 0.04 + cos(tS * 0.65) * 0.07 + (nDetail - 0.5) * 0.10) * 4.4, 2.0));
-  float shaft3 = exp(-pow((beamP.x - 0.34 - sin(tS * 0.72) * 0.09 + (nFlow - 0.5) * 0.11) * 5.6, 2.0));
-  float curtains = (shaft1 * 0.62 + shaft2 * 0.52 + shaft3 * 0.68) * (0.55 + 0.45 * nDetail) * stageEnv * coreRecess;
+  // 3) Subtle Floating Gallery Dust Motes catching studio rim light around the header
+  float dustMask = exp(-dot(d * vec2(1.15, 2.25), d * vec2(1.15, 2.25)) * 1.55);
+  float motesFar = dustLayer(d, 7.5, uTime, vec2(0.035, 0.022));
+  float motesNear = dustLayer(d + vec2(1.7, -0.9), 4.8, uTime, vec2(-0.028, 0.032));
+  float dust = (motesFar * 0.48 + motesNear * 0.72) * dustMask;
 
-  // 2) Fluted Smoked-Glass Caustic Veins (domain-warped silk refraction weaving organically behind the header)
-  float flutePhase = d.x * 10.5 + (nFlow - 0.5) * 4.8 - tS * 1.35;
-  float fluteRib = pow(0.5 + 0.5 * cos(flutePhase), 4.0) * smoothstep(0.32, 0.78, nDetail);
-  float fluteEnv = exp(-pow(d.x * 1.18, 2.0)) * exp(-pow(d.y * 3.4, 2.0)) * coreRecess;
-  float smokedGlass = fluteRib * fluteEnv * 0.42;
+  // Strictly deep-tinted palette (never desaturated flat gray!)
+  vec3 richA = mix(uAccentA, uAccentA * vec3(1.08, 0.92, 0.88), 0.35);
+  vec3 richB = mix(uAccentB, vec3(0.46, 0.42, 0.78), 0.28);
+  vec3 col =
+    richA * (poolA * 0.16 + silkCaustics * 0.22 * smoothstep(-0.35, 0.35, -d.x + (wQ.x - 0.5) * 0.3)) +
+    richB * (poolB * 0.18 + silkCaustics * 0.24 * smoothstep(-0.35, 0.35, d.x + (wQ.y - 0.5) * 0.3)) +
+    mix(richA, vec3(0.96, 0.93, 0.88), 0.55) * (dust * 0.48);
 
-  vec3 warmLux = mix(uAccentA, vec3(0.96, 0.92, 0.86), 0.28);
-  vec3 coolLux = mix(uAccentB, vec3(0.68, 0.72, 0.92), 0.30);
-  vec3 backdropTone = mix(coolLux, warmLux, smoothstep(-0.48, 0.48, d.x + (nFlow - 0.5) * 0.32));
-  vec3 backdropCol = backdropTone * (curtains * 0.34 + smokedGlass * 0.38);
-  float backdropA = (curtains * 0.28 + smokedGlass * 0.24);
+  float a = (poolA * 0.15 + poolB * 0.16 + silkCaustics * 0.22 + dust * 0.38) * ambientVis;
 
-  // 3) Bespoke Bowed & Tapered Anamorphic Optical Crystal Ribbon (replaces the rigid flat laser wire!)
-  // Gracefully arches away on the outer wings, softens behind the letter center, and splits into subtle prism wings
-  float bow = sin(d.x * 2.25 - uTime * 0.30) * 0.0052 * smoothstep(0.02, 0.36, absX);
-  float ribY = d.y - bow + (nFlow - 0.5) * 0.0045 * smoothstep(0.05, 0.45, absX);
-  float wingTaper = exp(-pow(absX * 1.42, 1.65));
-  float centerEase = mix(0.28, 1.0, smoothstep(0.05, 0.32, absX));
-  float glintWave = 0.78 + 0.22 * sin(absX * 6.5 - uTime * 0.95);
-  float sweepX = mix(-0.78, 0.78, fract(uTime * 0.095));
-  float travelingGlint = exp(-pow((d.x - sweepX) * 5.2, 2.0)) * 0.48;
-
-  // Multi-tier velvety profile (silky core + feathered anamorphic bloom + chromatic wing dispersion)
-  float ribCore = exp(-pow(ribY * 34.0, 2.0)) * wingTaper * centerEase;
-  float ribVelvet = exp(-abs(ribY) * 14.5) * wingTaper * (0.55 + 0.45 * centerEase);
-
-  float disp = (0.0022 + absX * 0.0095);
-  float ribWarm = exp(-pow((ribY - disp) * 28.0, 2.0)) * exp(-pow((absX - 0.04) * 1.38, 1.6)) * centerEase;
-  float ribCool = exp(-pow((ribY + disp) * 28.0, 2.0)) * exp(-pow((absX - 0.04) * 1.38, 1.6)) * centerEase;
-
-  vec3 ribbonCol =
-    vec3(0.98, 0.96, 0.94) * (ribCore * (0.24 + travelingGlint * 0.34) + ribVelvet * 0.08) +
-    warmLux * (ribWarm * 0.24 + ribVelvet * 0.05) +
-    coolLux * (ribCool * 0.26 + ribVelvet * 0.05);
-  ribbonCol *= glintWave;
-  float ribbonA = (ribCore * (0.22 + travelingGlint * 0.22) + ribVelvet * 0.09 + (ribWarm + ribCool) * 0.14) * glintWave;
-
-  vec3 col = (backdropCol + ribbonCol) * ambientVis;
-  float a = (backdropA + ribbonA) * ambientVis;
-
-  // 4) Restrained horizontal optical ribbon breath on slam (strictly along the wings — zero white oval, zero screen wave!)
-  if (imp > 0.004) {
-    float blastP = 1.0 - imp;
-    float wingEnv = smoothstep(0.0, 0.06, blastP) * pow(1.0 - blastP, 1.65);
-    float wingPush = exp(-pow((absX - mix(0.14, 0.62, pow(blastP, 0.55))) * 4.2, 2.0));
-    float slamRibbon = exp(-pow(ribY * 22.0, 2.0)) * wingPush * wingEnv;
-    col += mix(vec3(0.97, 0.96, 0.94), backdropTone, 0.45) * slamRibbon * 0.34;
-    a += slamRibbon * 0.22;
-  }
-
-  // 16-bit micro-dither eliminates 8-bit dark gradient banding across obsidian backdrops
+  // 16-bit micro-dither eliminates 8-bit gradient banding on dark obsidian backdrops
   float dither = (hash21fx(gl_FragCoord.xy + fract(uTime) * 19.0) - 0.5) / 255.0;
-  col = max(col + dither, 0.0);
+  col = max(col * ambientVis + dither, 0.0);
 
-  a = clamp(a, 0.0, 0.46);
+  a = clamp(a, 0.0, 0.36);
   if (a < 0.004) discard;
   fragColor = vec4(col, a);
 }
@@ -5606,31 +5592,8 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
   setTracking(ctx, '11px');
   ctx.font = '800 44px "Barlow Condensed", sans-serif';
   ctx.fillStyle = '#e6e2dc';
-  const topW = ctx.measureText(topText).width;
   ctx.fillText(topText, w * 0.5, 6);
   setTracking(ctx, '0px');
-
-  const topLineY = 28;
-  const topLineGap = topW * 0.5 + 30;
-  const topLineLen = 68;
-  const topGradL = ctx.createLinearGradient(w * 0.5 - topLineGap - topLineLen, 0, w * 0.5 - topLineGap, 0);
-  topGradL.addColorStop(0, 'rgba(230, 226, 220, 0)');
-  topGradL.addColorStop(1, 'rgba(230, 226, 220, 0.45)');
-  ctx.strokeStyle = topGradL;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.5 - topLineGap - topLineLen, topLineY);
-  ctx.lineTo(w * 0.5 - topLineGap, topLineY);
-  ctx.stroke();
-
-  const topGradR = ctx.createLinearGradient(w * 0.5 + topLineGap, 0, w * 0.5 + topLineGap + topLineLen, 0);
-  topGradR.addColorStop(0, 'rgba(230, 226, 220, 0.45)');
-  topGradR.addColorStop(1, 'rgba(230, 226, 220, 0)');
-  ctx.strokeStyle = topGradR;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.5 + topLineGap, topLineY);
-  ctx.lineTo(w * 0.5 + topLineGap + topLineLen, topLineY);
-  ctx.stroke();
 
   // Sole live 3D wordmark (`agencyHeroTitleMesh`) occupies y: ~102..282 with wide editorial breathing room above & below
 
@@ -5639,21 +5602,8 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
   setTracking(ctx, '13px');
   ctx.font = '800 62px "Barlow Condensed", sans-serif';
   ctx.fillStyle = '#e0484c';
-  const unitW = ctx.measureText(unitText).width;
   ctx.fillText(unitText, w * 0.5, 324);
   setTracking(ctx, '0px');
-
-  const botLineY = 356;
-  const botLineGap = unitW * 0.5 + 32;
-  const botLineLen = 54;
-  ctx.strokeStyle = 'rgba(224, 72, 76, 0.42)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.5 - botLineGap - botLineLen, botLineY);
-  ctx.lineTo(w * 0.5 - botLineGap, botLineY);
-  ctx.moveTo(w * 0.5 + botLineGap, botLineY);
-  ctx.lineTo(w * 0.5 + botLineGap + botLineLen, botLineY);
-  ctx.stroke();
 
   // Subtle architectural divider separating masthead from 2-column executive body
   ctx.strokeStyle = 'rgba(200, 196, 212, 0.18)';
