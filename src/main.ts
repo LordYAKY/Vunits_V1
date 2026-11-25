@@ -2728,7 +2728,60 @@ void main() {
   }
 
   float underAlpha = clamp(depthAlpha * 0.96, 0.0, 1.0);
-  float outAlpha = clamp(a + underAlpha * (1.0 - a), 0.0, 1.0);
+  float baseAlpha = clamp(a + underAlpha * (1.0 - a), 0.0, 1.0);
+
+  // Professional Compressed-Air / Studio Vapor Blast peeling outward strictly off the edges of the letters (~1.65s after slam)
+  float blastP = 1.0 - clamp(uImpact, 0.0, 1.0);
+  float airAlpha = 0.0;
+  vec3 airCol = vec3(0.0);
+  if (uImpact > 0.004 && uExtrude > 0.5 && a < 0.995) {
+    // Fast initial pneumatic release with smooth aerodynamic deceleration & long graceful dissipation
+    float travel = pow(blastP, 0.50);
+    float airEnv = smoothstep(0.0, 0.045, blastP) * pow(1.0 - blastP, 1.32);
+    float tightEnv = smoothstep(0.0, 0.03, blastP) * pow(1.0 - blastP, 2.35);
+
+    // Local outward expansion direction biased gently away from wordmark center + vertical buoyancy curl
+    vec2 centerDelta = vec2((vUv.x - 0.5) * 1.15, (vUv.y - 0.5) * 0.62);
+    vec2 radialOut = length(centerDelta) > 0.001 ? normalize(centerDelta) : vec2(0.0, 1.0);
+    vec2 airCoord = vec2(vUv.x * 9.5, vUv.y * 5.2);
+    vec2 curlFlow = vec2(
+      fbmLogo(airCoord + vec2(blastP * 1.8, -blastP * 1.1)) - 0.5,
+      fbmLogo(airCoord + vec2(3.7 - blastP * 1.4, 2.1 + blastP * 1.5)) - 0.5
+    );
+    vec2 aspectScale = vec2(0.0075, 0.0215);
+
+    // Sample inward from surrounding glyph edges across 6 outward-venting air angles so every letter contour puffs cleanly
+    float nearVent = 0.0;
+    float farPlume = 0.0;
+    for (int k = 0; k < 6; k++) {
+      float ang = float(k) * 1.0471975 + (curlFlow.x - 0.15) * 0.85;
+      vec2 dir = normalize(mix(vec2(cos(ang), sin(ang)), radialOut, 0.34));
+      vec2 stepNear = (dir * (0.35 + 1.35 * travel) + curlFlow * (0.45 * travel)) * aspectScale;
+      vec2 stepFar = (dir * (0.95 + 3.15 * travel) + curlFlow * (1.25 * travel) + vec2(0.0, -0.55 * blastP)) * aspectScale;
+      nearVent = max(nearVent, texture(uTex, clamp(vUv - stepNear, 0.0, 1.0), 0.0).a);
+      farPlume += texture(uTex, clamp(vUv - stepFar, 0.0, 1.0), 0.0).a * (1.0 / 6.0);
+    }
+
+    // Fine turbulent filament wisps (sculpted dry-ice / compressed-air texture, never a flat muddy blur!)
+    float wispN1 = fbmLogo(airCoord * 1.45 - radialOut * (blastP * 3.2) + curlFlow * 2.2);
+    float wispN2 = noise2a(airCoord * 3.1 + vec2(-blastP * 2.6, blastP * 1.9) + wispN1 * 1.8);
+    float filaments = smoothstep(0.26, 0.84, wispN1 * 0.68 + wispN2 * 0.32);
+
+    float exteriorMask = (1.0 - a) * smoothstep(0.015, 0.075, vUv.x) * (1.0 - smoothstep(0.925, 0.985, vUv.x))
+      * smoothstep(0.02, 0.09, vUv.y) * (1.0 - smoothstep(0.91, 0.98, vUv.y));
+
+    float sheath = nearVent * tightEnv * (0.58 + 0.42 * filaments) * 0.44;
+    float mist = smoothstep(0.04, 0.62, farPlume) * filaments * airEnv * 0.42;
+    airAlpha = clamp((sheath + mist) * exteriorMask, 0.0, 0.44);
+
+    // Cool frosted studio-platinum vapor subtly kissed by accent prism light on turbulent crests
+    vec3 coolMist = vec3(0.86, 0.90, 0.96);
+    vec3 rimTint = mix(uAccentA, uAccentB, smoothstep(0.25, 0.78, wispN1));
+    airCol = mix(coolMist, mix(coolMist, rimTint, 0.42), smoothstep(0.32, 0.82, wispN2));
+    airCol += vec3(0.14, 0.15, 0.18) * sheath;
+  }
+
+  float outAlpha = clamp(baseAlpha + airAlpha * (1.0 - baseAlpha), 0.0, 1.0);
   if (outAlpha < 0.006) discard;
 
   // Ultra-tight 1.8-texel precision-milled chamfer normal (crisp surgical metal edge, zero thick blurry halo!)
@@ -2775,9 +2828,10 @@ void main() {
   float crestBand = clamp(brightCrest * 0.75 + smoothstep(0.56, 0.84, fluid) * 0.45, 0.0, 1.0);
   faceCol = mix(faceCol, faceCol * 0.72 + pearlColor * 0.62, crestBand * 0.38);
 
-  // High-contrast diagonal studio softbox reflection sweep + slam kinetic flash
-  float settleEnv = sin(clamp(uImpact, 0.0, 1.0) * 3.14159265);
-  float impactSweep = mix(-0.32, 1.32, 1.0 - clamp(uImpact, 0.0, 1.0));
+  // High-contrast diagonal studio softbox reflection sweep + crisp slam kinetic flash (~0.75s) while air mist lingers
+  float flashP = clamp(blastP * 2.15, 0.0, 1.0);
+  float settleEnv = uImpact > 0.004 && flashP < 0.999 ? sin(flashP * 3.14159265) : 0.0;
+  float impactSweep = mix(-0.32, 1.32, flashP);
   float impactD = (vUv.x - impactSweep) + (vUv.y - 0.5) * 0.32;
   float impactFlash = exp(-impactD * impactD * 22.0) * settleEnv;
 
@@ -2800,8 +2854,9 @@ void main() {
   vec3 underCol = mix(wallTop, wallBot, smoothstep(0.08, 0.94, depthPos));
   underCol += pearlColor * creaseLip * (1.0 - a) * 0.30;
 
-  vec3 finalCol = mix(underCol, faceCol, a);
-  fragColor = vec4(finalCol, clamp(outAlpha * uVis, 0.0, 1.0));
+  vec3 solidCol = mix(underCol, faceCol, a);
+  vec3 finalCol = (solidCol * baseAlpha + airCol * airAlpha * (1.0 - baseAlpha)) / max(outAlpha, 1e-4);
+  fragColor = vec4(clamp(finalCol, 0.0, 1.0), clamp(outAlpha * uVis, 0.0, 1.0));
 }
 `;
 
@@ -2899,8 +2954,8 @@ void main() {
 }
 `;
 
-// Bespoke Architectural Optical Prism & Anamorphic Caustic Field Behind Agency Wordmark
-// (Replaces dull flat gray halo with crisp volumetric light-slit, spectral wing dispersion, caustic glass ripples, & slam shockwave!)
+// Bespoke Architectural Gallery Light-Well & Bowed Anamorphic Crystal Ribbon Behind Agency Wordmark
+// (Volumetric angled studio light curtains, fluted smoked-glass caustics, tapered prismatic anamorphic ribbon — zero harsh wire or oval!)
 const AGENCY_FX_FRAG = /* glsl */ `
 in vec2 vUv;
 
@@ -2931,6 +2986,17 @@ float noise2fx(vec2 p) {
   );
 }
 
+float fbmFx(vec2 p) {
+  float v = 0.0;
+  float a = 0.54;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise2fx(p);
+    p = mat2(0.80, 0.60, -0.60, 0.80) * p * 2.05;
+    a *= 0.48;
+  }
+  return v;
+}
+
 void main() {
   float ambientVis = clamp(uWarp, 0.0, 1.0);
   float imp = clamp(uImpact, 0.0, 1.0);
@@ -2938,59 +3004,95 @@ void main() {
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 d = (vUv - uTitleUv) * vec2(aspect, 1.0);
-  float distEll = length(d * vec2(0.85, 2.35));
+  float absX = abs(d.x);
 
-  // 1) Razor-delicate anamorphic optical horizon slit with spectral wing dispersion (never muddy gray fog!)
-  float slitMask = exp(-abs(d.y) * 58.0) * exp(-abs(d.x) * 2.15);
-  float slitWide = exp(-abs(d.y) * 16.0) * exp(-abs(d.x) * 1.85) * 0.22;
-  float wingPulse = 0.72 + 0.28 * sin(uTime * 0.75 - abs(d.x) * 4.5);
-  // Subtle chromatic prism offset along the horizontal optical slit
-  float slitR = exp(-abs(d.y - 0.003) * 52.0) * exp(-abs(d.x - 0.025) * 2.1);
-  float slitB = exp(-abs(d.y + 0.003) * 52.0) * exp(-abs(d.x + 0.025) * 2.1);
-  vec3 anamorphicCol =
-    vec3(0.98, 0.96, 0.94) * (slitMask * 0.26 + slitWide * 0.14) +
-    uAccentB * slitR * 0.24 +
-    uAccentA * slitB * 0.26;
+  // Soft wide gallery light-well envelope (never an oval ring — gently breathes behind the hero wordmark)
+  float stageEnv = exp(-pow(d.x * 1.02, 2.0)) * exp(-pow((d.y - 0.015) * 2.55, 2.0));
+  // Subtle recessed contrast pocket right behind the core letters so V:UNIT remains razor-legible
+  float coreRecess = mix(0.42, 1.0, smoothstep(0.08, 0.42, length(d * vec2(0.92, 2.2))));
 
-  // 2) Flowing dark-crystal caustic halo framing the outer perimeter of the wordmark (hollowed inside letter core)
-  float n1 = noise2fx(d * vec2(4.5, 6.5) + vec2(uTime * 0.18, -uTime * 0.10));
-  float n2 = noise2fx(d * vec2(8.5, 11.0) + vec2(-uTime * 0.14, uTime * 0.16) + n1 * 1.4);
-  float causticWave = pow(max(1.0 - abs(sin(d.x * 7.5 + n1 * 4.2 - uTime * 0.45) + cos(d.y * 12.0 - n2 * 3.5 + uTime * 0.35)) * 0.5, 1e-4), 3.6);
-  float crownBand = smoothstep(0.10, 0.26, distEll) * (1.0 - smoothstep(0.28, 0.74, distEll));
-  vec3 causticCol = mix(uAccentA, uAccentB, smoothstep(-0.35, 0.35, d.x + (n1 - 0.5) * 0.2)) * causticWave * crownBand * 0.30;
+  // 1) Angled Architectural Studio Light Curtains (3 tall volumetric gallery beams drifting silently behind the name)
+  float tS = uTime * 0.14;
+  vec2 beamP = mat2(0.92, 0.39, -0.39, 0.92) * d;
+  float nFlow = fbmFx(vec2(beamP.x * 2.8 + tS * 0.45, beamP.y * 1.4 - tS * 0.28));
+  float nDetail = fbmFx(vec2(d.x * 4.2 - tS * 0.32, d.y * 5.6 + tS * 0.24) + nFlow * 1.35);
 
-  vec3 col = (anamorphicCol * wingPulse + causticCol) * ambientVis;
-  float a = ((slitMask * 0.24 + slitWide * 0.12) * wingPulse + causticWave * crownBand * 0.26) * ambientVis;
+  float shaft1 = exp(-pow((beamP.x + 0.28 + sin(tS * 0.85) * 0.08 + (nFlow - 0.5) * 0.12) * 5.2, 2.0));
+  float shaft2 = exp(-pow((beamP.x - 0.04 + cos(tS * 0.65) * 0.07 + (nDetail - 0.5) * 0.10) * 4.4, 2.0));
+  float shaft3 = exp(-pow((beamP.x - 0.34 - sin(tS * 0.72) * 0.09 + (nFlow - 0.5) * 0.11) * 5.6, 2.0));
+  float curtains = (shaft1 * 0.62 + shaft2 * 0.52 + shaft3 * 0.68) * (0.55 + 0.45 * nDetail) * stageEnv * coreRecess;
 
-  // 3) Restrained anamorphic optical pulse on slam (shockwave ripple now drives the 3D obsidian silk background directly!)
+  // 2) Fluted Smoked-Glass Caustic Veins (domain-warped silk refraction weaving organically behind the header)
+  float flutePhase = d.x * 10.5 + (nFlow - 0.5) * 4.8 - tS * 1.35;
+  float fluteRib = pow(0.5 + 0.5 * cos(flutePhase), 4.0) * smoothstep(0.32, 0.78, nDetail);
+  float fluteEnv = exp(-pow(d.x * 1.18, 2.0)) * exp(-pow(d.y * 3.4, 2.0)) * coreRecess;
+  float smokedGlass = fluteRib * fluteEnv * 0.42;
+
+  vec3 warmLux = mix(uAccentA, vec3(0.96, 0.92, 0.86), 0.28);
+  vec3 coolLux = mix(uAccentB, vec3(0.68, 0.72, 0.92), 0.30);
+  vec3 backdropTone = mix(coolLux, warmLux, smoothstep(-0.48, 0.48, d.x + (nFlow - 0.5) * 0.32));
+  vec3 backdropCol = backdropTone * (curtains * 0.34 + smokedGlass * 0.38);
+  float backdropA = (curtains * 0.28 + smokedGlass * 0.24);
+
+  // 3) Bespoke Bowed & Tapered Anamorphic Optical Crystal Ribbon (replaces the rigid flat laser wire!)
+  // Gracefully arches away on the outer wings, softens behind the letter center, and splits into subtle prism wings
+  float bow = sin(d.x * 2.25 - uTime * 0.30) * 0.0052 * smoothstep(0.02, 0.36, absX);
+  float ribY = d.y - bow + (nFlow - 0.5) * 0.0045 * smoothstep(0.05, 0.45, absX);
+  float wingTaper = exp(-pow(absX * 1.42, 1.65));
+  float centerEase = mix(0.28, 1.0, smoothstep(0.05, 0.32, absX));
+  float glintWave = 0.78 + 0.22 * sin(absX * 6.5 - uTime * 0.95);
+  float sweepX = mix(-0.78, 0.78, fract(uTime * 0.095));
+  float travelingGlint = exp(-pow((d.x - sweepX) * 5.2, 2.0)) * 0.48;
+
+  // Multi-tier velvety profile (silky core + feathered anamorphic bloom + chromatic wing dispersion)
+  float ribCore = exp(-pow(ribY * 34.0, 2.0)) * wingTaper * centerEase;
+  float ribVelvet = exp(-abs(ribY) * 14.5) * wingTaper * (0.55 + 0.45 * centerEase);
+
+  float disp = (0.0022 + absX * 0.0095);
+  float ribWarm = exp(-pow((ribY - disp) * 28.0, 2.0)) * exp(-pow((absX - 0.04) * 1.38, 1.6)) * centerEase;
+  float ribCool = exp(-pow((ribY + disp) * 28.0, 2.0)) * exp(-pow((absX - 0.04) * 1.38, 1.6)) * centerEase;
+
+  vec3 ribbonCol =
+    vec3(0.98, 0.96, 0.94) * (ribCore * (0.24 + travelingGlint * 0.34) + ribVelvet * 0.08) +
+    warmLux * (ribWarm * 0.24 + ribVelvet * 0.05) +
+    coolLux * (ribCool * 0.26 + ribVelvet * 0.05);
+  ribbonCol *= glintWave;
+  float ribbonA = (ribCore * (0.22 + travelingGlint * 0.22) + ribVelvet * 0.09 + (ribWarm + ribCool) * 0.14) * glintWave;
+
+  vec3 col = (backdropCol + ribbonCol) * ambientVis;
+  float a = (backdropA + ribbonA) * ambientVis;
+
+  // 4) Restrained horizontal optical ribbon breath on slam (strictly along the wings — zero white oval, zero screen wave!)
   if (imp > 0.004) {
-    float env = sin(imp * 3.14159265);
-    float slamSlit = exp(-abs(d.y) * 52.0) * exp(-abs(d.x) * 1.65) * env;
-    float softPulse = exp(-dot(d * vec2(0.95, 2.4), d * vec2(0.95, 2.4)) * 4.2) * env * 0.14;
-
-    col += vec3(0.98, 0.96, 0.94) * (slamSlit * 0.24 + softPulse * 0.35);
-    col += mix(uAccentA, uAccentB, 0.45) * (slamSlit * 0.22 + softPulse * 0.40);
-    a += slamSlit * 0.22 + softPulse * 0.20;
+    float blastP = 1.0 - imp;
+    float wingEnv = smoothstep(0.0, 0.06, blastP) * pow(1.0 - blastP, 1.65);
+    float wingPush = exp(-pow((absX - mix(0.14, 0.62, pow(blastP, 0.55))) * 4.2, 2.0));
+    float slamRibbon = exp(-pow(ribY * 22.0, 2.0)) * wingPush * wingEnv;
+    col += mix(vec3(0.97, 0.96, 0.94), backdropTone, 0.45) * slamRibbon * 0.34;
+    a += slamRibbon * 0.22;
   }
 
-  a = clamp(a, 0.0, 0.44);
+  // 16-bit micro-dither eliminates 8-bit dark gradient banding across obsidian backdrops
+  float dither = (hash21fx(gl_FragCoord.xy + fract(uTime) * 19.0) - 0.5) / 255.0;
+  col = max(col + dither, 0.0);
+
+  a = clamp(a, 0.0, 0.46);
   if (a < 0.004) discard;
   fragColor = vec4(col, a);
 }
 `;
 
 // Autonomous Full-Frame 3D Domain-Warped Obsidian Silk-Wave Canvas for Agency Mode
-// (Zero mouse-chasing, zero single blob — slow organic billowing dark-silk folds + physical shockwave ripple on title slam!)
+// (Zero mouse-chasing, zero single blob — calm, slow organic billowing dark-silk folds!)
 const AGENCY_STAGE_VERT = /* glsl */ `
 uniform float uTime;
 uniform float uStage;
 uniform float uAudioLevel;
-uniform float uImpact;
 
 out vec3 vWorldPos;
 out vec2 vPlaneUv;
 
-float organicSilkHeight(vec2 xz, float t, float st, float audio, float imp) {
+float organicSilkHeight(vec2 xz, float t, float st, float audio) {
   float slowT = t * 0.22;
   float warpX = sin(xz.y * 0.19 - slowT * 0.75 + st * 0.65) * 1.45;
   float warpZ = cos(xz.x * 0.17 + slowT * 0.62 - st * 0.50) * 1.35;
@@ -2999,22 +3101,13 @@ float organicSilkHeight(vec2 xz, float t, float st, float audio, float imp) {
   float fold1 = sin(p.x * 0.23 + p.y * 0.17 - slowT * 1.15 + st * 0.90) * 0.46;
   float fold2 = cos(p.x * 0.15 - p.y * 0.26 + slowT * 0.85 - st * 0.60) * 0.38;
   float fold3 = sin((p.x * 0.36 - p.y * 0.31) + slowT * 1.35) * (0.14 + audio * 0.12);
-
-  // Physical radial gravity-slam wave rippling outward across the 3D dark silk canvas
-  float slamLift = 0.0;
-  if (imp > 0.004) {
-    float distR = length(xz - vec2(0.0, -4.6));
-    float waveFront = mix(0.8, 16.5, 1.0 - imp);
-    float band = exp(-abs(distR - waveFront) * 0.30);
-    slamLift = sin((distR - waveFront) * 1.45) * band * sin(imp * 3.14159265) * 0.72;
-  }
-  return fold1 + fold2 + fold3 + slamLift;
+  return fold1 + fold2 + fold3;
 }
 
 void main() {
   vPlaneUv = uv;
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  wp.y += organicSilkHeight(wp.xz, uTime, uStage, uAudioLevel, uImpact);
+  wp.y += organicSilkHeight(wp.xz, uTime, uStage, uAudioLevel);
   vWorldPos = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
@@ -3028,7 +3121,6 @@ uniform float uTime;
 uniform float uStage;
 uniform float uVis;
 uniform float uAudioLevel;
-uniform float uImpact;
 uniform vec2 uFocusXZ;
 uniform vec3 uColA;
 uniform vec3 uColB;
@@ -3108,23 +3200,11 @@ void main() {
   col += coolTone * (fresnel * 0.26 + coolRidge * (0.34 + mistBlend * 0.16) + slopeMask * 0.18);
   col += warmTone * (crestSharp * (0.52 + uAudioLevel * 0.32) + crestBroad * (0.20 + mistBlend * 0.12) + slopeMask * mistBlend * 0.16);
 
-  // Subtle dark-silk rim illumination along the physical slam ripple traveling across the 3D background cloth
-  float impactSignal = 0.0;
-  if (uImpact > 0.004) {
-    float envImp = sin(clamp(uImpact, 0.0, 1.0) * 3.14159265);
-    float distR = length(xz - vec2(0.0, -4.6));
-    float waveFront = mix(0.8, 16.5, 1.0 - clamp(uImpact, 0.0, 1.0));
-    float crestWave = exp(-abs(distR - waveFront) * 0.42) * envImp;
-    float wakeWave = exp(-abs(distR - max(0.0, waveFront - 2.6)) * 0.36) * envImp * 0.45;
-    impactSignal = crestWave + wakeWave;
-    col += mix(warmTone, coolTone, 0.38) * (crestWave * (0.36 + slopeMask * 0.34) + wakeWave * 0.18);
-  }
-
   float edgeX = smoothstep(0.0, 0.14, vPlaneUv.x) * (1.0 - smoothstep(0.86, 1.0, vPlaneUv.x));
   float edgeY = smoothstep(0.0, 0.22, vPlaneUv.y) * (1.0 - smoothstep(0.84, 1.0, vPlaneUv.y));
   float distFade = 1.0 - smoothstep(12.5, 28.0, length(camPos - vWorldPos));
 
-  float waveSignal = clamp(fresnel * 0.55 + slopeMask * 0.65 + crestSharp * 0.75 + coolRidge * 0.45 + impactSignal * 0.55, 0.0, 1.0);
+  float waveSignal = clamp(fresnel * 0.55 + slopeMask * 0.65 + crestSharp * 0.75 + coolRidge * 0.45, 0.0, 1.0);
   float alpha = edgeX * edgeY * distFade * (0.22 + waveSignal * 0.68) * uVis;
   if (alpha < 0.004) discard;
 
@@ -3744,7 +3824,6 @@ const agencyArchMat = new THREE.ShaderMaterial({
     uTime: { value: 0 },
     uStage: { value: 0 },
     uAudioLevel: { value: 0 },
-    uImpact: { value: 0 },
     uFocusXZ: { value: new THREE.Vector2(0.0, -4.2) },
     uVis: { value: 0 },
     uColA: { value: new THREE.Color('#d6b26b') },
@@ -10190,11 +10269,12 @@ function tick(now: number): void {
       (1.0 - smoothstepJS(agencyDropFrac - 0.02, agencyDropFrac + 0.14, agencyIntroPhase)) *
       agencyInStage0
     : 0;
-  const agencyImpactHit = isHubView()
-    ? smoothstepJS(agencyDropFrac - 0.03, agencyDropFrac + 0.015, agencyIntroPhase) *
-      Math.exp(-agencyAfterSlam * 4.4) *
-      agencyInStage0
-    : 0;
+  const agencySlamTime = 0.04 + 1.28 * agencyDropFrac;
+  const agencyBlastProgress = Math.min(1.0, Math.max(0.0, (introClock - (agencySlamTime - 0.015)) / 1.65));
+  const agencyImpactHit =
+    isHubView() && agencyBlastProgress > 0.001 && agencyBlastProgress < 0.999
+      ? (1.0 - agencyBlastProgress) * agencyInStage0
+      : 0;
   const s0MetaAppear = isHubView()
     ? easeOutCubic((introClock - 0.56) / 0.52)
     : easeOutCubic((introClock - (isDuoMode ? 2.75 : 2.55)) / 0.85);
@@ -10882,7 +10962,6 @@ function tick(now: number): void {
       agencyArchMat.uniforms.uTime.value = elapsed;
       agencyArchMat.uniforms.uStage.value = smoothStage;
       agencyArchMat.uniforms.uAudioLevel.value = currentMouthOpen;
-      agencyArchMat.uniforms.uImpact.value = agencyImpactHit;
 
       const targetFX = isHubView()
         ? sampleStageCurve(ARCH_FOCUS_X, smoothStage)
