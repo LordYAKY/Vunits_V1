@@ -960,122 +960,79 @@ modalFxStyle.textContent = `
       );
     }
     /* Bold Sculpted 2.5D Architectural Agency Masthead (Phone Only — GPU Compositor-Friendly, Zero AI Slop) */
-    @keyframes agencyHorizonSweep {
-      0% { transform: translate3d(-120%, 0, 0); opacity: 0; }
-      18% { opacity: 0.92; }
-      82% { opacity: 0.92; }
-      100% { transform: translate3d(220%, 0, 0); opacity: 0; }
-    }
     .m-agency-masthead {
       position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
       text-align: center;
-      padding: 8px 0 14px;
+      padding: 6px 0 12px;
       margin-bottom: 4px;
       flex: 0 0 auto;
     }
     .m-agency-25d {
       position: relative;
       display: inline-block;
-      margin: 4px 0 2px;
-      perspective: 520px;
-      transform-style: preserve-3d;
+      margin: 6px 0 8px;
     }
     .m-agency-slab {
       position: relative;
       display: inline-block;
-      transform: rotateX(10deg);
-      transform-origin: 50% 65%;
     }
     .m-agency-depth {
       position: absolute;
       inset: 0;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: clamp(50px, 14.5vw, 70px);
+      font-size: clamp(54px, 15.2vw, 74px);
       font-weight: 800;
       letter-spacing: 0.09em;
       line-height: 0.90;
       text-transform: uppercase;
-      color: #161622;
+      color: transparent;
       pointer-events: none;
       user-select: none;
       text-shadow:
-        0 1px 0 rgba(214, 210, 228, 0.24),
-        0 2px 0 rgba(36, 36, 52, 0.95),
-        0 3.5px 0 rgba(22, 22, 34, 0.96),
-        0 5px 0 rgba(12, 12, 20, 0.98),
-        0 12px 24px rgba(0, 0, 0, 0.78);
+        0 1px 0 rgba(212, 208, 224, 0.34),
+        0 2px 0 rgba(74, 72, 92, 0.92),
+        0 3px 0 rgba(48, 46, 64, 0.96),
+        0 4px 0 rgba(30, 30, 44, 0.98),
+        0 5px 0 rgba(18, 18, 28, 1.0),
+        0 6px 0 rgba(10, 10, 18, 1.0),
+        0 13px 24px rgba(0, 0, 0, 0.76);
     }
     .m-agency-face {
       position: relative;
       display: inline-block;
       font-family: "Barlow Condensed", sans-serif;
-      font-size: clamp(50px, 14.5vw, 70px);
+      font-size: clamp(54px, 15.2vw, 74px);
       font-weight: 800;
       letter-spacing: 0.09em;
       line-height: 0.90;
       text-transform: uppercase;
       background: linear-gradient(
-        178deg,
+        180deg,
         #ffffff 0%,
-        #f4f2f8 30%,
-        color-mix(in srgb, var(--m-acc-a) 38%, #d4d0e0) 64%,
-        #8e8aa2 100%
+        #f5f3fa 28%,
+        color-mix(in srgb, var(--m-acc-a) 34%, #d8d4e4) 64%,
+        #9692aa 100%
       );
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    .m-agency-echo {
-      display: block;
-      font-family: "Barlow Condensed", sans-serif;
-      font-size: clamp(50px, 14.5vw, 70px);
-      font-weight: 800;
-      letter-spacing: 0.09em;
-      line-height: 0.72;
-      text-transform: uppercase;
-      margin-top: -10px;
-      height: 16px;
-      overflow: hidden;
-      pointer-events: none;
-      user-select: none;
-      color: rgba(236, 232, 246, 0.16);
-      transform: scaleY(-0.46) skewX(-6deg);
-      transform-origin: 50% 50%;
-      background: linear-gradient(180deg, rgba(242, 240, 236, 0.24) 0%, transparent 78%);
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
     }
     .m-agency-subword {
       font-family: "Barlow Condensed", sans-serif;
-      font-size: clamp(18px, 5.2vw, 24px);
+      font-size: clamp(19px, 5.4vw, 25px);
       font-weight: 800;
       letter-spacing: 0.34em;
       text-indent: 0.34em;
       text-transform: uppercase;
-      color: rgba(244, 241, 248, 0.88);
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+      color: rgba(244, 241, 248, 0.90);
+      text-shadow:
+        0 1px 0 rgba(46, 44, 62, 0.92),
+        0 2px 0 rgba(16, 16, 26, 0.96),
+        0 6px 14px rgba(0, 0, 0, 0.65);
       margin-top: 2px;
-    }
-    .m-agency-horizon {
-      position: relative;
-      width: min(76%, 240px);
-      height: 1px;
-      margin: 10px 0 8px;
-      background: linear-gradient(90deg, transparent, rgba(242, 240, 236, 0.26) 50%, transparent);
-      overflow: hidden;
-    }
-    .m-agency-horizon::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      width: 42%;
-      background: linear-gradient(90deg, transparent, #ffffff 50%, var(--m-acc-a) 75%, transparent);
-      will-change: transform, opacity;
-      animation: agencyHorizonSweep 6.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
     }
     .m-agency-unit {
       font-family: "Barlow Condensed", sans-serif;
@@ -1085,6 +1042,7 @@ modalFxStyle.textContent = `
       text-indent: 0.28em;
       text-transform: uppercase;
       color: rgba(212, 72, 76, 0.92);
+      margin-top: 8px;
     }
     .m-head {
       display: flex;
@@ -2672,7 +2630,7 @@ void main() {
 }
 `;
 
-// Sculpted Editorial Agency Wordmark Shader (Carved Porcelain Relief + Broad Architectural Studio Key-Light Sweep)
+// Sculpted 2.5D Architectural Agency Wordmark Shader (Uniform Metallic Extrusion + Porcelain-Titanium Bevel + Studio Light)
 const AGENCY_PORTAL_GATE_FRAG = /* glsl */ `
 in vec2 vUv;
 
@@ -2682,6 +2640,7 @@ uniform float uGlow;
 uniform float uTrailFactor;
 uniform float uImpact;
 uniform float uTime;
+uniform float uExtrude;
 uniform vec3 uAccentA;
 uniform vec3 uAccentB;
 
@@ -2695,28 +2654,62 @@ void main() {
     smoothstep(0.0, 0.015, vUv.x) * (1.0 - smoothstep(0.985, 1.0, vUv.x)) *
     smoothstep(0.0, 0.015, vUv.y) * (1.0 - smoothstep(0.985, 1.0, vUv.y));
   float a = tex.a * edgePad;
-  if (a < 0.012) discard;
 
-  // Subtle carved top/left bevel catch-light on the typography itself
-  float aUp = textureLod(uTex, clamp(vUv + vec2(0.0, 0.009), 0.0, 1.0), 0.0).a * edgePad;
-  float aLeft = textureLod(uTex, clamp(vUv - vec2(0.0035, 0.0), 0.0, 1.0), 0.0).a * edgePad;
-  float topBevel = clamp((a - aUp) * 1.45, 0.0, 1.0);
+  // Uniform 6-layer 2.5D architectural metallic extrusion + grounded soft shadow underneath each letter
+  float extrudeAlpha = 0.0;
+  float extrudeDepth = 0.0;
+  float shadowAlpha = 0.0;
+  if (uExtrude > 0.05 && a < 0.96) {
+    float stepY = 0.0044 * uExtrude;
+    for (int i = 1; i <= 6; i++) {
+      float fi = float(i);
+      float sa = textureLod(uTex, clamp(vUv + vec2(0.0, stepY * fi), 0.0, 1.0), 0.0).a * edgePad;
+      if (sa > extrudeAlpha) {
+        extrudeAlpha = sa;
+        extrudeDepth = fi / 6.0;
+      }
+    }
+    float sh1 = textureLod(uTex, clamp(vUv + vec2(0.0, stepY * 8.5), 0.0, 1.0), 0.0).a;
+    float sh2 = textureLod(uTex, clamp(vUv + vec2(-0.003, stepY * 7.2), 0.0, 1.0), 0.0).a;
+    float sh3 = textureLod(uTex, clamp(vUv + vec2(0.003, stepY * 7.2), 0.0, 1.0), 0.0).a;
+    shadowAlpha = ((sh1 + sh2 + sh3) * 0.333) * edgePad * 0.56;
+  }
+
+  float totalAlpha = max(a, max(extrudeAlpha * 0.96, shadowAlpha));
+  if (totalAlpha < 0.012) discard;
+
+  // Crisp top & left specular bevel catch-light on the porcelain-titanium face
+  float aUp = textureLod(uTex, clamp(vUv + vec2(0.0, 0.0075), 0.0, 1.0), 0.0).a * edgePad;
+  float aLeft = textureLod(uTex, clamp(vUv - vec2(0.0030, 0.0), 0.0, 1.0), 0.0).a * edgePad;
+  float topBevel = clamp((a - aUp) * 1.65, 0.0, 1.0);
   float sideBevel = clamp((a - aLeft) * 1.25, 0.0, 1.0);
 
-  vec3 ivoryGrad = mix(vec3(0.86, 0.84, 0.85), vec3(0.98, 0.96, 0.92), smoothstep(0.14, 0.88, vUv.y));
-  vec3 col = mix(tex.rgb, ivoryGrad, smoothstep(0.70, 0.95, dot(tex.rgb, vec3(0.299, 0.587, 0.114))) * 0.68);
+  vec3 titaniumBase = mix(
+    mix(vec3(0.58, 0.56, 0.66), uAccentA * 0.92, 0.24),
+    vec3(0.99, 0.98, 0.96),
+    smoothstep(0.18, 0.86, vUv.y)
+  );
+  float isLightGlyph = smoothstep(0.68, 0.94, dot(tex.rgb, vec3(0.299, 0.587, 0.114)));
+  vec3 faceCol = mix(tex.rgb, titaniumBase, isLightGlyph * 0.88);
 
-  // Broad, confident champagne-platinum studio key-light wash sweeping left-to-right on settle (zero thin laser!)
+  // Broad, confident studio key-light wash sweeping across the sculpted typography
   float settleEnv = sin(clamp(uImpact, 0.0, 1.0) * 3.14159265);
   float sweepX = mix(-0.28, 1.28, 1.0 - clamp(uImpact, 0.0, 1.0));
-  float broadBand = exp(-pow(max(((vUv.x - sweepX) + (vUv.y - 0.5) * 0.24) * 3.8, 1e-4), 2.0)) * settleEnv;
-  float ambientSheen = exp(-pow(max((vUv.x - fract(uTime * 0.095)) * 5.2, 1e-4), 2.0)) * 0.12;
+  float broadBand = exp(-pow(max(((vUv.x - sweepX) + (vUv.y - 0.5) * 0.22) * 3.8, 1e-4), 2.0)) * settleEnv;
+  float ambientSheen = exp(-pow(max((vUv.x - fract(uTime * 0.085)) * 4.8, 1e-4), 2.0)) * 0.14;
 
-  vec3 studioGold = mix(uAccentA, vec3(0.99, 0.97, 0.92), 0.52);
-  col += studioGold * (broadBand * 0.42 + ambientSheen + (topBevel * 0.34 + sideBevel * 0.20) * (0.28 + settleEnv * 0.85));
-  col = mix(col, mix(uAccentA, uAccentB, 0.35), clamp(uTrailFactor * 0.65, 0.0, 0.65));
+  vec3 studioSpec = mix(uAccentA, vec3(1.0, 0.98, 0.95), 0.58);
+  faceCol += studioSpec * (broadBand * 0.44 + ambientSheen + (topBevel * 0.44 + sideBevel * 0.22) * (0.34 + settleEnv * 0.85));
+  faceCol = mix(faceCol, mix(uAccentA, uAccentB, 0.35), clamp(uTrailFactor * 0.65, 0.0, 0.65));
 
-  fragColor = vec4(col, clamp(a * uVis, 0.0, 1.0));
+  // Stepped dark titanium -> deep obsidian 2.5D extrusion wall behind the face
+  vec3 extrudeTopCol = mix(vec3(0.28, 0.27, 0.36), uAccentA * 0.42, 0.26);
+  vec3 extrudeBotCol = vec3(0.05, 0.05, 0.09);
+  vec3 extrudeCol = mix(extrudeTopCol, extrudeBotCol, smoothstep(0.10, 0.95, extrudeDepth));
+  vec3 underCol = mix(vec3(0.015, 0.015, 0.028), extrudeCol, smoothstep(0.04, 0.32, extrudeAlpha));
+
+  vec3 finalCol = mix(underCol, faceCol, smoothstep(0.06, 0.42, a));
+  fragColor = vec4(finalCol, clamp(totalAlpha * uVis, 0.0, 1.0));
 }
 `;
 
@@ -4324,8 +4317,8 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
   let sealIdx = 0;
 
   const activeTabView = pendingProfileTab ?? profileSubTab;
-  const tabY = 18;
-  ctx.font = '800 44px "Barlow Condensed", sans-serif';
+  const tabY = 16;
+  ctx.font = '800 48px "Barlow Condensed", sans-serif';
 
   if (activeMode === 'duo') {
     const curP = getActiveDuoPartner();
@@ -4398,19 +4391,19 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
       const denseLore = fullLore.length > 165 || sourceBio.length > 2;
       setTracking(ctx, '0.3px');
       ctx.font = denseLore
-        ? '600 31px "Barlow", "Zen Kaku Gothic New", sans-serif'
-        : '600 34px "Barlow", "Zen Kaku Gothic New", sans-serif';
-      ctx.fillStyle = 'rgba(242, 240, 236, 0.90)';
+        ? '600 37px "Barlow", "Zen Kaku Gothic New", sans-serif'
+        : '600 41px "Barlow", "Zen Kaku Gothic New", sans-serif';
+      ctx.fillStyle = 'rgba(242, 240, 236, 0.92)';
       for (const line of sourceBio) {
-        cursorY = drawWrappedLines(ctx, line, 40, cursorY, 1180, denseLore ? 43 : 48);
+        cursorY = drawWrappedLines(ctx, line, 40, cursorY, 1180, denseLore ? 49 : 55);
       }
       setTracking(ctx, '0px');
-      cursorY += denseLore ? 28 : 38;
+      cursorY += denseLore ? 24 : 32;
     }
 
-    const availSpecH = Math.max(420, h - cursorY - (isPortraitViewport() ? 110 : 52));
+    const availSpecH = Math.max(440, h - cursorY - (isPortraitViewport() ? 110 : 44));
     const specRows = Math.max(1, Math.ceil(primarySpecs.length / 2));
-    const maxRowGap = isPortraitViewport() ? 124 : activeMode === 'duo' ? 142 : 148;
+    const maxRowGap = isPortraitViewport() ? 132 : activeMode === 'duo' ? 152 : 158;
     const rowGap = Math.min(maxRowGap, Math.floor(availSpecH / specRows));
     primarySpecs.forEach((sp, i) => {
       const col = i % 2;
@@ -4420,21 +4413,21 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
       const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
 
       setTracking(ctx, '3px');
-      ctx.font = '700 26px "Barlow Condensed", sans-serif';
-      ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+      ctx.font = '700 31px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = 'rgba(244, 239, 230, 0.54)';
       ctx.fillText(sp.label, x, y);
       setTracking(ctx, '0px');
 
       const valText = locked ? 'SEALED UNTIL DEBUT' : sp.value;
-      ctx.font = locked ? '800 38px "Barlow Condensed", sans-serif' : '800 50px "Barlow Condensed", sans-serif';
-      ctx.fillStyle = locked ? 'rgba(196, 58, 62, 0.84)' : sp.featured ? '#c8c4d4' : '#f2f0ec';
-      ctx.fillText(valText, x, y + 30);
+      ctx.font = locked ? '800 44px "Barlow Condensed", sans-serif' : '800 60px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = locked ? 'rgba(196, 58, 62, 0.86)' : sp.featured ? '#c8c4d4' : '#f2f0ec';
+      ctx.fillText(valText, x, y + 36);
 
       const valW = ctx.measureText(valText).width;
       if (locked && sealIdx < 8) {
-        profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 28, valW + 24, 66));
+        profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 32, valW + 24, 72));
       } else if (!locked && sp.featured && featIdx < 4) {
-        profileFeaturedBoxes[featIdx++].copy(toUvRect(w, h, x - 16, y + 26, valW + 32, 76));
+        profileFeaturedBoxes[featIdx++].copy(toUvRect(w, h, x - 16, y + 30, valW + 32, 84));
       }
     });
   } else {
@@ -4443,23 +4436,23 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
         const col = i % 2;
         const row = Math.floor(i / 2);
         const x = 40 + col * 600;
-        const y = cursorY + row * 144;
+        const y = cursorY + row * 150;
         const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
 
         setTracking(ctx, '3px');
-        ctx.font = '700 28px "Barlow Condensed", sans-serif';
-        ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
+        ctx.font = '700 31px "Barlow Condensed", sans-serif';
+        ctx.fillStyle = 'rgba(244, 239, 230, 0.54)';
         ctx.fillText(sp.label, x, y);
         setTracking(ctx, '0px');
 
         const valText = locked ? 'SEALED UNTIL DEBUT' : sp.value;
-        ctx.font = locked ? '800 40px "Barlow Condensed", sans-serif' : '800 52px "Barlow Condensed", sans-serif';
+        ctx.font = locked ? '800 44px "Barlow Condensed", sans-serif' : '800 58px "Barlow Condensed", sans-serif';
         ctx.fillStyle = locked ? 'rgba(200, 55, 59, 0.78)' : sp.featured ? '#d6b26b' : '#f4efe6';
-        ctx.fillText(valText, x, y + 32);
+        ctx.fillText(valText, x, y + 35);
 
         const valW = ctx.measureText(valText).width;
         if (locked && sealIdx < 8) {
-          profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 26, valW + 24, 62));
+          profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 30, valW + 24, 68));
         }
       });
       const rows = Math.ceil(overflowSpecs.length / 2);
@@ -5218,7 +5211,7 @@ const agencyIntroSubLayer = createCrispTex(1800, 620, (ctx, w, h) => {
   ctx.fillText(SITE_CONFIG.agency.unit, w * 0.5, h * 0.86);
   setTracking(ctx, '0px');
 });
-function makeAgencyTitleMaterial(tex: THREE.Texture, trailFactor: number, additive = false) {
+function makeAgencyTitleMaterial(tex: THREE.Texture, trailFactor: number, additive = false, extrude = 1.0) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     vertexShader: TYPO_VERT,
@@ -5234,13 +5227,14 @@ function makeAgencyTitleMaterial(tex: THREE.Texture, trailFactor: number, additi
       uImpact: { value: 0 },
       uTime: { value: 0 },
       uAirSpeed: { value: 0 },
+      uExtrude: { value: extrude },
       uAccentA: { value: new THREE.Color('#d6b26b') },
       uAccentB: { value: new THREE.Color('#c8373b') }
     }
   });
 }
 
-const agencyIntroSubMat = makeAgencyTitleMaterial(agencyIntroSubLayer.tex, 0, false);
+const agencyIntroSubMat = makeAgencyTitleMaterial(agencyIntroSubLayer.tex, 0, false, 0.25);
 const agencyIntroSubMesh = new THREE.Mesh(new THREE.PlaneGeometry(1800 / 620, 1), agencyIntroSubMat);
 agencyIntroSubMesh.visible = false;
 hubUiGroup.add(agencyIntroSubMesh);
@@ -5249,15 +5243,24 @@ const agencyIntroLayer = createCrispTex(1800, 620, (ctx, w, h) => {
   ctx.clearRect(0, 0, w, h);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 184px "Barlow Condensed", sans-serif';
+  setTracking(ctx, '6px');
+  const titleText = SITE_CONFIG.agency.name;
+  let fontSize = 236;
+  ctx.font = `800 ${fontSize}px "Barlow Condensed", sans-serif`;
+  const measuredW = ctx.measureText(titleText).width;
+  if (measuredW > w - 120) {
+    fontSize = Math.max(152, Math.floor(fontSize * ((w - 120) / Math.max(1, measuredW))));
+    ctx.font = `800 ${fontSize}px "Barlow Condensed", sans-serif`;
+  }
   ctx.fillStyle = '#f4efe6';
-  ctx.fillText(SITE_CONFIG.agency.name, w * 0.5, h * 0.52);
+  ctx.fillText(titleText, w * 0.5, h * 0.49);
+  setTracking(ctx, '0px');
 });
 
 // 4 tightly-spaced ethereal additive energy afterimage echoes trailing cleanly behind the ascending title
 const agencyTitleTrails = Array.from({ length: 4 }, (_, idx) => {
   const trailFactor = (idx + 1) / 4;
-  const mat = makeAgencyTitleMaterial(agencyIntroLayer.tex, trailFactor, true);
+  const mat = makeAgencyTitleMaterial(agencyIntroLayer.tex, trailFactor, true, 0.0);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1800 / 620, 1), mat);
   mesh.visible = false;
   hubUiGroup.add(mesh);
@@ -5265,7 +5268,7 @@ const agencyTitleTrails = Array.from({ length: 4 }, (_, idx) => {
 });
 
 // The ONE sole Agency Title that launches through the portal and locks permanently into Stage 0 (OVERVIEW)
-const agencyHeroTitleMat = makeAgencyTitleMaterial(agencyIntroLayer.tex, 0, false);
+const agencyHeroTitleMat = makeAgencyTitleMaterial(agencyIntroLayer.tex, 0, false, 1.0);
 const agencyHeroTitleMesh = new THREE.Mesh(new THREE.PlaneGeometry(1800 / 620, 1), agencyHeroTitleMat);
 agencyHeroTitleMesh.visible = false;
 hubUiGroup.add(agencyHeroTitleMesh);
@@ -6461,10 +6464,8 @@ function renderMobileDeck(): void {
               <span class="m-agency-depth" aria-hidden="true">${escMobileHtml(primaryWord)}</span>
               <span class="m-agency-face">${escMobileHtml(primaryWord)}</span>
             </div>
-            <span class="m-agency-echo" aria-hidden="true">${escMobileHtml(primaryWord)}</span>
           </div>
           ${secondaryWords ? `<div class="m-agency-subword">${escMobileHtml(secondaryWords)}</div>` : ''}
-          <div class="m-agency-horizon" aria-hidden="true"></div>
           ${SITE_CONFIG.agency.unit ? `<div class="m-agency-unit">${escMobileHtml(SITE_CONFIG.agency.unit)}</div>` : ''}
         </div>
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
@@ -6922,22 +6923,22 @@ void main() {
 
   // Clamp unpremultiplied RGB safely so mobile GPUs never explode alpha edges into white dots
   vec3 baseRgb = clamp(tex.rgb / max(tex.a, 0.045), 0.0, 1.0);
-  float solidEdge = smoothstep(0.06, 0.34, tex.a);
+  float solidEdge = smoothstep(0.08, 0.42, tex.a);
 
-  vec2 stepPx = uTexelSize * 3.2;
+  vec2 stepPx = uTexelSize * 2.0;
   float aL = texture(uTexture, clamp(teleUv - vec2(stepPx.x, 0.0), vec2(0.0), vec2(1.0))).a;
   float aR = texture(uTexture, clamp(teleUv + vec2(stepPx.x, 0.0), vec2(0.0), vec2(1.0))).a;
   float aU = texture(uTexture, clamp(teleUv + vec2(0.0, stepPx.y), vec2(0.0), vec2(1.0))).a;
   float aD = texture(uTexture, clamp(teleUv - vec2(0.0, stepPx.y), vec2(0.0), vec2(1.0))).a;
 
   // NaN-proof gradient & true outer-silhouette boundary mask:
-  // Adjacent Live2D meshes butt together at ~0.75 alpha inside the body; gating by minNeighborA < 0.36
+  // Adjacent Live2D meshes butt together at ~0.75 alpha inside the body; gating by minNeighborA < 0.44
   // ensures ONLY the true outer character silhouette receives rim light (zero white dotted seams inside!)
   vec2 grad = vec2(aL - aR, aD - aU);
   float gradLen = length(grad);
   vec2 edgeNormal = gradLen > 0.005 ? (grad / gradLen) : vec2(0.0, 1.0);
   float minNeighborA = min(min(aL, aR), min(aU, aD));
-  float outerBoundary = smoothstep(0.36, 0.02, minNeighborA) * smoothstep(0.04, 0.24, gradLen);
+  float outerBoundary = smoothstep(0.44, 0.02, minNeighborA) * smoothstep(0.03, 0.22, gradLen);
   float edgeMask = outerBoundary * solidEdge;
 
   vec2 lightDirNorm = length(uLightDir) > 0.005 ? normalize(uLightDir) : vec2(-0.65, -0.75);
@@ -6991,10 +6992,10 @@ void main() {
     gradedRgb = mix(gradedRgb, vec3(0.024, 0.024, 0.036) + uAmbientColor * 0.45, veilFade * 0.82);
   }
 
-  // Seal internal Porter-Duff mesh butt-seams (~0.75 alpha) in Pre-Debut silhouette so background never leaks through
-  float avgNeighborA = (aL + aR + aU + aD) * 0.25;
-  float sealedSilAlpha = smoothstep(0.02, 0.48, max(tex.a, avgNeighborA));
-  float outBaseAlpha = mix(tex.a, max(tex.a, sealedSilAlpha), uSilhouette);
+  // Seal ONLY strictly interior Porter-Duff mesh butt-seams (~0.75 alpha surrounded by solid body)
+  // while preserving 100% untouched smooth anti-aliased alpha along the outer character silhouette!
+  float interiorMask = smoothstep(0.38, 0.72, minNeighborA) * smoothstep(0.18, 0.55, tex.a);
+  float outBaseAlpha = mix(tex.a, mix(tex.a, 1.0, interiorMask), uSilhouette);
   float finalAlpha = outBaseAlpha * smoothstep(0.0, 0.75, localBuild) * mix(1.0, 0.34, veilFade);
   finalColor = vec4(gradedRgb * finalAlpha, finalAlpha);
 }
@@ -7002,8 +7003,8 @@ void main() {
 
 const showcaseFilter = Filter.from({
   gl: { vertex: defaultFilterVert, fragment: CHAR_SHOWCASE_FRAG },
-  resolution: isPortrait ? Math.min(dpr, 1.45) : Math.min(dpr, 1.25),
-  antialias: isLowPowerDevice ? 'off' : 'on',
+  resolution: Math.min(dpr, 1.55),
+  antialias: 'on',
   resources: {
     charUniforms: {
       uViewport: { value: new Float32Array([window.innerWidth * dpr, window.innerHeight * dpr]), type: 'vec2<f32>' },
@@ -9504,7 +9505,7 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * Math.max(0, Math.min(1, t));
 }
 
-const STAGE_X = [0.675, 0.425, 0.625, 0.345];
+const STAGE_X = [0.708, 0.440, 0.652, 0.360];
 const STAGE_ZOOM = [2.06, 1.24, 1.56, 2.08];
 // Shared ground floor (fraction of viewport height) on Stages 1-3 so models reflect true height
 const STAGE_FEET_Y = [1.84, 1.24, 1.48, 1.90];
@@ -9815,7 +9816,7 @@ function tick(now: number): void {
   const uiAnchorX = sampleStageCurve(UI_ANCHOR_X, smoothStage);
   const uiAnchorY = sampleStageCurve(UI_ANCHOR_Y, smoothStage);
 
-  let curX = isHubView() && (targetStage === 1 || hubStageVis[1] > 0.05) ? 0.72 : 0.50;
+  let curX = isHubView() && (targetStage === 1 || hubStageVis[1] > 0.05) ? 0.748 : 0.50;
   let curY = isHubView() && (targetStage === 1 || hubStageVis[1] > 0.05) ? 0.44 : 0.50;
   let showAgencyLiveModel = false;
 
@@ -9846,7 +9847,7 @@ function tick(now: number): void {
             ) + summonLiftPx;
         } else {
           agZoom = 1.98 * wideDamp;
-          agX = Math.min(0.76, 0.72 + (1.0 - wideDamp) * 0.10);
+          agX = Math.min(0.788, 0.748 + (1.0 - wideDamp) * 0.10);
           // Strictly stationary in Y during Agency Hub Stage 1 — zero scroll jerk before fizzling out!
           agModelY = THREE.MathUtils.clamp(
             H * (0.14 - (primarySlot.headTopFrac - 0.20) * agZoom),
@@ -9897,7 +9898,7 @@ function tick(now: number): void {
 
       const s0Zoom1 = (isPortrait ? 1.32 : STAGE_ZOOM[0]) * wD1;
       const s0Y1 = H * ((isPortrait ? 0.085 : 0.075) - (primarySlot.headTopFrac - 0.20) * s0Zoom1);
-      const s0X1 = isPortrait ? 0.5 : Math.min(0.74, STAGE_X[0] + (1.0 - wD1) * 0.16);
+      const s0X1 = isPortrait ? 0.5 : Math.min(0.768, STAGE_X[0] + (1.0 - wD1) * 0.16);
 
       const introZ1 = (isPortrait ? 1.38 : 2.12) * wD1;
       const introY1 = H * ((isPortrait ? 0.075 : 0.075) - (primarySlot.headTopFrac - 0.20) * introZ1);
@@ -10037,7 +10038,7 @@ function tick(now: number): void {
       } else {
         const s0Zoom = STAGE_ZOOM[0] * wideDamp;
         const s0ModelY = H * (0.075 - (activeStageSlot.headTopFrac - 0.20) * s0Zoom);
-        const s0X = Math.min(0.74, STAGE_X[0] + (1.0 - wideDamp) * 0.16);
+        const s0X = Math.min(0.768, STAGE_X[0] + (1.0 - wideDamp) * 0.16);
 
         const sLaterZoom = sampleStageCurve(STAGE_ZOOM, smoothStage) * heightRatio * (smoothStage < 2.2 ? wideDamp : 1.0);
         const sLaterFeetY = sampleStageCurve(STAGE_FEET_Y, smoothStage);
@@ -10773,28 +10774,16 @@ function tick(now: number): void {
       } else if (!needShowcaseFilter && hasFilter) {
         mainLayer.filters = [];
       }
-      if (needShowcaseFilter && !isPortrait && activeMode !== 'duo') {
+      if (needShowcaseFilter) {
+        // Always span the full viewport so wide wings, capes, and halos are NEVER clipped!
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        const halfBand = Math.min(vw * 0.42, vh * 0.58);
-        const cxPx = curX * vw;
-        const fx0 = Math.max(0, Math.floor(cxPx - halfBand));
-        const fx1 = Math.min(vw, Math.ceil(cxPx + halfBand));
-        const fw = Math.max(64, fx1 - fx0);
         if (
-          Math.abs(mainLayer.filterArea.x - fx0) > 6 ||
-          Math.abs(mainLayer.filterArea.width - fw) > 6 ||
+          mainLayer.filterArea.x !== 0 ||
+          mainLayer.filterArea.y !== 0 ||
+          mainLayer.filterArea.width !== vw ||
           mainLayer.filterArea.height !== vh
         ) {
-          mainLayer.filterArea.x = fx0;
-          mainLayer.filterArea.y = 0;
-          mainLayer.filterArea.width = fw;
-          mainLayer.filterArea.height = vh;
-        }
-      } else if (needShowcaseFilter && isPortrait) {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        if (mainLayer.filterArea.x !== 0 || mainLayer.filterArea.width !== vw || mainLayer.filterArea.height !== vh) {
           mainLayer.filterArea.x = 0;
           mainLayer.filterArea.y = 0;
           mainLayer.filterArea.width = vw;
