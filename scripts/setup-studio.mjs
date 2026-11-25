@@ -226,6 +226,69 @@ function sanitizeSegment(raw) {
     .trim();
 }
 
+function clearReadOnlyRecursive(targetPath) {
+  if (!fs.existsSync(targetPath)) return;
+  try {
+    const st = fs.lstatSync(targetPath);
+    if (st.isDirectory()) {
+      try { fs.chmodSync(targetPath, 0o777); } catch {}
+      for (const entry of fs.readdirSync(targetPath)) {
+        clearReadOnlyRecursive(path.join(targetPath, entry));
+      }
+    } else {
+      try { fs.chmodSync(targetPath, 0o666); } catch {}
+    }
+  } catch {
+    // Ignore transient stat errors
+  }
+}
+
+async function safeRemovePath(targetPath) {
+  if (!targetPath || !fs.existsSync(targetPath)) return;
+  clearReadOnlyRecursive(targetPath);
+  try {
+    await fs.promises.rm(targetPath, { recursive: true, force: true, maxRetries: 6, retryDelay: 110 });
+    return;
+  } catch (err) {
+    if (!err || (err.code !== 'EPERM' && err.code !== 'EBUSY' && err.code !== 'EACCES')) {
+      throw err;
+    }
+  }
+
+  // On Windows, the local Vite preview watcher or Explorer/Defender can briefly hold a handle to public/<model>.
+  // Temporarily stop Vite preview to release directory handles, clear Windows read-only attributes, delete, then restore.
+  const hadPreview = Boolean(viteChild && viteChild.exitCode === null);
+  if (hadPreview) {
+    stopPreviewServer();
+    await new Promise((r) => setTimeout(r, 220));
+  }
+
+  if (process.platform === 'win32') {
+    try {
+      await runCommand('attrib', ['-R', '-H', '-S', '/S', '/D', targetPath], path.dirname(targetPath), true);
+    } catch {
+      // Ignore attrib fallback error
+    }
+  }
+  clearReadOnlyRecursive(targetPath);
+
+  try {
+    await fs.promises.rm(targetPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+  } catch (finalErr) {
+    // Last-resort Windows rd /s /q fallback
+    if (process.platform === 'win32' && fs.existsSync(targetPath)) {
+      await runCommand('cmd.exe', ['/c', 'rd', '/s', '/q', targetPath], path.dirname(targetPath), false).catch(() => {});
+      if (fs.existsSync(targetPath)) throw finalErr;
+    } else {
+      throw finalErr;
+    }
+  } finally {
+    if (hadPreview) {
+      void ensurePreviewRunning().catch(() => {});
+    }
+  }
+}
+
 function safeJoin(base, rel) {
   const cleanRel = String(rel || '').replace(/^[/\\]+/, '');
   const resolved = path.resolve(base, cleanRel);
@@ -1152,12 +1215,12 @@ const server = http.createServer(async (req, res) => {
       const oldDir = replaceFolder ? safeJoin(publicDir, replaceFolder) : '';
       if (path.resolve(picked.path) !== path.resolve(destDir)) {
         if (oldDir && path.resolve(oldDir) === path.resolve(destDir) && fs.existsSync(destDir)) {
-          fs.rmSync(destDir, { recursive: true, force: true });
+          await safeRemovePath(destDir);
         }
         fs.cpSync(picked.path, destDir, { recursive: true, force: true });
       }
       if (oldDir && path.resolve(oldDir) !== path.resolve(destDir) && fs.existsSync(oldDir)) {
-        fs.rmSync(oldDir, { recursive: true, force: true });
+        await safeRemovePath(oldDir);
       }
 
       const comp = await compressAndSyncModels({ rootDir });
@@ -1222,7 +1285,7 @@ const server = http.createServer(async (req, res) => {
 
       const targetDir = safeJoin(publicDir, stageFolder);
       if (fs.existsSync(targetDir)) {
-        fs.rmSync(targetDir, { recursive: true, force: true });
+        await safeRemovePath(targetDir);
       }
       fs.mkdirSync(targetDir, { recursive: true });
       sendJson(res, 200, { ok: true, folderName: stageFolder, finalFolder: cleanName });
@@ -1300,7 +1363,7 @@ const server = http.createServer(async (req, res) => {
       const clean = sanitizeSegment(decoded);
       if (clean) {
         const target = safeJoin(path.join(publicDir, 'agency-art'), clean);
-        if (fs.existsSync(target)) fs.rmSync(target, { force: true });
+        if (fs.existsSync(target)) await safeRemovePath(target);
         await packAllModels({ rootDir });
       }
       sendJson(res, 200, { ok: true, agencyArt: listAgencyArtFiles(publicDir) });
@@ -1342,11 +1405,12 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (fs.existsSync(targetDir)) {
-        fs.rmSync(targetDir, { recursive: true, force: true });
+        await safeRemovePath(targetDir);
       }
       const models = await scanModels({ writeManifest: true, rootDir });
       const siteData = loadOrCreateSiteData(models);
       atomicWriteJson(siteDataPath, siteData);
+      await packAllModels({ rootDir });
       sendJson(res, 200, { ok: true, models, siteData });
       return;
     }
@@ -1361,7 +1425,7 @@ const server = http.createServer(async (req, res) => {
       if (pending) {
         const stageDir = safeJoin(publicDir, pending.stageFolder);
         if (!hasLive2DModel(stageDir)) {
-          if (fs.existsSync(stageDir)) fs.rmSync(stageDir, { recursive: true, force: true });
+          if (fs.existsSync(stageDir)) await safeRemovePath(stageDir);
           sendJson(res, 400, {
             ok: false,
             error: 'No .model3.json Live2D file was found inside the uploaded folder.'
@@ -1374,13 +1438,13 @@ const server = http.createServer(async (req, res) => {
           oldTalent = prevData.agency.talents.find((t) => t.folderMatch === pending.replaceFolder) || null;
           const oldDir = safeJoin(publicDir, pending.replaceFolder);
           if (fs.existsSync(oldDir) && path.resolve(oldDir) !== path.resolve(stageDir)) {
-            fs.rmSync(oldDir, { recursive: true, force: true });
+            await safeRemovePath(oldDir);
           }
         }
         finalFolderName = pending.finalFolder;
         const finalDir = safeJoin(publicDir, finalFolderName);
         if (path.resolve(stageDir) !== path.resolve(finalDir)) {
-          if (fs.existsSync(finalDir)) fs.rmSync(finalDir, { recursive: true, force: true });
+          if (fs.existsSync(finalDir)) await safeRemovePath(finalDir);
           fs.renameSync(stageDir, finalDir);
         }
       }
@@ -1451,7 +1515,7 @@ const server = http.createServer(async (req, res) => {
       const exportDir = safeJoin(path.join(rootDir, 'exports'), slug);
 
       if (fs.existsSync(exportDir)) {
-        fs.rmSync(exportDir, { recursive: true, force: true });
+        await safeRemovePath(exportDir);
       }
       fs.mkdirSync(exportDir, { recursive: true });
 
@@ -1576,7 +1640,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (!wantEditor && fs.existsSync(exportPublic)) {
-        fs.rmSync(exportPublic, { recursive: true, force: true });
+        await safeRemovePath(exportPublic);
       }
 
       if (wantEditor) {
