@@ -4227,6 +4227,8 @@ interface ModelSlot {
   origHeight: number;
   headTopFrac: number;
   feetBotFrac: number;
+  bodySpanFrac: number;
+  bodyCenterXFrac: number;
   widthAspect: number;
   heightCm: number;
   autoAccentA: string;
@@ -4253,6 +4255,8 @@ function createModelSlot(): ModelSlot {
     origHeight: 2800,
     headTopFrac: 0.08,
     feetBotFrac: 0.96,
+    bodySpanFrac: 0.88,
+    bodyCenterXFrac: 0.50,
     widthAspect: 0.72,
     heightCm: 160,
     autoAccentA: '#f2f0ec',
@@ -7970,11 +7974,29 @@ function measureSlotMetrics(slot: ModelSlot, talent: TalentProfile): void {
   slot.origHeight = Math.max(300, mh);
   slot.headTopFrac = 0.08;
   slot.feetBotFrac = 0.96;
+  slot.bodySpanFrac = 0.88;
+  slot.bodyCenterXFrac = 0.50;
   slot.widthAspect = THREE.MathUtils.clamp(mw / slot.origHeight, 0.45, 1.5);
 
   try {
     const core = slot.model.internalModel?.coreModel;
     const rawModel = (typeof core?.getModel === 'function' ? core.getModel() : core?._model) as RawCubismModel | undefined;
+    if (rawModel?.parameters && Object.keys(slot.initParamOverrides).length > 0) {
+      const pIds = rawModel.parameters.ids;
+      const pVals = rawModel.parameters.values;
+      for (const [k, v] of Object.entries(slot.initParamOverrides)) {
+        const lk = k.toLowerCase();
+        for (let pi = 0; pi < pIds.length; pi++) {
+          if (String(pIds[pi]).toLowerCase() === lk) {
+            pVals[pi] = v;
+          }
+        }
+      }
+    }
+    if (rawModel && typeof rawModel.update === 'function') {
+      rawModel.update();
+    }
+
     const ci = rawModel?.canvasinfo;
     const dr = rawModel?.drawables;
     const cw = ci?.CanvasWidth ?? ci?.canvasWidth ?? 0;
@@ -7983,31 +8005,45 @@ function measureSlotMetrics(slot: ModelSlot, talent: TalentProfile): void {
     const oy = ci?.CanvasOriginY ?? ci?.canvasOriginY ?? ch * 0.5;
     const ppu = ci?.PixelsPerUnit ?? ci?.pixelsPerUnit ?? 0;
     if (dr && cw > 0 && ch > 0 && ppu > 0) {
-      let minYFrac = 1.0;
-      let maxYFrac = 0.0;
-      let minXFrac = 1.0;
-      let maxXFrac = 0.0;
+      let minYFrac = 2.0;
+      let maxYFrac = -1.0;
+      let minXFrac = 2.0;
+      let maxXFrac = -1.0;
 
       for (let i = 0; i < dr.count; i++) {
         if ((dr.opacities[i] ?? 0) < 0.05) continue;
         const vCount = dr.vertexCounts[i] ?? 0;
         const verts = dr.vertexPositions[i];
         if (!verts || vCount <= 0) continue;
+
+        let dMinX = 2.0;
+        let dMaxX = -1.0;
+        let dMinY = 2.0;
+        let dMaxY = -1.0;
         for (let v = 0; v < vCount * 2; v += 2) {
           const xf = (ox + verts[v] * ppu) / cw;
           const yf = (oy - verts[v + 1] * ppu) / ch;
-          if (xf < minXFrac) minXFrac = xf;
-          if (xf > maxXFrac) maxXFrac = xf;
-          if (yf < minYFrac) minYFrac = yf;
-          if (yf > maxYFrac) maxYFrac = yf;
+          if (xf < dMinX) dMinX = xf;
+          if (xf > dMaxX) dMaxX = xf;
+          if (yf < dMinY) dMinY = yf;
+          if (yf > dMaxY) dMaxY = yf;
         }
+        // Skip full-canvas background planes / sample overlay rectangles
+        if (dMaxX - dMinX > 0.94 && dMaxY - dMinY > 0.94) continue;
+        if (dMinX < minXFrac) minXFrac = dMinX;
+        if (dMaxX > maxXFrac) maxXFrac = dMaxX;
+        if (dMinY < minYFrac) minYFrac = dMinY;
+        if (dMaxY > maxYFrac) maxYFrac = dMaxY;
       }
 
-      if (maxYFrac > minYFrac + 0.25) {
-        slot.headTopFrac = THREE.MathUtils.clamp(minYFrac, 0.01, 0.30);
-        slot.feetBotFrac = THREE.MathUtils.clamp(maxYFrac, 0.72, 1.0);
+      if (maxYFrac > minYFrac + 0.08 && maxXFrac > minXFrac + 0.05) {
+        // Keep true unclamped head/feet positions so short, chibi, or low-offset Cubism rigs frame at the exact same eye level!
+        slot.headTopFrac = THREE.MathUtils.clamp(minYFrac, -0.25, 0.95);
+        slot.feetBotFrac = THREE.MathUtils.clamp(maxYFrac, slot.headTopFrac + 0.12, 1.25);
+        slot.bodySpanFrac = THREE.MathUtils.clamp(slot.feetBotFrac - slot.headTopFrac, 0.14, 1.25);
+        slot.bodyCenterXFrac = THREE.MathUtils.clamp((minXFrac + maxXFrac) * 0.5, 0.12, 0.88);
         const spanW = Math.max(0.1, (maxXFrac - minXFrac) * cw);
-        const spanH = Math.max(0.1, (maxYFrac - minYFrac) * ch);
+        const spanH = Math.max(0.1, slot.bodySpanFrac * ch);
         slot.widthAspect = THREE.MathUtils.clamp(spanW / spanH, 0.45, 1.65);
       }
     }
@@ -8021,7 +8057,38 @@ function fitSlotScale(slot: ModelSlot): void {
   slot.model.scale.set(1);
   const mh = slot.model.internalModel?.originalHeight || slot.model.height || 2800;
   slot.origHeight = Math.max(300, mh);
-  slot.baseScale = window.innerHeight / slot.origHeight;
+  // Normalize scale by the character's actual visible body height (not empty Cubism canvas padding!)
+  const refSpan = 0.88;
+  const rawBoost = refSpan / THREE.MathUtils.clamp(slot.bodySpanFrac, 0.20, 1.12);
+  const wideCap = slot.widthAspect > 0.94 ? Math.max(0.62, 0.94 / slot.widthAspect) : 1.0;
+  const normBoost = THREE.MathUtils.clamp(rawBoost * wideCap, 0.78, 2.40);
+  slot.baseScale = (window.innerHeight / slot.origHeight) * normBoost;
+}
+
+function getSlotModelX(slot: ModelSlot, targetScreenX: number, scalePx: number): number {
+  return targetScreenX - (slot.bodyCenterXFrac - 0.5) * (slot.origWidth * scalePx);
+}
+
+function getSlotModelYForHead(slot: ModelSlot, targetHeadScreenY: number, scalePx: number): number {
+  return targetHeadScreenY - (slot.headTopFrac - 0.20) * (slot.origHeight * scalePx);
+}
+
+function getSlotModelYForFeet(
+  slot: ModelSlot,
+  targetFeetScreenY: number,
+  minHeadScreenY: number,
+  scalePx: number
+): number {
+  const canvasScreenH = slot.origHeight * scalePx;
+  const yByFeet = targetFeetScreenY - (slot.feetBotFrac - 0.20) * canvasScreenH;
+  const yByHead = minHeadScreenY - (slot.headTopFrac - 0.20) * canvasScreenH;
+  return Math.max(yByFeet, yByHead);
+}
+
+function getSlotVisualCenterYFrac(slot: ModelSlot, modelY: number, scalePx: number, H: number): number {
+  const canvasScreenH = slot.origHeight * scalePx;
+  const chestY = modelY + (slot.headTopFrac + slot.bodySpanFrac * 0.26 - 0.20) * canvasScreenH;
+  return THREE.MathUtils.clamp(chestY / Math.max(1, H), 0.14, 0.84);
 }
 
 function fitAllLoadedSlots(): void {
@@ -8475,9 +8542,9 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   measureSlotMetrics(slot, talent);
   const mw = slot.origWidth;
   const mh = slot.origHeight;
-  const faceFallbackCy = (slot.headTopFrac + 0.14 - 0.20) * mh;
+  const faceFallbackCy = (slot.headTopFrac + slot.bodySpanFrac * 0.18 - 0.20) * mh;
   const minSafeCy = (slot.headTopFrac - 0.02 - 0.20) * mh;
-  const maxSafeCy = (Math.min(slot.feetBotFrac, 0.88) - 0.20) * mh;
+  const maxSafeCy = (Math.min(slot.feetBotFrac, slot.headTopFrac + slot.bodySpanFrac * 0.92) - 0.20) * mh;
 
   const ci = rawMain?.canvasinfo;
   const dr = rawMain?.drawables;
@@ -10491,27 +10558,21 @@ function tick(now: number): void {
           agX = 0.50;
           const baseTopFrac = pAspect > 0.50 ? 0.088 : 0.078;
           const summonLiftPx = (1.0 - easeOutCubic(Math.min(1, talentSummonClock / 0.42))) * 14;
-          agModelY =
-            THREE.MathUtils.clamp(
-              H * (baseTopFrac - (primarySlot.headTopFrac - 0.20) * agZoom),
-              H * 0.04,
-              H * 0.52
-            ) + summonLiftPx;
+          const agScalePx = primarySlot.baseScale * agZoom;
+          agModelY = getSlotModelYForHead(primarySlot, H * baseTopFrac, agScalePx) + summonLiftPx;
         } else {
           agZoom = 1.98 * wideDamp;
           agX = Math.min(0.788, 0.748 + (1.0 - wideDamp) * 0.10);
-          // Strictly stationary in Y during Agency Hub Stage 1 — zero scroll jerk before fizzling out!
-          agModelY = THREE.MathUtils.clamp(
-            H * (0.14 - (primarySlot.headTopFrac - 0.20) * agZoom),
-            H * 0.10,
-            H * 0.74
-          );
+          // Strictly stationary in Y during Agency Hub Stage 1 — head top locked cleanly to 14% from top regardless of rig padding!
+          const agScalePx = primarySlot.baseScale * agZoom;
+          agModelY = getSlotModelYForHead(primarySlot, H * 0.14, agScalePx);
         }
         if (!primarySlot.model.visible) {
           primarySlot.applyOverridesNow?.();
         }
-        primarySlot.model.position.set(W * agX, agModelY);
-        primarySlot.model.scale.set(primarySlot.baseScale * agZoom);
+        const agScalePx = primarySlot.baseScale * agZoom;
+        primarySlot.model.position.set(getSlotModelX(primarySlot, W * agX, agScalePx), agModelY);
+        primarySlot.model.scale.set(agScalePx);
         primarySlot.model.alpha = 1.0;
         primarySlot.model.visible = true;
         mainLayer.visible = true;
@@ -10521,7 +10582,7 @@ function tick(now: number): void {
           live2dCanvas.style.opacity = '1';
         }
         curX = agX;
-        curY = agModelY / Math.max(1, H);
+        curY = getSlotVisualCenterYFrac(primarySlot, agModelY, agScalePx, H);
       } else {
         primarySlot.model.visible = false;
         mainLayer.visible = false;
@@ -10551,33 +10612,36 @@ function tick(now: number): void {
       const wD2 = secondarySlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / secondarySlot.widthAspect) : 1.0;
 
       const s0Zoom1 = (isPortrait ? 1.32 : STAGE_ZOOM[0]) * wD1;
-      const s0Y1 = H * ((isPortrait ? 0.085 : 0.075) - (primarySlot.headTopFrac - 0.20) * s0Zoom1);
+      const s0Scale1 = primarySlot.baseScale * s0Zoom1;
+      const s0Y1 = getSlotModelYForHead(primarySlot, H * (isPortrait ? 0.085 : 0.075), s0Scale1);
       const s0X1 = isPortrait ? 0.5 : Math.min(0.768, STAGE_X[0] + (1.0 - wD1) * 0.16);
 
       const introZ1 = (isPortrait ? 1.38 : 2.12) * wD1;
-      const introY1 = H * ((isPortrait ? 0.075 : 0.075) - (primarySlot.headTopFrac - 0.20) * introZ1);
+      const introScale1 = primarySlot.baseScale * introZ1;
+      const introY1 = getSlotModelYForHead(primarySlot, H * 0.075, introScale1);
       const p1X = lerp(isPortrait ? 0.28 : 0.24, s0X1, settleT);
-      const p1RawY = lerp(introY1, s0Y1, settleT);
-      const p1Y = isPortrait ? p1RawY : THREE.MathUtils.clamp(p1RawY, H * 0.05, H * 0.72);
+      const p1Y = lerp(introY1, s0Y1, settleT);
       const p1Z = lerp(introZ1, s0Zoom1, settleT);
-      const p1FramedX = isPortrait ? W * p1X : W * 0.5 + (p1X - 0.5) * refW;
+      const p1ScalePx = primarySlot.baseScale * p1Z;
+      const p1FramedX = getSlotModelX(primarySlot, isPortrait ? W * p1X : W * 0.5 + (p1X - 0.5) * refW, p1ScalePx);
 
       primarySlot.model.visible = true;
       primarySlot.model.alpha = 1.0;
       primarySlot.model.position.set(p1FramedX, p1Y);
-      primarySlot.model.scale.set(primarySlot.baseScale * p1Z);
+      primarySlot.model.scale.set(p1ScalePx);
 
       // Partner 2 unsummons via silk-vapor FIRST (1.65s -> 2.28s), BEFORE Partner 1 slides across!
       const p2ExitT = smoothstepJS(1.65, 2.28, introClock);
       const p2Dissolve = 1.0 - p2ExitT;
       if (p2Dissolve > 0.01) {
         const introZ2 = (isPortrait ? 1.38 : 2.12) * wD2;
-        const introY2 = H * (0.075 - (secondarySlot.headTopFrac - 0.20) * introZ2);
-        const p2FramedX = isPortrait ? W * 0.72 : W * 0.5 + (0.76 - 0.5) * refW;
+        const introScale2 = secondarySlot.baseScale * introZ2;
+        const introY2 = getSlotModelYForHead(secondarySlot, H * 0.075, introScale2);
+        const p2FramedX = getSlotModelX(secondarySlot, isPortrait ? W * 0.72 : W * 0.5 + (0.76 - 0.5) * refW, introScale2);
         secondarySlot.model.visible = true;
         secondarySlot.model.alpha = 1.0;
         secondarySlot.model.position.set(p2FramedX, introY2);
-        secondarySlot.model.scale.set(secondarySlot.baseScale * introZ2);
+        secondarySlot.model.scale.set(introScale2);
 
         if (p2ExitT > 0.005) {
           if (secondarySlot.model.filters?.length !== 1 || secondarySlot.model.filters[0] !== duoP2ExitFilter) {
@@ -10633,12 +10697,8 @@ function tick(now: number): void {
         const basePZ = (activeMode === 'agency' && isHubView() ? 1.18 : aspectZoomComp) * wideDamp;
         const restScale = activeStageSlot.baseScale * basePZ;
         const baseTopFrac = pAspect > 0.50 ? 0.072 : 0.062;
-        const restX = W * 0.5;
-        const restY = THREE.MathUtils.clamp(
-          H * (baseTopFrac - (activeStageSlot.headTopFrac - 0.20) * basePZ),
-          H * 0.02,
-          H * 0.52
-        );
+        const restX = getSlotModelX(activeStageSlot, W * 0.5, restScale);
+        const restY = getSlotModelYForHead(activeStageSlot, H * baseTopFrac, restScale);
 
         let targetX = restX;
         let targetY = restY;
@@ -10689,19 +10749,19 @@ function tick(now: number): void {
 
         const summonLiftPx = (1.0 - easeOutCubic(Math.min(1, talentSummonClock / 0.45))) * 14;
         curX = THREE.MathUtils.clamp(portraitCamX / Math.max(1, W), 0.15, 0.85);
-        curY = THREE.MathUtils.clamp((portraitCamY + summonLiftPx) / Math.max(1, H), 0.08, 0.65);
+        curY = getSlotVisualCenterYFrac(activeStageSlot, portraitCamY + summonLiftPx, portraitCamScale, H);
         activeStageSlot.model.position.set(portraitCamX, portraitCamY + summonLiftPx);
         activeStageSlot.model.scale.set(portraitCamScale);
       } else {
         const s0Zoom = STAGE_ZOOM[0] * wideDamp;
-        const s0ModelY = H * (0.075 - (activeStageSlot.headTopFrac - 0.20) * s0Zoom);
+        const s0ScalePx = activeStageSlot.baseScale * s0Zoom;
+        const s0ModelY = getSlotModelYForHead(activeStageSlot, H * 0.075, s0ScalePx);
         const s0X = Math.min(0.768, STAGE_X[0] + (1.0 - wideDamp) * 0.16);
 
         const sLaterZoom = sampleStageCurve(STAGE_ZOOM, smoothStage) * heightRatio * (smoothStage < 2.2 ? wideDamp : 1.0);
+        const sLaterScalePx = activeStageSlot.baseScale * sLaterZoom;
         const sLaterFeetY = sampleStageCurve(STAGE_FEET_Y, smoothStage);
-        const rawLaterModelY = H * (sLaterFeetY - (activeStageSlot.feetBotFrac - 0.20) * sLaterZoom);
-        const minLaterModelY = H * (0.068 - (activeStageSlot.headTopFrac - 0.20) * sLaterZoom);
-        const sLaterModelY = Math.max(rawLaterModelY, minLaterModelY);
+        const sLaterModelY = getSlotModelYForFeet(activeStageSlot, H * sLaterFeetY, H * 0.068, sLaterScalePx);
 
         const s0ToLater = smoothstepJS(0.0, 0.92, smoothStage);
         const settledZoom = lerp(s0Zoom, sLaterZoom, s0ToLater);
@@ -10709,20 +10769,17 @@ function tick(now: number): void {
         const settledX = lerp(s0X, sampleStageCurve(STAGE_X, smoothStage), s0ToLater);
 
         const introZoom = 2.65 * wideDamp;
-        const introModelY = H * (0.05 - (activeStageSlot.headTopFrac - 0.20) * introZoom);
+        const introScalePx = activeStageSlot.baseScale * introZoom;
+        const introModelY = getSlotModelYForHead(activeStageSlot, H * 0.05, introScalePx);
 
         curX = lerp(0.62, settledX, settleT);
         const finalZoom = lerp(introZoom, settledZoom, settleT);
-        const finalModelY = THREE.MathUtils.clamp(
-          lerp(introModelY, settledModelY, settleT) - stageVel * H * 0.014,
-          H * 0.05,
-          H * 0.72
-        );
-        curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.16, 0.84);
+        const baseScalePx = activeStageSlot.baseScale * finalZoom;
+        const finalModelY = lerp(introModelY, settledModelY, settleT) - stageVel * H * 0.014;
+        curY = getSlotVisualCenterYFrac(activeStageSlot, finalModelY, baseScalePx, H);
 
         // On ultrawide monitors (>16:9), keep model locked cleanly beside the centered 16:9 stage frame
-        const baseFramedX = W * 0.5 + (curX - 0.5) * refW;
-        const baseScalePx = activeStageSlot.baseScale * finalZoom;
+        const baseFramedX = getSlotModelX(activeStageSlot, W * 0.5 + (curX - 0.5) * refW, baseScalePx);
 
         // Smooth in-place optical expression zoom on Desktop Stage 1 (single main model — never flings off-stage!)
         const deskOnFormExp =

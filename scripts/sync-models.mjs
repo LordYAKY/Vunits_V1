@@ -112,7 +112,26 @@ function findFolderIcon(modelDir) {
   const alt = entries.find(
     (e) => e.isFile() && /^(avatar|thumb|portrait|preview)\.(webp|png|jpe?g)$/i.test(e.name)
   );
-  return alt ? path.join(modelDir, alt.name) : null;
+  if (alt) return path.join(modelDir, alt.name);
+  // Check VTube Studio metadata (*.vtube.json -> FileReferences.Icon)
+  const vtube = entries.find((e) => e.isFile() && /\.vtube\.json$/i.test(e.name));
+  if (vtube) {
+    try {
+      const vt = readJsonSafe(path.join(modelDir, vtube.name));
+      const ic = vt?.FileReferences?.Icon;
+      if (typeof ic === 'string' && ic.trim()) {
+        const icPath = path.join(modelDir, ic.trim());
+        if (fs.existsSync(icPath) && fs.statSync(icPath).isFile()) return icPath;
+      }
+    } catch {
+      // Ignore malformed vtube.json
+    }
+  }
+  // Fallback: single standalone root-level preview image (excluding raw texture atlases)
+  const rootImg = entries.find(
+    (e) => e.isFile() && IMG_EXT_RE.test(e.name) && !/^texture_/i.test(e.name)
+  );
+  return rootImg ? path.join(modelDir, rootImg.name) : null;
 }
 
 function normalizeModel3Paths(modelJson) {
