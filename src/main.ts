@@ -9,8 +9,6 @@ import {
   Filter,
   ImageSource,
   Rectangle,
-  RenderTexture,
-  Sprite,
   Texture,
   Ticker
 } from 'pixi.js';
@@ -183,11 +181,13 @@ modalFxStyle.textContent = `
   }
   #top-left-dock[hidden],
   #top-left-dock #phase-toggle[hidden],
-  #top-left-dock #mode-toggle[hidden] {
+  #top-left-dock #mode-toggle[hidden],
+  #top-left-dock #echo-toggle[hidden] {
     display: none !important;
   }
   #top-left-dock #phase-toggle,
-  #top-left-dock #mode-toggle {
+  #top-left-dock #mode-toggle,
+  #top-left-dock #echo-toggle {
     position: static !important;
     inset: auto !important;
     margin: 0 !important;
@@ -207,7 +207,8 @@ modalFxStyle.textContent = `
     transition: color 0.18s ease;
   }
   #top-left-dock #phase-toggle:hover,
-  #top-left-dock #mode-toggle:hover {
+  #top-left-dock #mode-toggle:hover,
+  #top-left-dock #echo-toggle:hover {
     background: transparent !important;
     border: none !important;
     color: rgba(242, 240, 236, 0.90) !important;
@@ -2487,8 +2488,8 @@ void main() {
   }
 
   float chromaSplit = uAirPressure * 0.0028;
-  // Negative LOD bias (-0.65) keeps small body copy razor-crisp on downscaled canvas textures
-  vec4 tex = texture(uTex, sampleUv, -0.65);
+  // Gentle LOD bias (-0.15) keeps typography sharp while preserving full sub-pixel anti-aliasing
+  vec4 tex = texture(uTex, sampleUv, -0.15);
   if (chromaSplit > 0.0005) {
     vec4 texUp = textureLod(uTex, clamp(sampleUv + vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
     vec4 texDn = textureLod(uTex, clamp(sampleUv - vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
@@ -2600,7 +2601,7 @@ void main() {
   vec3 auraColor = isActiveBtn > 0.5
     ? mix(uAccentA, uAccentB, 0.28 + 0.25 * spiritDrift) * 1.05
     : mix(uAccentA, uAccentB, 0.32) * 1.05;
-  vec3 finalCol = mix(auraColor, textCol, smoothstep(0.05, 0.38, tex.a));
+  vec3 finalCol = mix(auraColor, textCol, smoothstep(0.0, 0.85, tex.a));
   fragColor = vec4(finalCol, totalAlpha * contentFade * softRevealAlpha * smoothstep(0.0, 0.14, uVis));
 }
 `;
@@ -2633,7 +2634,7 @@ void main() {
 }
 `;
 
-// Sculpted 2.5D Architectural Agency Wordmark Shader (Uniform Metallic Extrusion + Porcelain-Titanium Bevel + Studio Light)
+// Sculpted 2.5D Architectural Agency Wordmark Shader (Anti-Aliased 12-Layer Metallic Extrusion + Porcelain-Titanium Bevel)
 const AGENCY_PORTAL_GATE_FRAG = /* glsl */ `
 in vec2 vUv;
 
@@ -2652,67 +2653,151 @@ out vec4 fragColor;
 void main() {
   if (uVis <= 0.005) discard;
 
-  vec4 tex = texture(uTex, vUv, -0.55);
+  // Clean zero-bias trilinear sample preserves 100% of Canvas 2D sub-pixel anti-aliasing (zero jagged staircases!)
+  vec4 tex = texture(uTex, vUv, 0.0);
   float edgePad =
     smoothstep(0.0, 0.015, vUv.x) * (1.0 - smoothstep(0.985, 1.0, vUv.x)) *
     smoothstep(0.0, 0.015, vUv.y) * (1.0 - smoothstep(0.985, 1.0, vUv.y));
-  float a = tex.a * edgePad;
+  float a = clamp(tex.a * edgePad, 0.0, 1.0);
 
-  // Uniform 6-layer 2.5D architectural metallic extrusion + grounded soft shadow underneath each letter
+  // Smooth 12-layer 2.5D architectural metallic extrusion + grounded soft shadow underneath each letter
   float extrudeAlpha = 0.0;
   float extrudeDepth = 0.0;
   float shadowAlpha = 0.0;
-  if (uExtrude > 0.05 && a < 0.96) {
-    float stepY = 0.0044 * uExtrude;
-    for (int i = 1; i <= 6; i++) {
+  if (uExtrude > 0.05 && a < 0.995) {
+    float stepY = 0.0021 * uExtrude;
+    for (int i = 1; i <= 12; i++) {
       float fi = float(i);
-      float sa = textureLod(uTex, clamp(vUv + vec2(0.0, stepY * fi), 0.0, 1.0), 0.0).a * edgePad;
-      if (sa > extrudeAlpha) {
-        extrudeAlpha = sa;
-        extrudeDepth = fi / 6.0;
+      float sa = texture(uTex, clamp(vUv + vec2(0.0, stepY * fi), 0.0, 1.0), 0.0).a * edgePad;
+      float weighted = sa * (1.0 - fi * 0.014);
+      if (weighted > extrudeAlpha) {
+        extrudeAlpha = weighted;
+        extrudeDepth = fi / 12.0;
       }
     }
-    float sh1 = textureLod(uTex, clamp(vUv + vec2(0.0, stepY * 8.5), 0.0, 1.0), 0.0).a;
-    float sh2 = textureLod(uTex, clamp(vUv + vec2(-0.003, stepY * 7.2), 0.0, 1.0), 0.0).a;
-    float sh3 = textureLod(uTex, clamp(vUv + vec2(0.003, stepY * 7.2), 0.0, 1.0), 0.0).a;
-    shadowAlpha = ((sh1 + sh2 + sh3) * 0.333) * edgePad * 0.56;
+    float sh1 = texture(uTex, clamp(vUv + vec2(0.0, stepY * 15.5), 0.0, 1.0), 0.6).a;
+    float sh2 = texture(uTex, clamp(vUv + vec2(-0.0032, stepY * 13.5), 0.0, 1.0), 0.6).a;
+    float sh3 = texture(uTex, clamp(vUv + vec2(0.0032, stepY * 13.5), 0.0, 1.0), 0.6).a;
+    shadowAlpha = ((sh1 + sh2 + sh3) * 0.333) * edgePad * 0.52;
   }
 
-  float totalAlpha = max(a, max(extrudeAlpha * 0.96, shadowAlpha));
-  if (totalAlpha < 0.012) discard;
+  float underAlpha = clamp(max(extrudeAlpha * 0.95, shadowAlpha), 0.0, 1.0);
+  float outAlpha = clamp(a + underAlpha * (1.0 - a), 0.0, 1.0);
+  if (outAlpha < 0.008) discard;
 
-  // Crisp top & left specular bevel catch-light on the porcelain-titanium face
-  float aUp = textureLod(uTex, clamp(vUv + vec2(0.0, 0.0075), 0.0, 1.0), 0.0).a * edgePad;
-  float aLeft = textureLod(uTex, clamp(vUv - vec2(0.0030, 0.0), 0.0, 1.0), 0.0).a * edgePad;
-  float topBevel = clamp((a - aUp) * 1.65, 0.0, 1.0);
-  float sideBevel = clamp((a - aLeft) * 1.25, 0.0, 1.0);
+  // Smooth inner specular bevel catch-light strictly masked by antialiased face alpha
+  float aUp = texture(uTex, clamp(vUv + vec2(0.0, 0.0042), 0.0, 1.0), 0.0).a * edgePad;
+  float aLeft = texture(uTex, clamp(vUv - vec2(0.0020, 0.0), 0.0, 1.0), 0.0).a * edgePad;
+  float topBevel = clamp((a - aUp) * 1.45, 0.0, 1.0) * a;
+  float sideBevel = clamp((a - aLeft) * 1.10, 0.0, 1.0) * a;
 
   vec3 titaniumBase = mix(
-    mix(vec3(0.58, 0.56, 0.66), uAccentA * 0.92, 0.24),
+    mix(vec3(0.60, 0.58, 0.68), uAccentA * 0.92, 0.24),
     vec3(0.99, 0.98, 0.96),
     smoothstep(0.18, 0.86, vUv.y)
   );
   float isLightGlyph = smoothstep(0.68, 0.94, dot(tex.rgb, vec3(0.299, 0.587, 0.114)));
   vec3 faceCol = mix(tex.rgb, titaniumBase, isLightGlyph * 0.88);
 
-  // Broad, confident studio key-light wash sweeping across the sculpted typography
+  // Broad studio key-light wash sweeping across the sculpted typography on slam impact
   float settleEnv = sin(clamp(uImpact, 0.0, 1.0) * 3.14159265);
   float sweepX = mix(-0.28, 1.28, 1.0 - clamp(uImpact, 0.0, 1.0));
   float broadBand = exp(-pow(max(((vUv.x - sweepX) + (vUv.y - 0.5) * 0.22) * 3.8, 1e-4), 2.0)) * settleEnv;
   float ambientSheen = exp(-pow(max((vUv.x - fract(uTime * 0.085)) * 4.8, 1e-4), 2.0)) * 0.14;
 
   vec3 studioSpec = mix(uAccentA, vec3(1.0, 0.98, 0.95), 0.58);
-  faceCol += studioSpec * (broadBand * 0.44 + ambientSheen + (topBevel * 0.44 + sideBevel * 0.22) * (0.34 + settleEnv * 0.85));
+  faceCol += studioSpec * (broadBand * 0.48 + ambientSheen + (topBevel * 0.42 + sideBevel * 0.20) * (0.34 + settleEnv * 0.90));
   faceCol = mix(faceCol, mix(uAccentA, uAccentB, 0.35), clamp(uTrailFactor * 0.65, 0.0, 0.65));
 
-  // Stepped dark titanium -> deep obsidian 2.5D extrusion wall behind the face
-  vec3 extrudeTopCol = mix(vec3(0.28, 0.27, 0.36), uAccentA * 0.42, 0.26);
-  vec3 extrudeBotCol = vec3(0.05, 0.05, 0.09);
-  vec3 extrudeCol = mix(extrudeTopCol, extrudeBotCol, smoothstep(0.10, 0.95, extrudeDepth));
-  vec3 underCol = mix(vec3(0.015, 0.015, 0.028), extrudeCol, smoothstep(0.04, 0.32, extrudeAlpha));
+  // Smooth Porter-Duff compositing: shadow -> dark titanium extrusion -> porcelain-titanium face (zero AA crushing!)
+  vec3 extrudeTopCol = mix(vec3(0.29, 0.28, 0.37), uAccentA * 0.42, 0.24);
+  vec3 extrudeBotCol = vec3(0.055, 0.055, 0.095);
+  vec3 extrudeCol = mix(extrudeTopCol, extrudeBotCol, smoothstep(0.08, 0.96, extrudeDepth));
+  vec3 underCol = mix(vec3(0.015, 0.015, 0.028), extrudeCol, extrudeAlpha);
 
-  vec3 finalCol = mix(underCol, faceCol, smoothstep(0.06, 0.42, a));
-  fragColor = vec4(finalCol, clamp(totalAlpha * uVis, 0.0, 1.0));
+  vec3 finalCol = mix(underCol, faceCol, a);
+  fragColor = vec4(finalCol, clamp(outAlpha * uVis, 0.0, 1.0));
+}
+`;
+
+// Optional Ethereal Agency Backdrop Art-Echo Shader (Desktop Agency Only — Soft Organic Dissolve into Obsidian Silk)
+const AGENCY_ECHO_VERT = /* glsl */ `
+out vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const AGENCY_ECHO_FRAG = /* glsl */ `
+precision highp float;
+in vec2 vUv;
+
+uniform sampler2D uTex;
+uniform float uTime;
+uniform float uOpacity;
+uniform float uSeed;
+uniform vec3 uAccentA;
+uniform vec3 uAccentB;
+
+out vec4 fragColor;
+
+float hash21e(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float noise2e(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21e(i), hash21e(i + vec2(1.0, 0.0)), u.x),
+    mix(hash21e(i + vec2(0.0, 1.0)), hash21e(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float fbmEcho(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise2e(p);
+    p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.02;
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  if (uOpacity <= 0.002) discard;
+
+  vec2 centered = (vUv - 0.5) * 2.0;
+  float r = length(centered * vec2(1.04, 1.0));
+  float mist = fbmEcho(vUv * 3.2 + vec2(uSeed * 2.1, -uTime * 0.06));
+  float mist2 = fbmEcho(vUv * 5.6 - vec2(uTime * 0.04, uSeed * 1.7));
+
+  // Soft silk-drift UV warp so the background impression breathes with the obsidian cloth
+  vec2 driftUv = clamp(vUv + vec2((mist - 0.5) * 0.032, (mist2 - 0.5) * 0.026), 0.01, 0.99);
+  vec4 tex = texture(uTex, driftUv, 0.35);
+
+  // Organic elliptical + cloud feathering so zero rectangular edges ever appear
+  float radialMask = 1.0 - smoothstep(0.24, 0.96, r + (mist - 0.5) * 0.34);
+  float topBotSoft = smoothstep(0.02, 0.24, vUv.y) * (1.0 - smoothstep(0.76, 0.98, vUv.y));
+  float cloudReveal = smoothstep(0.20, 0.84, mist * 0.65 + mist2 * 0.35 + 0.22);
+  float mask = radialMask * topBotSoft * (0.58 + 0.42 * cloudReveal) * tex.a;
+  if (mask <= 0.004) discard;
+
+  // Editorial desaturated silver-porcelain + subtle stage accent duotone grading
+  float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+  vec3 silverGrade = mix(vec3(luma * 0.88), tex.rgb, 0.36);
+  vec3 tintWash = mix(uAccentA, uAccentB, smoothstep(0.15, 0.85, vUv.y));
+  vec3 col = mix(silverGrade, silverGrade * 0.72 + tintWash * (0.28 + luma * 0.35), 0.38);
+  col += tintWash * (1.0 - radialMask) * 0.16;
+
+  float outA = clamp(mask * uOpacity, 0.0, 0.32);
+  fragColor = vec4(col, outA);
 }
 `;
 
@@ -3271,8 +3356,8 @@ function createCrispTex(
 ) {
   // Adaptive supersampling keeps desktop typography razor sharp while cutting mobile canvas RAM/draw cost in half
   const maxDim = Math.max(w, h);
-  const targetSs = isLowPowerDevice ? 1.15 : 1.5;
-  const maxTex = isLowPowerDevice ? 1600 : 2560;
+  const targetSs = isLowPowerDevice ? 1.15 : 1.65;
+  const maxTex = isLowPowerDevice ? 1600 : 3200;
   const ss = forWall ? 1.0 : Math.min(targetSs, maxTex / Math.max(1, maxDim));
   const c = document.createElement('canvas');
   c.width = Math.round(w * ss);
@@ -3503,6 +3588,116 @@ const agencyArchMesh = new THREE.Mesh(agencyArchGeo, agencyArchMat);
 agencyArchMesh.position.set(0, -0.55, -5.2);
 agencyArchMesh.frustumCulled = false;
 agencyArchScene.add(agencyArchMesh);
+
+// Optional Ethereal Agency Art-Echoes Scene (Desktop Agency Only — mathematically stratified outer-margin impressions alongside shaders)
+interface AgencyEchoSlot {
+  mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
+  tex: THREE.Texture | null;
+  loadedUrl: string;
+  baseX: number;
+  baseY: number;
+  baseSize: number;
+  driftPhase: number;
+  fadePhase: number;
+  fadeSpeed: number;
+  parallax: number;
+  rotBase: number;
+}
+const agencyEchoScene = new THREE.Scene();
+const agencyEchoTexLoader = new THREE.TextureLoader();
+const agencyEchoSlots: AgencyEchoSlot[] = [];
+let agencyEchoesEnabled = SITE_CONFIG.agency.ambientArtEchoes !== false;
+let smoothAgencyEchoVis = 0;
+
+function initAgencyEchoSlots(): void {
+  if (isPortrait || agencyEchoSlots.length > 0) return;
+  const GOLDEN = 0.61803398875;
+  const sessionOffset = Math.random();
+  // 4 stratified outer-margin quadrants around the center editorial column (never obscures V:UNIT or body text)
+  const quadrantAnchors: Array<{ xMin: number; xMax: number; yMin: number; yMax: number; size: number; rot: number }> = [
+    { xMin: -0.92, xMax: -0.60, yMin: 0.14, yMax: 0.68, size: 0.64, rot: -0.05 },
+    { xMin: 0.60, xMax: 0.92, yMin: 0.12, yMax: 0.66, size: 0.68, rot: 0.04 },
+    { xMin: -0.90, xMax: -0.56, yMin: -0.74, yMax: -0.22, size: 0.60, rot: 0.045 },
+    { xMin: 0.56, xMax: 0.90, yMin: -0.74, yMax: -0.20, size: 0.62, rot: -0.04 }
+  ];
+
+  for (let i = 0; i < quadrantAnchors.length; i++) {
+    const q = quadrantAnchors[i];
+    const h1 = (sessionOffset + (i + 1) * GOLDEN) % 1;
+    const h2 = (sessionOffset * 1.37 + (i + 1) * 0.7548776662) % 1;
+    const baseX = lerp(q.xMin, q.xMax, h1);
+    const baseY = lerp(q.yMin, q.yMax, h2);
+    const mat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: AGENCY_ECHO_VERT,
+      fragmentShader: AGENCY_ECHO_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uTex: { value: null },
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uSeed: { value: h1 * 12.0 + i * 3.7 },
+        uAccentA: { value: new THREE.Color('#c8c4d4') },
+        uAccentB: { value: new THREE.Color('#c43a3e') }
+      }
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    mesh.visible = false;
+    mesh.position.set(baseX, baseY, 0);
+    agencyEchoScene.add(mesh);
+    agencyEchoSlots.push({
+      mesh,
+      mat,
+      tex: null,
+      loadedUrl: '',
+      baseX,
+      baseY,
+      baseSize: q.size * (0.90 + 0.22 * h2),
+      driftPhase: h1 * Math.PI * 2,
+      fadePhase: (i * 1.57 + h2 * 1.2),
+      fadeSpeed: 0.16 + 0.07 * h1,
+      parallax: 0.035 + 0.025 * h2,
+      rotBase: q.rot * (0.7 + 0.6 * h1)
+    });
+  }
+}
+
+function syncAgencyEchoTextures(): void {
+  if (isPortrait || activeMode !== 'agency') return;
+  initAgencyEchoSlots();
+  const configured = Array.isArray(SITE_CONFIG.agency.ambientArtImages)
+    ? SITE_CONFIG.agency.ambientArtImages.filter((u) => typeof u === 'string' && u.trim().length > 0)
+    : [];
+  const rosterIcons = resolvedTalents
+    .map((t) => encodeAssetPath(t.iconUrl))
+    .filter((u) => u.length > 0);
+  const sources = (configured.length > 0 ? configured.map(encodeAssetPath) : rosterIcons).slice(0, 4);
+  if (sources.length === 0) return;
+
+  for (let i = 0; i < agencyEchoSlots.length; i++) {
+    const slot = agencyEchoSlots[i];
+    const url = sources[i % sources.length];
+    if (!url || slot.loadedUrl === url) continue;
+    slot.loadedUrl = url;
+    agencyEchoTexLoader.load(
+      url,
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = true;
+        if (slot.tex) slot.tex.dispose();
+        slot.tex = tex;
+        slot.mat.uniforms.uTex.value = tex;
+      },
+      undefined,
+      () => undefined
+    );
+  }
+}
 
 // Persistent Background Velvet Smoke Scene (Rendered on #webgl-canvas BEHIND Live2D & UI — zero foreground obstruction!)
 const bgSmokeScene = new THREE.Scene();
@@ -3759,6 +3954,7 @@ interface ModelSlot {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   model: any | null;
   pakCleanup: (() => void) | null;
+  initParamOverrides: Record<string, number>;
   applyOverridesNow: (() => void) | null;
   ensureExpRegion: ((expId: string) => ExpRegion | undefined) | null;
   baseScale: number;
@@ -3784,6 +3980,7 @@ function createModelSlot(): ModelSlot {
     modelUrl: '',
     model: null,
     pakCleanup: null,
+    initParamOverrides: {},
     applyOverridesNow: null,
     ensureExpRegion: null,
     baseScale: 0.25,
@@ -7268,48 +7465,20 @@ const closeupFilter = Filter.from({
 
 let pixiApp: Application | null = null;
 let mainLayer: Container | null = null;
-let closeupLayer: Container | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let cubismModuleRef: any = null;
-let closeupRT: RenderTexture | null = null;
-let closeupSprite: Sprite | null = null;
-let closeupRTW = 0;
-let closeupRTH = 0;
-let closeupRTRes = 0;
 let modelReady = false;
 let currentMouthOpen = 0;
 let liveWindPush = 0;
 let talentSummonClock = 99;
 let loadSessionToken = 0;
 
-function ensureCloseupRT(): RenderTexture {
-  const panelW = Math.max(64, Math.round(window.innerWidth * 0.365));
-  const panelH = Math.max(64, window.innerHeight);
-  const rtRes = Math.min(0.85, 840 / panelH);
-  if (!closeupRT || closeupRTW !== panelW || closeupRTH !== panelH || Math.abs(closeupRTRes - rtRes) > 0.01) {
-    if (closeupRT) {
-      closeupRT.destroy(true);
-      closeupRT = null;
-    }
-    closeupRT = RenderTexture.create({
-      width: panelW,
-      height: panelH,
-      resolution: rtRes,
-      antialias: !isLowPowerDevice
-    });
-    closeupRTW = panelW;
-    closeupRTH = panelH;
-    closeupRTRes = rtRes;
-    if (!closeupSprite) {
-      closeupSprite = new Sprite(closeupRT);
-      closeupSprite.position.set(0, 0);
-      closeupLayer?.addChild(closeupSprite);
-    } else {
-      closeupSprite.texture = closeupRT;
-    }
-  }
-  return closeupRT;
-}
+// Smooth Desktop Stage 1 Expression Zoom Camera (operates directly on the single main model — zero duplicate rig!)
+let deskExpZoomBlend = 0;
+let deskFocusInit = false;
+let deskFocusLX = 0;
+let deskFocusLY = -220;
+let deskFocusSpan = 320;
 
 function parseTalentHeightCm(talent: TalentProfile): number {
   const sp = talent.specs.find((s) => /height/i.test(s.label));
@@ -7487,22 +7656,9 @@ function fitAllLoadedSlots(): void {
   fitSlotScale(secondarySlot);
 }
 
-function unloadCloseupModel(destroyTarget = false): void {
-  if (closeupLayer) closeupLayer.visible = false;
-  if (destroyTarget) {
-    if (closeupSprite) {
-      closeupLayer?.removeChild(closeupSprite);
-      closeupSprite.destroy();
-      closeupSprite = null;
-    }
-    if (closeupRT) {
-      closeupRT.destroy(true);
-      closeupRT = null;
-      closeupRTW = 0;
-      closeupRTH = 0;
-      closeupRTRes = 0;
-    }
-  }
+function unloadCloseupModel(_destroyTarget = false): void {
+  deskExpZoomBlend = 0;
+  deskFocusInit = false;
   closeupVis = 0;
   closeupSummon = 0;
   closeupMorphVeil = 0;
@@ -7531,6 +7687,7 @@ function destroyModelSlot(slot: ModelSlot): void {
     }
     slot.pakCleanup = null;
   }
+  slot.initParamOverrides = {};
   slot.applyOverridesNow = null;
   slot.ensureExpRegion = null;
   slot.talentId = '';
@@ -7559,6 +7716,14 @@ function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boole
     for (const p of params) controlledExpIndices.add(p.idx);
   }
 
+  const initParamTargets: Array<{ idx: number; value: number }> = [];
+  for (const [paramId, paramVal] of Object.entries(slot.initParamOverrides)) {
+    const idx = findParamIdx(paramId);
+    if (idx >= 0 && Number.isFinite(paramVal)) {
+      initParamTargets.push({ idx, value: paramVal });
+    }
+  }
+
   const breathIdx = findParamIdx('ParamBreath');
   const angleXIdx = findParamIdx('ParamAngleX');
   const angleYIdx = findParamIdx('ParamAngleY');
@@ -7578,6 +7743,8 @@ function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boole
     lastOverrideTime = nowMs;
     const t = nowMs * 0.001 + phaseOffset;
     const vals = rawModel.parameters.values;
+
+    for (const ov of initParamTargets) vals[ov.idx] = ov.value;
 
     for (const idx of controlledExpIndices) {
       vals[idx] = restParamValues[idx];
@@ -7868,6 +8035,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   slot.modelUrl = safeUrl;
   slot.model = model;
   slot.pakCleanup = mountedPak ? mountedPak.cleanup : null;
+  slot.initParamOverrides = talent.initParams ? { ...talent.initParams } : {};
   slot.resolvedExpressions = expList;
 
   try {
@@ -8357,6 +8525,7 @@ async function syncModelsFromManifest(): Promise<void> {
       loadedSchedule = [...activeTalent.schedule];
       rebuildAgencyRosterStrip();
       rebuildDuoSwitcher();
+      syncAgencyEchoTextures();
       hubOverviewLayer.redraw();
       hubTalentsInfoLayer.redraw();
       layoutMargins();
@@ -8446,6 +8615,14 @@ async function loadRuntimeSiteData(): Promise<void> {
       (qPhase === 'live' || qPhase === 'predebut')
     ) {
       SITE_CONFIG.phase = qPhase;
+    }
+    const qEchoes = urlParams.get('echoes');
+    if (qEchoes === '0' || qEchoes === 'false') {
+      agencyEchoesEnabled = false;
+    } else if (qEchoes === '1' || qEchoes === 'true') {
+      agencyEchoesEnabled = true;
+    } else {
+      agencyEchoesEnabled = SITE_CONFIG.agency.ambientArtEchoes !== false;
     }
 
     activeMode = SITE_CONFIG.mode;
@@ -8545,17 +8722,11 @@ async function bootLive2D(): Promise<void> {
     Ticker.shared.maxFPS = isLowPowerDevice ? 60 : 100;
   }
 
-  closeupLayer = new Container();
-  closeupLayer.visible = false;
-  closeupLayer.filters = [closeupFilter];
-  closeupLayer.filterArea = new Rectangle(0, 0, Math.max(64, Math.round(window.innerWidth * 0.365)), window.innerHeight);
-
   mainLayer = new Container();
   // On live phones, bypass offscreen FBO filter so Live2D renders natively at full 60fps with zero Adreno edge seams
   mainLayer.filters = isPortrait && activePhase === 'live' ? [] : [showcaseFilter];
   mainLayer.filterArea = new Rectangle(0, 0, window.innerWidth, window.innerHeight);
 
-  pixiApp.stage.addChild(closeupLayer);
   pixiApp.stage.addChild(mainLayer);
 
   extensions.add(cubismPkg.Live2DPlugin);
@@ -8639,7 +8810,11 @@ async function bootLive2D(): Promise<void> {
   if (!isPortrait) {
     renderer.compile(bgSmokeScene, bgSmokeCam);
     if (activeMode === 'duo') renderer.compile(duoSplineScene, orthoCam);
-    if (activeMode === 'agency') renderer.compile(agencyArchScene, agencyArchCam);
+    if (activeMode === 'agency') {
+      renderer.compile(agencyArchScene, agencyArchCam);
+      syncAgencyEchoTextures();
+      renderer.compile(agencyEchoScene, orthoCam);
+    }
     const fx = ensureFxRenderer();
     fx.compile(uiScene, uiCam);
     fx.compile(fxScene, fxCam);
@@ -8983,6 +9158,11 @@ if (SITE_CONFIG.showModePreviewToggle) {
   topLeftDock.appendChild(modeToggleBtn);
 }
 
+const echoToggleBtn = document.createElement('button');
+echoToggleBtn.id = 'echo-toggle';
+echoToggleBtn.type = 'button';
+topLeftDock.appendChild(echoToggleBtn);
+
 const creatorNotch = document.createElement('div');
 creatorNotch.id = 'creator-notch';
 creatorNotch.innerHTML = `<a class="cn-inline" href="${SITE_CONFIG.creator.commissionUrl || SITE_CONFIG.creator.portfolioUrl}" target="_blank" rel="noopener noreferrer"><span class="cm-prefix">${SITE_CONFIG.creator.creditPrefix}</span><span class="cm-first">${SITE_CONFIG.creator.nameFirst}</span><span class="cm-last">${SITE_CONFIG.creator.nameLast}</span><span class="cn-cta-label">${SITE_CONFIG.creator.commissionLabel}</span></a><span class="cn-demo-note">Live demo preview &nbsp;&nbsp; All Live2D model rights belong to their original owners</span>`;
@@ -8994,6 +9174,8 @@ function syncDockLabels(): void {
   }
   const modeLabel = activeMode === 'solo' ? 'Solo' : activeMode === 'duo' ? 'Duo' : 'Agency';
   modeToggleBtn.textContent = `Mode: ${modeLabel}`;
+  echoToggleBtn.textContent = `Backdrop Art: ${agencyEchoesEnabled ? 'On' : 'Off'}`;
+  echoToggleBtn.hidden = isPortrait || activeMode !== 'agency';
 }
 
 function syncPhaseUI(): void {
@@ -9040,7 +9222,13 @@ modeToggleBtn.addEventListener('click', () => {
   reloadWithPreviewState(nextMode, activePhase);
 });
 
-topLeftDock.hidden = !SITE_CONFIG.showPhasePreviewToggle && !SITE_CONFIG.showModePreviewToggle;
+echoToggleBtn.addEventListener('click', () => {
+  agencyEchoesEnabled = !agencyEchoesEnabled;
+  if (agencyEchoesEnabled) syncAgencyEchoTextures();
+  syncDockLabels();
+});
+
+topLeftDock.hidden = !SITE_CONFIG.showPhasePreviewToggle && !SITE_CONFIG.showModePreviewToggle && (isPortrait || activeMode !== 'agency');
 creatorNotch.hidden = SITE_CONFIG.creator.showCreatorNotch === false;
 syncDockLabels();
 
@@ -9470,18 +9658,7 @@ window.addEventListener('resize', () => {
   if (mainLayer) {
     mainLayer.filterArea = new Rectangle(0, 0, w, h);
   }
-  if (closeupLayer) {
-    closeupLayer.filterArea = new Rectangle(0, 0, Math.max(64, Math.round(w * 0.365)), h);
-  }
-  closeupFilter.resolution = Math.min(0.85, 840 / Math.max(1, h));
-  const cfuTex = closeupFilter.resources.closeupUniforms.uniforms as {
-    uViewport: Float32Array;
-    uTexelSize: Float32Array;
-  };
-  cfuTex.uViewport[0] = w * dpr;
-  cfuTex.uViewport[1] = h * dpr;
-  cfuTex.uTexelSize[0] = 1 / Math.max(1, w * 0.365);
-  cfuTex.uTexelSize[1] = 1 / Math.max(1, h);
+  syncDockLabels();
   const cu = showcaseFilter.resources.charUniforms.uniforms as {
     uViewport: Float32Array;
     uTexelSize: Float32Array;
@@ -9566,8 +9743,6 @@ function tick(now: number): void {
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
   elapsed += dt;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let closeupPendingCapture: { model: any; zoomScale: number; posX: number; posY: number } | null = null;
 
   if (modelReady) {
     introClock += dt;
@@ -9641,12 +9816,12 @@ function tick(now: number): void {
     }
   }
 
-  const openingSmokeVeil = 1.0 - easeInOutCubic(introClock / (isHubView() ? 2.35 : 2.20));
+  const openingSmokeVeil = 1.0 - easeInOutCubic(introClock / (isHubView() ? 1.12 : 2.20));
   const introSummon = easeOutCubic(introClock / 1.35);
   const swapSummon = easeOutCubic(talentSummonClock / 0.95);
   const summonProgress = Math.min(introSummon, swapSummon, duoSwapDissolve, agencySwapDissolve);
 
-  // In DUO mode, Partner 2 unsummons cleanly into silk-vapor FIRST (1.65s..2.28s) BEFORE Partner 1 & text glide (2.25s..3.55s)
+  // In DUO mode, Partner 2 unsummons cleanly into silk-vapor FIRST (1.65s..2.28s) BEFORE Partner 1 & text glide (2.28s..3.63s)
   const isDuoMode = activeMode === 'duo' && !isHubView();
   const morphStart = isDuoMode ? 2.28 : 2.15;
   const glyphAppear = easeOutCubic((introClock - 0.15) / 0.70);
@@ -9654,25 +9829,25 @@ function tick(now: number): void {
   const settleT = easeInOutCubic((introClock - morphStart) / 1.35);
   const introLabelVis = glyphAppear * (1.0 - easeOutCubic((introClock - (morphStart - 0.12)) / 0.50));
 
-  // Refined Executive Agency Intro (~2.65s):
-  // 0.00..0.46 (~1.25s): Calm bold presentation of LUNARIS PRODUCTION + Subtitles in soft studio light
-  // 0.42..0.56: Intro subtitles dissolve cleanly
-  // 0.48..0.84: Sole wordmark glides smoothly & weightlessly into Stage 0 header seat (zero wobble, zero smear!)
-  // 0.78..1.00: Whisper-soft champagne hairline sweep + clean top-down OVERVIEW bloom
-  const agencyIntroPhase = Math.min(1.0, Math.max(0.0, (introClock - 0.05) / 2.65));
+  // Snappy Heavy-Gravity Agency Monolith Intro (~1.28s total — pure wordmark drop & slam, zero intro subtitle clutter!):
+  // 0.00..0.42 (~0.54s): Heavy gravitational free-fall straight into Stage 0 header seat
+  // 0.42..1.00: Cast-iron slam recoil + studio impact wash + immediate OVERVIEW bloom
+  const agencyIntroPhase = Math.min(1.0, Math.max(0.0, (introClock - 0.04) / 1.28));
+  const agencyDropFrac = 0.42;
   const agencyInStage0 = 1.0 - smoothstepJS(0.0, 0.40, smoothStage);
+  const agencyAfterSlam = Math.max(0.0, (agencyIntroPhase - agencyDropFrac) / (1.0 - agencyDropFrac));
   const agencyPortalWarp = isHubView()
-    ? smoothstepJS(0.05, 0.30, agencyIntroPhase) *
-      (1.0 - smoothstepJS(0.72, 0.98, agencyIntroPhase)) *
+    ? smoothstepJS(0.04, 0.22, agencyIntroPhase) *
+      (1.0 - smoothstepJS(agencyDropFrac - 0.02, agencyDropFrac + 0.14, agencyIntroPhase)) *
       agencyInStage0
     : 0;
   const agencyImpactHit = isHubView()
-    ? smoothstepJS(0.76, 0.84, agencyIntroPhase) *
-      (1.0 - smoothstepJS(0.84, 0.995, agencyIntroPhase)) *
+    ? smoothstepJS(agencyDropFrac - 0.03, agencyDropFrac + 0.015, agencyIntroPhase) *
+      Math.exp(-agencyAfterSlam * 4.4) *
       agencyInStage0
     : 0;
   const s0MetaAppear = isHubView()
-    ? easeOutCubic((introClock - 2.05) / 0.72)
+    ? easeOutCubic((introClock - 0.56) / 0.52)
     : easeOutCubic((introClock - (isDuoMode ? 2.75 : 2.55)) / 0.85);
 
   if (s0MetaAppear > 0.25 && !dockShown) {
@@ -9841,7 +10016,11 @@ function tick(now: number): void {
   }
 
   const camWorldY = -smoothStage * SECTION_STEP_Y;
-  uiCam.position.y = camWorldY;
+  const slamCamThud =
+    !isPortrait && isHubView() && agencyIntroPhase >= agencyDropFrac && agencyIntroPhase < 0.98
+      ? -Math.sin(agencyAfterSlam * 42.0) * Math.exp(-agencyAfterSlam * 11.5) * 0.055 * agencyInStage0
+      : 0;
+  uiCam.position.y = camWorldY + slamCamThud;
   uiCam.rotation.x = isPortrait ? 0 : THREE.MathUtils.clamp(-stageVel * 0.025, -0.08, 0.08);
   const targetFov = isPortrait ? BASE_FOV : BASE_FOV + airPressure * 4.2;
   if (Math.abs(uiCam.fov - targetFov) > 0.01) {
@@ -9922,13 +10101,15 @@ function tick(now: number): void {
 
     const H = window.innerHeight;
     const W = window.innerWidth;
-    const inDuoTwinIntro = activeMode === 'duo' && introClock < 3.68 && Boolean(primarySlot.model && secondarySlot.model);
+    const refW = Math.min(W, H * 1.88);
+    // Exact boundary at morphStart + 1.35 (3.63s) where settleT === 1.0 so the handoff is bit-for-bit continuous!
+    const inDuoTwinIntro = activeMode === 'duo' && introClock < morphStart + 1.35 && Boolean(primarySlot.model && secondarySlot.model);
 
     if (inDuoTwinIntro && primarySlot.model && secondarySlot.model) {
       // Symmetrical Twin-Flank DUO Intro:
       // 0.00..1.65s: Partner 1 (left) & Partner 2 (right) flank the centered title
       // 1.65..2.28s: Partner 2 cleanly silk-vapor UNSUMMONS first (disabling 2nd Cubism model before motion!)
-      // 2.28..3.63s: Partner 1 glides smoothly into her exact Stage 0 seat with zero dual-model lag
+      // 2.28..3.63s: Partner 1 glides smoothly into her EXACT framed Stage 0 seat (zero snap on any aspect ratio!)
       const wD1 = primarySlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / primarySlot.widthAspect) : 1.0;
       const wD2 = secondarySlot.widthAspect > 1.02 ? Math.max(0.82, 1.02 / secondarySlot.widthAspect) : 1.0;
 
@@ -9939,12 +10120,14 @@ function tick(now: number): void {
       const introZ1 = (isPortrait ? 1.38 : 2.12) * wD1;
       const introY1 = H * ((isPortrait ? 0.075 : 0.075) - (primarySlot.headTopFrac - 0.20) * introZ1);
       const p1X = lerp(isPortrait ? 0.28 : 0.24, s0X1, settleT);
-      const p1Y = lerp(introY1, s0Y1, settleT);
+      const p1RawY = lerp(introY1, s0Y1, settleT);
+      const p1Y = isPortrait ? p1RawY : THREE.MathUtils.clamp(p1RawY, H * 0.05, H * 0.72);
       const p1Z = lerp(introZ1, s0Zoom1, settleT);
+      const p1FramedX = isPortrait ? W * p1X : W * 0.5 + (p1X - 0.5) * refW;
 
       primarySlot.model.visible = true;
       primarySlot.model.alpha = 1.0;
-      primarySlot.model.position.set(W * p1X, p1Y);
+      primarySlot.model.position.set(p1FramedX, p1Y);
       primarySlot.model.scale.set(primarySlot.baseScale * p1Z);
 
       // Partner 2 unsummons via silk-vapor FIRST (1.65s -> 2.28s), BEFORE Partner 1 slides across!
@@ -9953,9 +10136,10 @@ function tick(now: number): void {
       if (p2Dissolve > 0.01) {
         const introZ2 = (isPortrait ? 1.38 : 2.12) * wD2;
         const introY2 = H * (0.075 - (secondarySlot.headTopFrac - 0.20) * introZ2);
+        const p2FramedX = isPortrait ? W * 0.72 : W * 0.5 + (0.76 - 0.5) * refW;
         secondarySlot.model.visible = true;
         secondarySlot.model.alpha = 1.0;
-        secondarySlot.model.position.set(W * (isPortrait ? 0.72 : 0.76), introY2);
+        secondarySlot.model.position.set(p2FramedX, introY2);
         secondarySlot.model.scale.set(secondarySlot.baseScale * introZ2);
 
         if (p2ExitT > 0.005) {
@@ -10100,10 +10284,73 @@ function tick(now: number): void {
         curY = THREE.MathUtils.clamp(finalModelY / Math.max(1, H), 0.16, 0.84);
 
         // On ultrawide monitors (>16:9), keep model locked cleanly beside the centered 16:9 stage frame
-        const refW = Math.min(W, H * 1.88);
-        const framedX = W * 0.5 + (curX - 0.5) * refW;
-        activeStageSlot.model.position.set(framedX, finalModelY);
-        activeStageSlot.model.scale.set(activeStageSlot.baseScale * finalZoom);
+        const baseFramedX = W * 0.5 + (curX - 0.5) * refW;
+        const baseScalePx = activeStageSlot.baseScale * finalZoom;
+
+        // Smooth in-place optical expression zoom on Desktop Stage 1 (single main model — never flings off-stage!)
+        const deskOnFormExp =
+          !isHubView() &&
+          targetStage === 1 &&
+          activePhase === 'live' &&
+          activeStageSlot.activeExpSet.size > 0 &&
+          Math.abs(smoothStage - 1.0) < 0.38;
+        deskExpZoomBlend +=
+          ((deskOnFormExp ? 1.0 : 0.0) - deskExpZoomBlend) *
+          (1 - Math.exp(-dt * (deskOnFormExp ? 5.2 : 6.8)));
+
+        if (deskOnFormExp) {
+          let targetId = activeStageSlot.lastToggledExpId;
+          if (!targetId || !activeStageSlot.activeExpSet.has(targetId)) {
+            for (const id of activeStageSlot.activeExpSet) targetId = id;
+          }
+          if (targetId && !activeStageSlot.expRegionMap.has(targetId)) {
+            activeStageSlot.ensureExpRegion?.(targetId);
+          }
+          const reg = activeStageSlot.expRegionMap.get(targetId) ?? {
+            lx0: -220,
+            ly0: -340,
+            lx1: 220,
+            ly1: 60,
+            cxLocal: 0,
+            cyLocal: -220,
+            spanLocal: 320,
+            area: 440 * 400
+          };
+          if (!deskFocusInit || deskExpZoomBlend < 0.02) {
+            deskFocusLX = reg.cxLocal;
+            deskFocusLY = reg.cyLocal;
+            deskFocusSpan = reg.spanLocal;
+            deskFocusInit = true;
+          } else {
+            const fd = 1 - Math.exp(-dt * 6.0);
+            deskFocusLX += (reg.cxLocal - deskFocusLX) * fd;
+            deskFocusLY += (reg.cyLocal - deskFocusLY) * fd;
+            deskFocusSpan += (reg.spanLocal - deskFocusSpan) * fd;
+          }
+        }
+
+        if (deskExpZoomBlend > 0.002) {
+          const targetZoomFactor = THREE.MathUtils.clamp((H * 0.45) / Math.max(250, deskFocusSpan), 1.52, 2.30);
+          const targetZoomScale = activeStageSlot.baseScale * targetZoomFactor;
+          const blendedScale = Math.exp(
+            lerp(Math.log(Math.max(1e-5, baseScalePx)), Math.log(Math.max(1e-5, targetZoomScale)), deskExpZoomBlend)
+          );
+          // Stay right in her Stage 1 left-side showcase slot (STAGE_X[1] = 0.44) while zooming into the active region
+          const focalScreenX = W * 0.5 + (STAGE_X[1] - 0.5) * refW;
+          const focalScreenY = H * 0.46;
+          const zoomAnchorX = focalScreenX - deskFocusLX * blendedScale;
+          const zoomAnchorY = focalScreenY - deskFocusLY * blendedScale;
+          const posX = lerp(baseFramedX, zoomAnchorX, deskExpZoomBlend);
+          const posY = lerp(finalModelY, zoomAnchorY, deskExpZoomBlend);
+          activeStageSlot.model.position.set(posX, posY);
+          activeStageSlot.model.scale.set(blendedScale);
+          curX = THREE.MathUtils.clamp(posX / Math.max(1, W), 0.15, 0.85);
+          curY = THREE.MathUtils.clamp(posY / Math.max(1, H), 0.12, 0.86);
+        } else {
+          deskFocusInit = false;
+          activeStageSlot.model.position.set(baseFramedX, finalModelY);
+          activeStageSlot.model.scale.set(baseScalePx);
+        }
       }
     }
   }
@@ -10287,6 +10534,46 @@ function tick(now: number): void {
       agencyArchCam.position.x = Math.sin(elapsed * 0.12 + smoothStage * 0.85) * 0.45 + smoothArchFX * 0.08;
       agencyArchCam.position.y = 2.25 - smoothStage * 0.06 + Math.cos(elapsed * 0.10) * 0.08;
       agencyArchCam.lookAt(smoothArchFX * 0.10, 0.04, -4.5);
+
+      // Update Optional Ethereal Agency Backdrop Art-Echoes (Desktop Agency Only — leaves existing shaders untouched!)
+      const echoTargetVis =
+        agencyEchoesEnabled && agencyEchoSlots.length > 0
+          ? s0MetaAppear * (isHubView() ? lerp(1.0, 0.28, hubStageVis[1]) : 0.22)
+          : 0.0;
+      smoothAgencyEchoVis += (echoTargetVis - smoothAgencyEchoVis) * (1 - Math.exp(-dt * 3.0));
+      if (smoothAgencyEchoVis > 0.004) {
+        const aspectNow = window.innerWidth / Math.max(1, window.innerHeight);
+        const stageScrollDrift = (smoothStage - 1.5) * 0.08;
+        for (let i = 0; i < agencyEchoSlots.length; i++) {
+          const sl = agencyEchoSlots[i];
+          if (!sl.tex) {
+            sl.mesh.visible = false;
+            continue;
+          }
+          // Independent slow breathing crossfade so 2-4 ethereal impressions softly emerge & dissolve
+          const breathe = 0.36 + 0.64 * smoothstepJS(-0.65, 0.75, Math.sin(elapsed * sl.fadeSpeed + sl.fadePhase));
+          const op = smoothAgencyEchoVis * breathe * 0.165;
+          sl.mesh.visible = op > 0.003;
+          if (!sl.mesh.visible) continue;
+
+          const dx = Math.sin(elapsed * 0.14 + sl.driftPhase) * 0.032 - wallPtr.x * sl.parallax;
+          const dy = Math.cos(elapsed * 0.11 + sl.driftPhase * 1.3) * 0.028 + wallPtr.y * sl.parallax - stageScrollDrift * (i % 2 === 0 ? 1 : -1);
+          const scY = sl.baseSize * (1.0 + 0.035 * Math.sin(elapsed * 0.18 + sl.fadePhase));
+          const scX = scY / Math.max(0.7, aspectNow);
+          sl.mesh.position.set(sl.baseX + dx, sl.baseY + dy, 0);
+          sl.mesh.scale.set(scX, scY, 1);
+          sl.mesh.rotation.z = sl.rotBase + Math.sin(elapsed * 0.09 + sl.driftPhase) * 0.018;
+          sl.mat.uniforms.uTime.value = elapsed;
+          sl.mat.uniforms.uOpacity.value = op;
+          (sl.mat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+          (sl.mat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+        }
+      } else {
+        for (const sl of agencyEchoSlots) sl.mesh.visible = false;
+      }
+    } else {
+      smoothAgencyEchoVis = 0;
+      for (const sl of agencyEchoSlots) sl.mesh.visible = false;
     }
 
     // Update Infinite-Resolution Calligraphic Silk-Drapery Field for DUO (Desktop only)
@@ -10314,37 +10601,44 @@ function tick(now: number): void {
       const baseTitleH = (hubFullHNow / 1140) * 620;
       const landingY = hubOverviewMesh.position.y + hubFullHNow * (0.5 - 184 / 1140);
 
-      // 1) Bold Readable Opening Subtitles: hold cleanly with the wordmark, then dissolve softly
-      const introRunning = agencyIntroPhase < 0.999 && smoothStage < 0.35;
-      const subDriftZ = lerp(0.18, 0.28, smoothstepJS(0.0, 0.48, agencyIntroPhase));
-      const subVis = introRunning
-        ? smoothstepJS(0.04, 0.20, agencyIntroPhase) * (1.0 - smoothstepJS(0.42, 0.56, agencyIntroPhase))
-        : 0;
-      const subScale = baseTitleH * 1.12;
-      agencyIntroSubMesh.visible = subVis > 0.005;
-      agencyIntroSubMesh.position.set(0, 0, subDriftZ);
-      agencyIntroSubMesh.scale.set(subScale, subScale, 1);
-      agencyIntroSubMat.uniforms.uVis.value = subVis;
-      agencyIntroSubMat.uniforms.uGlow.value = 0.12;
-      agencyIntroSubMat.uniforms.uImpact.value = 0;
-      agencyIntroSubMat.uniforms.uTime.value = elapsed;
-      (agencyIntroSubMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
-      (agencyIntroSubMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
+      // 1) Intro subtitles permanently suppressed — opening belongs purely to the sculpted Agency monolith
+      agencyIntroSubMesh.visible = false;
 
-      // 2) Architectural Wordmark Glide: Holds composed at center -> glides smoothly into permanent Stage 0 header seat
-      const glide = easeInOutCubic(Math.max(0, Math.min(1, (agencyIntroPhase - 0.48) / 0.34)));
-      const heroZ = lerp(lerp(0.18, 0.28, smoothstepJS(0.0, 0.48, agencyIntroPhase)), 0.0, glide);
-      const heroY = lerp(0.0, landingY, glide);
-      const heroSc = baseTitleH * lerp(1.10, 1.0, glide);
+      // 2) Heavy-Gravity Monolith Drop & Steel Slam into permanent Stage 0 header seat
+      const dropP = Math.max(0, Math.min(1, agencyIntroPhase / agencyDropFrac));
+      const gravFall = dropP * dropP * (0.30 + 0.70 * dropP);
+      const dropVel = dropP < 1 ? dropP * (0.60 + 2.10 * dropP) : 0;
+      const slamRecoilY =
+        agencyIntroPhase >= agencyDropFrac
+          ? -Math.sin(agencyAfterSlam * Math.PI * 2.2) * Math.exp(-agencyAfterSlam * 8.5) * (baseTitleH * 0.058)
+          : 0;
+      const slamSquash =
+        agencyIntroPhase >= agencyDropFrac
+          ? Math.sin(agencyAfterSlam * Math.PI * 1.45) * Math.exp(-agencyAfterSlam * 13.5)
+          : 0;
+
+      const heroY =
+        agencyIntroPhase < agencyDropFrac
+          ? landingY + halfHNow * 1.48 * (1.0 - gravFall)
+          : landingY + slamRecoilY;
+      const heroZ = agencyIntroPhase < agencyDropFrac ? 0.30 * (1.0 - gravFall) : 0.0;
+      const heroScX =
+        agencyIntroPhase < agencyDropFrac
+          ? baseTitleH * (1.16 - 0.16 * gravFall)
+          : baseTitleH * (1.0 + 0.052 * slamSquash);
+      const heroScY =
+        agencyIntroPhase < agencyDropFrac
+          ? baseTitleH * (1.16 - 0.16 * gravFall) * (1.0 + 0.075 * dropP * dropP)
+          : baseTitleH * (1.0 - 0.062 * slamSquash);
       const heroPose = { x: 0, y: heroY, z: heroZ };
 
       const stage0TitleVis = Math.pow(Math.max(0, 1.0 - Math.abs(smoothStage) * 1.25), 1.15);
-      const heroVis = smoothstepJS(0.04, 0.20, agencyIntroPhase) * stage0TitleVis;
+      const heroVis = smoothstepJS(0.01, 0.09, agencyIntroPhase) * stage0TitleVis;
 
       agencyHeroTitleMesh.visible = heroVis > 0.005;
       agencyHeroTitleMesh.position.set(0, heroY, heroZ);
       agencyHeroTitleMesh.rotation.set(0, 0, 0);
-      agencyHeroTitleMesh.scale.set(heroSc, heroSc, 1);
+      agencyHeroTitleMesh.scale.set(heroScX, heroScY, 1);
       agencyHeroTitleMat.uniforms.uVis.value = heroVis;
       agencyHeroTitleMat.uniforms.uGlow.value = 0.15;
       agencyHeroTitleMat.uniforms.uImpact.value = agencyImpactHit;
@@ -10353,8 +10647,24 @@ function tick(now: number): void {
       (agencyHeroTitleMat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
       (agencyHeroTitleMat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
 
+      // Tight vertical motion-streak afterimages ONLY during the high-velocity gravity drop (vanish cleanly on slam!)
+      const dropStreakVis =
+        agencyIntroPhase > 0.08 && agencyIntroPhase < agencyDropFrac + 0.02
+          ? smoothstepJS(0.08, 0.22, agencyIntroPhase) *
+            (1.0 - smoothstepJS(agencyDropFrac - 0.02, agencyDropFrac + 0.02, agencyIntroPhase)) *
+            stage0TitleVis
+          : 0;
       for (const tr of agencyTitleTrails) {
-        tr.mesh.visible = false;
+        const tVis = dropStreakVis * (1.0 - tr.trailFactor * 0.72) * 0.24;
+        tr.mesh.visible = tVis > 0.004;
+        if (!tr.mesh.visible) continue;
+        tr.mesh.position.set(0, heroY + tr.trailFactor * halfHNow * 0.16 * Math.min(1.5, dropVel), heroZ - tr.trailFactor * 0.04);
+        tr.mesh.scale.set(heroScX, heroScY, 1);
+        tr.mat.uniforms.uVis.value = tVis;
+        tr.mat.uniforms.uImpact.value = 0;
+        tr.mat.uniforms.uTime.value = elapsed;
+        (tr.mat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
+        (tr.mat.uniforms.uAccentB.value as THREE.Color).copy(curAccentB);
       }
 
       const showAgencyFx = agencyPortalWarp > 0.004 || agencyImpactHit > 0.004;
@@ -10455,90 +10765,6 @@ function tick(now: number): void {
       (isRightVideo ? -0.13 : 0.13) + wallPtr.x * 0.045,
       0
     );
-
-    // Single-Rig Live2D Closeup Render (Desktop/Landscape only — reuses formSlot.model via RenderTexture, zero duplicate .moc3!)
-    const formSlot = getActiveFormSlot();
-    const currentSlot = formSlot;
-    const onFormStage = !isHubView() && targetStage === 1 && activePhase === 'live';
-    const hasActiveExp = onFormStage && formSlot.activeExpSet.size > 0;
-    const targetCloseupVis = hasActiveExp ? Math.max(0.0, Math.min(1.0, stageVis[0])) : 0;
-    const visRate = hasActiveExp ? 7.0 : 18.0;
-    closeupVis += (targetCloseupVis - closeupVis) * (1 - Math.exp(-dt * visRate));
-
-    if (hasActiveExp) {
-      closeupSummon = Math.min(1.0, closeupSummon + dt * 1.15);
-    } else {
-      closeupSummon = Math.max(0.0, closeupSummon - dt * 4.5);
-    }
-
-    if (formSlot.model && modelReady) {
-      const cfu = closeupFilter.resources.closeupUniforms.uniforms as {
-        uTime: number;
-        uAlpha: number;
-        uSummon: number;
-        uMorphVeil: number;
-        uCancelWave: number;
-        uRimColor: Float32Array;
-        uAccentB: Float32Array;
-      };
-      cfu.uTime = elapsed;
-      cfu.uAlpha = closeupVis;
-      cfu.uSummon = easeOutCubic(closeupSummon);
-      cfu.uMorphVeil = closeupMorphVeil;
-      cfu.uCancelWave = closeupCancelWave;
-      cfu.uRimColor[0] = curAccentA.r;
-      cfu.uRimColor[1] = curAccentA.g;
-      cfu.uRimColor[2] = curAccentA.b;
-      cfu.uAccentB[0] = curAccentB.r;
-      cfu.uAccentB[1] = curAccentB.g;
-      cfu.uAccentB[2] = curAccentB.b;
-
-      if (closeupVis > 0.02 && closeupSummon > 0.01) {
-        const targetId = currentSlot.expRegionMap.has(currentSlot.lastToggledExpId)
-          ? currentSlot.lastToggledExpId
-          : [...currentSlot.activeExpSet][currentSlot.activeExpSet.size - 1];
-        const reg = currentSlot.expRegionMap.get(targetId) ?? {
-          lx0: -220,
-          ly0: -340,
-          lx1: 220,
-          ly1: 60,
-          cxLocal: 0,
-          cyLocal: -220,
-          spanLocal: 320,
-          area: 440 * 400
-        };
-
-        if (!previewFocusInitialized) {
-          smoothFocusLX = reg.cxLocal;
-          smoothFocusLY = reg.cyLocal;
-          smoothFocusSpan = reg.spanLocal;
-          previewFocusInitialized = true;
-        } else {
-          const damp = 1 - Math.exp(-dt * 6.0);
-          smoothFocusLX += (reg.cxLocal - smoothFocusLX) * damp;
-          smoothFocusLY += (reg.cyLocal - smoothFocusLY) * damp;
-          smoothFocusSpan += (reg.spanLocal - smoothFocusSpan) * damp;
-        }
-
-        const refStageW = Math.min(window.innerWidth, window.innerHeight * 1.85);
-        const targetScreenX = window.innerWidth * 0.5 - refStageW * 0.325;
-        const targetScreenY = window.innerHeight * 0.50;
-        const zoomScale = Math.min(
-          formSlot.baseScale * 3.05,
-          Math.max(formSlot.baseScale * 1.72, (refStageW * 0.285) / Math.max(230, smoothFocusSpan))
-        );
-
-        closeupPendingCapture = {
-          model: formSlot.model,
-          zoomScale,
-          posX: targetScreenX - smoothFocusLX * zoomScale,
-          posY: targetScreenY - smoothFocusLY * zoomScale
-        };
-      } else {
-        if (closeupLayer) closeupLayer.visible = false;
-        previewFocusInitialized = false;
-      }
-    }
 
     if (!isHubView()) {
       agencyFxMesh.visible = false;
@@ -10781,6 +11007,10 @@ function tick(now: number): void {
     renderer.clearDepth();
     renderer.render(agencyArchScene, agencyArchCam);
   }
+  if (!isPortrait && smoothAgencyEchoVis > 0.004) {
+    renderer.clearDepth();
+    renderer.render(agencyEchoScene, orthoCam);
+  }
 
   if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
     // On phones, lock-step Cubism physics & expressions synchronously inside tick() right before pixiApp.render()!
@@ -10820,38 +11050,6 @@ function tick(now: number): void {
           mainLayer.filterArea.height = vh;
         }
       }
-    }
-    if (!isPortrait && closeupPendingCapture && closeupLayer) {
-      const rt = ensureCloseupRT();
-      const m = closeupPendingCapture.model;
-      const prevX = m.x;
-      const prevY = m.y;
-      const prevSX = m.scale.x;
-      const prevSY = m.scale.y;
-      const prevAlpha = m.alpha;
-      const prevVis = m.visible;
-      const prevFilters = m.filters;
-
-      m.scale.set(closeupPendingCapture.zoomScale);
-      m.position.set(closeupPendingCapture.posX, closeupPendingCapture.posY);
-      m.alpha = 1;
-      m.visible = true;
-      m.filters = [];
-      pixiApp.renderer.render({
-        container: m,
-        target: rt,
-        clear: true,
-        clearColor: [0, 0, 0, 0]
-      });
-
-      m.scale.set(prevSX, prevSY);
-      m.position.set(prevX, prevY);
-      m.alpha = prevAlpha;
-      m.visible = prevVis;
-      m.filters = prevFilters;
-      closeupLayer.visible = true;
-    } else if (closeupLayer) {
-      closeupLayer.visible = false;
     }
     pixiApp.render();
   }

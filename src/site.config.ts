@@ -95,6 +95,7 @@ export interface TalentProfile {
     voiceCues: VoiceCue[];
   };
   expressions: ExpressionOverride[];
+  initParams?: Record<string, number>;
   schedule: ScheduleItem[];
   credits: Array<{ role: string; creator: string }>;
   links: Array<{ id: string; label: string; url: string }>;
@@ -185,6 +186,8 @@ export interface SiteConfig {
       videoUrl: string;
     };
     officialLinks: Array<{ id: string; label: string; url: string }>;
+    ambientArtEchoes?: boolean;
+    ambientArtImages?: string[];
     hiddenModelIds?: string[];
     talents: TalentProfile[];
   };
@@ -196,6 +199,7 @@ export interface SiteConfig {
     voiceCues: VoiceCue[];
   };
   expressions: ExpressionOverride[];
+  initParams?: Record<string, number>;
   schedule: ScheduleItem[];
   credits: Array<{ role: string; creator: string }>;
   links: Array<{ id: string; label: string; url: string }>;
@@ -562,12 +566,14 @@ export const SITE_CONFIG: SiteConfig = {
       { id: 'fanbox', label: 'SUPPORTER FANBOX', url: 'https://fanbox.cc' },
       { id: 'marshmallow', label: 'PRESS AND QA', url: 'https://marshmallow-qa.com' }
     ],
+    ambientArtEchoes: true,
     talents: [
       {
         id: 'ling-shi',
         folderMatch: 'zombie',
         modelUrl: '/Zombie/Zombie.model3.json',
         iconUrl: '/Zombie/icon.webp',
+        initParams: { watermark: 1 },
         firstName: 'LING',
         lastName: 'SHI',
         nativeFirst: '霊',

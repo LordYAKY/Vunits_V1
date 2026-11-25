@@ -252,6 +252,7 @@
         "url": "https://booth.pm"
       }
     ],
+    "ambientArtEchoes": true,
     "hiddenModelIds": [],
     "talents": [
       {
@@ -259,6 +260,9 @@
         "folderMatch": "Zombie",
         "modelUrl": "/Zombie/Zombie.model3.json",
         "iconUrl": "/Zombie/icon.webp",
+        "initParams": {
+          "watermark": 1
+        },
         "firstName": "LING",
         "lastName": "SHI",
         "nativeFirst": "鈴",
