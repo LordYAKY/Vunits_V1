@@ -944,18 +944,147 @@ modalFxStyle.textContent = `
       max-height: min(53dvh, 440px);
       padding-top: 30px;
     }
-    /* Agency Hub stages without a Live2D model (Overview, Broadcast, Official) fill the top empty area cleanly */
+    /* Agency Hub stages without a Live2D model (Overview, Broadcast, Official) fill top cleanly while fading seamlessly into the silk shader */
     #mobile-stage-deck.is-hub-full {
       top: max(62px, calc(env(safe-area-inset-top) + 54px));
       bottom: 0;
       max-height: none;
-      padding-top: 16px;
+      padding-top: 20px;
       background: linear-gradient(
         180deg,
-        rgba(6, 6, 10, 0.34) 0%,
-        rgba(6, 6, 10, 0.68) 22%,
-        rgba(6, 6, 10, 0.88) 100%
+        rgba(6, 6, 10, 0) 0%,
+        rgba(6, 6, 10, 0.14) 22%,
+        rgba(6, 6, 10, 0.50) 56%,
+        rgba(6, 6, 10, 0.80) 86%,
+        rgba(6, 6, 10, 0.90) 100%
       );
+    }
+    /* Bold Sculpted 2.5D Architectural Agency Masthead (Phone Only — GPU Compositor-Friendly, Zero AI Slop) */
+    @keyframes agencyHorizonSweep {
+      0% { transform: translate3d(-120%, 0, 0); opacity: 0; }
+      18% { opacity: 0.92; }
+      82% { opacity: 0.92; }
+      100% { transform: translate3d(220%, 0, 0); opacity: 0; }
+    }
+    .m-agency-masthead {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 8px 0 14px;
+      margin-bottom: 4px;
+      flex: 0 0 auto;
+    }
+    .m-agency-25d {
+      position: relative;
+      display: inline-block;
+      margin: 4px 0 2px;
+      perspective: 520px;
+      transform-style: preserve-3d;
+    }
+    .m-agency-slab {
+      position: relative;
+      display: inline-block;
+      transform: rotateX(10deg);
+      transform-origin: 50% 65%;
+    }
+    .m-agency-depth {
+      position: absolute;
+      inset: 0;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: clamp(50px, 14.5vw, 70px);
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      line-height: 0.90;
+      text-transform: uppercase;
+      color: #161622;
+      pointer-events: none;
+      user-select: none;
+      text-shadow:
+        0 1px 0 rgba(214, 210, 228, 0.24),
+        0 2px 0 rgba(36, 36, 52, 0.95),
+        0 3.5px 0 rgba(22, 22, 34, 0.96),
+        0 5px 0 rgba(12, 12, 20, 0.98),
+        0 12px 24px rgba(0, 0, 0, 0.78);
+    }
+    .m-agency-face {
+      position: relative;
+      display: inline-block;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: clamp(50px, 14.5vw, 70px);
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      line-height: 0.90;
+      text-transform: uppercase;
+      background: linear-gradient(
+        178deg,
+        #ffffff 0%,
+        #f4f2f8 30%,
+        color-mix(in srgb, var(--m-acc-a) 38%, #d4d0e0) 64%,
+        #8e8aa2 100%
+      );
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .m-agency-echo {
+      display: block;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: clamp(50px, 14.5vw, 70px);
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      line-height: 0.72;
+      text-transform: uppercase;
+      margin-top: -10px;
+      height: 16px;
+      overflow: hidden;
+      pointer-events: none;
+      user-select: none;
+      color: rgba(236, 232, 246, 0.16);
+      transform: scaleY(-0.46) skewX(-6deg);
+      transform-origin: 50% 50%;
+      background: linear-gradient(180deg, rgba(242, 240, 236, 0.24) 0%, transparent 78%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .m-agency-subword {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: clamp(18px, 5.2vw, 24px);
+      font-weight: 800;
+      letter-spacing: 0.34em;
+      text-indent: 0.34em;
+      text-transform: uppercase;
+      color: rgba(244, 241, 248, 0.88);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+      margin-top: 2px;
+    }
+    .m-agency-horizon {
+      position: relative;
+      width: min(76%, 240px);
+      height: 1px;
+      margin: 10px 0 8px;
+      background: linear-gradient(90deg, transparent, rgba(242, 240, 236, 0.26) 50%, transparent);
+      overflow: hidden;
+    }
+    .m-agency-horizon::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 42%;
+      background: linear-gradient(90deg, transparent, #ffffff 50%, var(--m-acc-a) 75%, transparent);
+      will-change: transform, opacity;
+      animation: agencyHorizonSweep 6.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    .m-agency-unit {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.28em;
+      text-indent: 0.28em;
+      text-transform: uppercase;
+      color: rgba(212, 72, 76, 0.92);
     }
     .m-head {
       display: flex;
@@ -1819,10 +1948,11 @@ void main() {
     float diagBeam = exp(-pow((p.x * 0.78 - (uv.y - 0.68) * 0.58) * 2.4, 2.0)) * smoothstep(0.25, 0.95, uv.y);
 
     cBase = mix(0.24, 0.84, silkFold * 0.60 + backHalo * 0.40);
-    col = mix(obsidian, velvetSlate, smoothstep(0.14, 0.90, cBase) * (0.48 + lowerMist * 0.28 + backHalo * 0.75));
-    col += mix(uAccentB, uAccentA, 0.42) * silkCrest * (0.095 + backHalo * 0.12);
-    col += mix(uAccentA, vec3(0.95, 0.93, 0.98), 0.35) * (diagBeam * 0.085 + flutes);
-    col += mix(uAccentA, uAccentB, 0.38) * backHalo * (0.14 + uAudioLevel * 0.18) * uSiteReady;
+    float agBoost = mix(1.0, 1.48, uIsAgency);
+    col = mix(obsidian, velvetSlate, smoothstep(0.14, 0.90, cBase) * (0.50 + lowerMist * 0.28 + backHalo * 0.72) * agBoost);
+    col += mix(uAccentB, uAccentA, 0.44) * silkCrest * (0.10 + backHalo * 0.12) * agBoost;
+    col += mix(uAccentA, vec3(0.95, 0.93, 0.98), 0.38) * (diagBeam * 0.095 + flutes) * agBoost;
+    col += mix(uAccentA, uAccentB, 0.38) * backHalo * (0.15 + uAudioLevel * 0.18) * uSiteReady;
   } else if (uIsAgency > 0.5) {
     vec2 slowDrift = vec2(sin(uTime * 0.07 + uStage * 0.6) * 0.28, -uTime * 0.028 - uStage * 0.55);
     float mistA = cloudDensity(p * 1.05 + slowDrift, uTime * 0.65, uStage * 0.55);
@@ -6310,6 +6440,10 @@ function renderMobileDeck(): void {
   // AGENCY HUB MOBILE VIEWS
   if (isHubView()) {
     if (targetStage === 0) {
+      const rawAgencyName = (SITE_CONFIG.agency.name || 'OFFICIAL AGENCY').trim();
+      const nameParts = rawAgencyName.split(/\s+/).filter(Boolean);
+      const primaryWord = nameParts[0] || rawAgencyName;
+      const secondaryWords = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
       const specsHtml = (SITE_CONFIG.agency.overviewSpecs ?? [])
         .map(
           (sp) => `
@@ -6320,12 +6454,18 @@ function renderMobileDeck(): void {
         )
         .join('');
       mobileStageDeck.innerHTML = `
-        <div class="m-head">
+        <div class="m-agency-masthead">
           <div class="m-kicker">${escMobileHtml(SITE_CONFIG.agency.introSubtitle || 'OFFICIAL VTUBER AGENCY')}</div>
-          <div class="m-title-row">
-            <span class="m-title">${escMobileHtml(SITE_CONFIG.agency.name)}</span>
+          <div class="m-agency-25d">
+            <div class="m-agency-slab">
+              <span class="m-agency-depth" aria-hidden="true">${escMobileHtml(primaryWord)}</span>
+              <span class="m-agency-face">${escMobileHtml(primaryWord)}</span>
+            </div>
+            <span class="m-agency-echo" aria-hidden="true">${escMobileHtml(primaryWord)}</span>
           </div>
-          <div class="m-kicker" style="opacity:0.72;">${escMobileHtml(SITE_CONFIG.agency.unit)}</div>
+          ${secondaryWords ? `<div class="m-agency-subword">${escMobileHtml(secondaryWords)}</div>` : ''}
+          <div class="m-agency-horizon" aria-hidden="true"></div>
+          ${SITE_CONFIG.agency.unit ? `<div class="m-agency-unit">${escMobileHtml(SITE_CONFIG.agency.unit)}</div>` : ''}
         </div>
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
           <div class="m-lore">${escMobileHtml((SITE_CONFIG.agency.introSummary || []).join(' '))}</div>
@@ -8569,7 +8709,39 @@ const STAGE_THEMES = [
 const curAccentA = STAGE_THEMES[0].a.clone();
 const curAccentB = STAGE_THEMES[0].b.clone();
 
+function toEditorialTitleCase(raw: string): string {
+  return String(raw ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (w.length <= 2 && /^[A-Z0-9]+$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join(' ');
+}
+
+function syncDocumentTitle(): void {
+  let nextTitle = 'Official VTuber Showcase';
+  if (activeMode === 'agency') {
+    const agencyName = toEditorialTitleCase(SITE_CONFIG.agency.name || 'VTuber Agency');
+    if (agencyLayer === 'talent' && activeTalent) {
+      const talName = toEditorialTitleCase(`${activeTalent.firstName} ${activeTalent.lastName}`);
+      nextTitle = talName ? `${talName} | ${agencyName}` : `${agencyName} — Official Site`;
+    } else {
+      nextTitle = `${agencyName} — Official Site`;
+    }
+  } else if (activeMode === 'duo') {
+    const unitName = toEditorialTitleCase(`${SITE_CONFIG.duo.unitFirst} ${SITE_CONFIG.duo.unitLast}`);
+    nextTitle = unitName ? `${unitName} — Official Site` : 'Official VTuber Duo';
+  } else if (activeTalent) {
+    const soloName = toEditorialTitleCase(`${activeTalent.firstName} ${activeTalent.lastName}`);
+    nextTitle = soloName ? `${soloName} — Official Site` : 'Official VTuber Showcase';
+  }
+  if (document.title !== nextTitle) {
+    document.title = nextTitle;
+  }
+}
+
 function syncStageZeroAccent(): void {
+  syncDocumentTitle();
   if (isHubView()) {
     // Clean neutral porcelain-white & moonlit-slate Agency Palette (zero gold flash before model palette resolves)
     const talA = primarySlot.autoAccentA || '#f2f0ec';
