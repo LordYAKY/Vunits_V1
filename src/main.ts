@@ -2955,8 +2955,8 @@ void main() {
 }
 `;
 
-// Luxury Dark-Obsidian Gallery Atmosphere & Floating Studio Dust Motes Behind Agency Wordmark
-// (Zero horizontal gray streak, zero lens-flare bar — rich asymmetric deep-tinted velvet aura, flowing dark-glass silk threads & subtle drifting dust motes!)
+// Luxury Dark-Obsidian Gallery Atmosphere Behind Agency Wordmark
+// (Zero horizontal gray streak, zero snow/dust motes — rich asymmetric deep-tinted velvet aura & organic flowing dark-glass silk threads!)
 const AGENCY_FX_FRAG = /* glsl */ `
 in vec2 vUv;
 
@@ -2974,11 +2974,6 @@ float hash21fx(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
   p += dot(p, p + 34.5);
   return fract(p.x * p.y);
-}
-
-vec2 hash22fx(vec2 p) {
-  float n = hash21fx(p);
-  return vec2(n, hash21fx(p + n * 19.3 + vec2(37.2, 17.5)));
 }
 
 float noise2fx(vec2 p) {
@@ -3001,19 +2996,6 @@ float fbmFx(vec2 p) {
     a *= 0.48;
   }
   return v;
-}
-
-float dustLayer(vec2 uv, float scale, float t, vec2 drift) {
-  vec2 g = uv * scale + drift * t;
-  vec2 id = floor(g);
-  vec2 f = fract(g) - 0.5;
-  vec2 rnd = hash22fx(id);
-  vec2 pos = (rnd - 0.5) * 0.62 + vec2(sin(t * 0.65 + rnd.y * 6.28), cos(t * 0.52 + rnd.x * 6.28)) * 0.12;
-  float d = length(f - pos);
-  float size = mix(0.018, 0.052, rnd.x * rnd.x);
-  float twinkle = 0.45 + 0.55 * sin(t * (1.2 + rnd.y * 1.8) + rnd.x * 12.0);
-  float present = step(0.68, rnd.y);
-  return smoothstep(size, size * 0.18, d) * twinkle * present;
 }
 
 void main() {
@@ -3042,27 +3024,20 @@ void main() {
   float centerQuiet = mix(0.28, 1.0, smoothstep(0.06, 0.34, length(d * vec2(0.95, 2.2))));
   float silkCaustics = (ridgeA * 0.68 + ridgeB * 0.32) * outerEnv * centerQuiet;
 
-  // 3) Subtle Floating Gallery Dust Motes catching studio rim light around the header
-  float dustMask = exp(-dot(d * vec2(1.15, 2.25), d * vec2(1.15, 2.25)) * 1.55);
-  float motesFar = dustLayer(d, 7.5, uTime, vec2(0.035, 0.022));
-  float motesNear = dustLayer(d + vec2(1.7, -0.9), 4.8, uTime, vec2(-0.028, 0.032));
-  float dust = (motesFar * 0.48 + motesNear * 0.72) * dustMask;
-
   // Strictly deep-tinted palette (never desaturated flat gray!)
   vec3 richA = mix(uAccentA, uAccentA * vec3(1.08, 0.92, 0.88), 0.35);
   vec3 richB = mix(uAccentB, vec3(0.46, 0.42, 0.78), 0.28);
   vec3 col =
     richA * (poolA * 0.16 + silkCaustics * 0.22 * smoothstep(-0.35, 0.35, -d.x + (wQ.x - 0.5) * 0.3)) +
-    richB * (poolB * 0.18 + silkCaustics * 0.24 * smoothstep(-0.35, 0.35, d.x + (wQ.y - 0.5) * 0.3)) +
-    mix(richA, vec3(0.96, 0.93, 0.88), 0.55) * (dust * 0.48);
+    richB * (poolB * 0.18 + silkCaustics * 0.24 * smoothstep(-0.35, 0.35, d.x + (wQ.y - 0.5) * 0.3));
 
-  float a = (poolA * 0.15 + poolB * 0.16 + silkCaustics * 0.22 + dust * 0.38) * ambientVis;
+  float a = (poolA * 0.15 + poolB * 0.16 + silkCaustics * 0.22) * ambientVis;
 
   // 16-bit micro-dither eliminates 8-bit gradient banding on dark obsidian backdrops
   float dither = (hash21fx(gl_FragCoord.xy + fract(uTime) * 19.0) - 0.5) / 255.0;
   col = max(col * ambientVis + dither, 0.0);
 
-  a = clamp(a, 0.0, 0.36);
+  a = clamp(a, 0.0, 0.32);
   if (a < 0.004) discard;
   fragColor = vec4(col, a);
 }
