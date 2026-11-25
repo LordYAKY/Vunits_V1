@@ -8001,14 +8001,14 @@ function measureSlotMetrics(slot: ModelSlot, talent: TalentProfile): void {
     const dr = rawModel?.drawables;
     const cw = ci?.CanvasWidth ?? ci?.canvasWidth ?? 0;
     const ch = ci?.CanvasHeight ?? ci?.canvasHeight ?? 0;
-    const ox = ci?.CanvasOriginX ?? ci?.canvasOriginX ?? cw * 0.5;
-    const oy = ci?.CanvasOriginY ?? ci?.canvasOriginY ?? ch * 0.5;
     const ppu = ci?.PixelsPerUnit ?? ci?.pixelsPerUnit ?? 0;
     if (dr && cw > 0 && ch > 0 && ppu > 0) {
-      let minYFrac = 2.0;
-      let maxYFrac = -1.0;
-      let minXFrac = 2.0;
-      let maxXFrac = -1.0;
+      // IMPORTANT: CubismInternalModel.modelTransform ALWAYS places Cubism origin (0,0) at (cw * 0.5, ch * 0.5)
+      // (ignoring CanvasOriginX / CanvasOriginY!). Measuring against (0.5, 0.5) matches actual rendered Pixi pixels 1:1.
+      let minYFrac = 4.0;
+      let maxYFrac = -4.0;
+      let minXFrac = 4.0;
+      let maxXFrac = -4.0;
 
       for (let i = 0; i < dr.count; i++) {
         if ((dr.opacities[i] ?? 0) < 0.05) continue;
@@ -8016,13 +8016,13 @@ function measureSlotMetrics(slot: ModelSlot, talent: TalentProfile): void {
         const verts = dr.vertexPositions[i];
         if (!verts || vCount <= 0) continue;
 
-        let dMinX = 2.0;
-        let dMaxX = -1.0;
-        let dMinY = 2.0;
-        let dMaxY = -1.0;
+        let dMinX = 4.0;
+        let dMaxX = -4.0;
+        let dMinY = 4.0;
+        let dMaxY = -4.0;
         for (let v = 0; v < vCount * 2; v += 2) {
-          const xf = (ox + verts[v] * ppu) / cw;
-          const yf = (oy - verts[v + 1] * ppu) / ch;
+          const xf = 0.5 + (verts[v] * ppu) / cw;
+          const yf = 0.5 - (verts[v + 1] * ppu) / ch;
           if (xf < dMinX) dMinX = xf;
           if (xf > dMaxX) dMaxX = xf;
           if (yf < dMinY) dMinY = yf;
@@ -8037,14 +8037,14 @@ function measureSlotMetrics(slot: ModelSlot, talent: TalentProfile): void {
       }
 
       if (maxYFrac > minYFrac + 0.08 && maxXFrac > minXFrac + 0.05) {
-        // Keep true unclamped head/feet positions so short, chibi, or low-offset Cubism rigs frame at the exact same eye level!
-        slot.headTopFrac = THREE.MathUtils.clamp(minYFrac, -0.25, 0.95);
-        slot.feetBotFrac = THREE.MathUtils.clamp(maxYFrac, slot.headTopFrac + 0.12, 1.25);
-        slot.bodySpanFrac = THREE.MathUtils.clamp(slot.feetBotFrac - slot.headTopFrac, 0.14, 1.25);
-        slot.bodyCenterXFrac = THREE.MathUtils.clamp((minXFrac + maxXFrac) * 0.5, 0.12, 0.88);
+        // Keep true rendered head/feet bounds (including models whose CanvasOriginY != 0.5*ch)
+        slot.headTopFrac = THREE.MathUtils.clamp(minYFrac, -0.75, 1.45);
+        slot.feetBotFrac = THREE.MathUtils.clamp(maxYFrac, slot.headTopFrac + 0.10, 2.25);
+        slot.bodySpanFrac = THREE.MathUtils.clamp(slot.feetBotFrac - slot.headTopFrac, 0.14, 1.40);
+        slot.bodyCenterXFrac = THREE.MathUtils.clamp((minXFrac + maxXFrac) * 0.5, -0.25, 1.25);
         const spanW = Math.max(0.1, (maxXFrac - minXFrac) * cw);
         const spanH = Math.max(0.1, slot.bodySpanFrac * ch);
-        slot.widthAspect = THREE.MathUtils.clamp(spanW / spanH, 0.45, 1.65);
+        slot.widthAspect = THREE.MathUtils.clamp(spanW / spanH, 0.40, 1.75);
       }
     }
   } catch {
@@ -8057,11 +8057,13 @@ function fitSlotScale(slot: ModelSlot): void {
   slot.model.scale.set(1);
   const mh = slot.model.internalModel?.originalHeight || slot.model.height || 2800;
   slot.origHeight = Math.max(300, mh);
-  // Normalize scale by the character's actual visible body height (not empty Cubism canvas padding!)
+  // Normalize scale by actual visible body height AND gently scale down waist-up/half-body rigs (cw/ch > 0.82)
   const refSpan = 0.88;
   const rawBoost = refSpan / THREE.MathUtils.clamp(slot.bodySpanFrac, 0.20, 1.12);
-  const wideCap = slot.widthAspect > 0.94 ? Math.max(0.62, 0.94 / slot.widthAspect) : 1.0;
-  const normBoost = THREE.MathUtils.clamp(rawBoost * wideCap, 0.78, 2.40);
+  const canvasAspect = slot.origWidth / Math.max(1, slot.origHeight);
+  const halfBodyCap = canvasAspect > 0.82 ? THREE.MathUtils.clamp(0.74 / canvasAspect, 0.62, 0.94) : 1.0;
+  const wideCap = slot.widthAspect > 0.96 ? Math.max(0.64, 0.96 / slot.widthAspect) : 1.0;
+  const normBoost = THREE.MathUtils.clamp(rawBoost * halfBodyCap * wideCap, 0.58, 2.35);
   slot.baseScale = (window.innerHeight / slot.origHeight) * normBoost;
 }
 
@@ -8550,8 +8552,6 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   const dr = rawMain?.drawables;
   const cw = ci?.CanvasWidth ?? ci?.canvasWidth ?? 0;
   const ch = ci?.CanvasHeight ?? ci?.canvasHeight ?? 0;
-  const ox = ci?.CanvasOriginX ?? ci?.canvasOriginX ?? cw * 0.5;
-  const oy = ci?.CanvasOriginY ?? ci?.canvasOriginY ?? ch * 0.5;
   const ppu = ci?.PixelsPerUnit ?? ci?.pixelsPerUnit ?? 0;
   const origRawUpdateForProbe = rawMain ? rawMain.update.bind(rawMain) : null;
 
@@ -8584,8 +8584,8 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
         let lyMin = 1e9;
         let lyMax = -1e9;
         for (let v = 0; v < vc * 2; v += 2) {
-          const px = (ox + vp[v] * ppu) * scaleX - mw * 0.5;
-          const py = (oy - vp[v + 1] * ppu) * scaleY - mh * 0.20;
+          const px = (cw * 0.5 + vp[v] * ppu) * scaleX - mw * 0.5;
+          const py = (ch * 0.5 - vp[v + 1] * ppu) * scaleY - mh * 0.20;
           if (px < lxMin) lxMin = px;
           if (px > lxMax) lxMax = px;
           if (py < lyMin) lyMin = py;
