@@ -101,75 +101,89 @@ function buildClientGuide(opts) {
   const customNote = typeof opts === 'object' ? String(opts.clientCustomNote || '').trim() : '';
   const businessEmail = typeof opts === 'object' ? String(opts.businessEmail || '').trim() : '';
   const auditionTarget = typeof opts === 'object' ? String(opts.auditionTarget || '').trim() : '';
+  const contactLink = typeof opts === 'object' ? String(opts.contactLink || '').trim() : '';
 
   const scopeLines =
     tier === 'solo'
       ? [
-          '   - Replace your Live2D model folder (modern File Explorer picker).',
-          '   - Edit bio, specs, expressions, voice lines, YouTube PV, schedule, and social links.',
-          '   - Toggle Live / Pre-Debut countdown or change site theme colors.'
+          '   - Swap your Live2D model folder anytime (opens Windows File Explorer).',
+          '   - Edit your bio, profile info, expressions, voice clips, YouTube PV, schedule, and links.',
+          '   - Switch between Live, Pre-Debut, or Auto Countdown and adjust theme colors.'
         ]
       : tier === 'duo'
       ? [
-          '   - Manage both partner Live2D models and swap Partner 1 / Partner 2.',
-          '   - Edit shared Duo identity, duet media, schedule, and each partner profile.',
-          '   - Toggle Live / Pre-Debut countdown or change site theme colors.'
+          '   - Manage both partner Live2D models and swap Partner 1 / Partner 2 order.',
+          '   - Edit the shared Duo page (bio, specs, tags, PV, schedule, links) and each partner profile.',
+          '   - Switch between Live, Pre-Debut, or Auto Countdown and adjust theme colors.'
         ]
       : [
-          '   - Edit Agency Overview (name, pillars, metrics, and Section 1 backdrop artwork).',
-          '   - Update Broadcast announcements, agency PV video, and auditions link/email.',
-          '   - Edit Official contact emails, channels, and add/reorder/hide talents on the roster.'
+          '   - Edit Agency Overview (name, focus pillars, stats, and desktop backdrop images).',
+          '   - Update Broadcast posts, agency PV video, and audition link/email.',
+          '   - Edit Official contact desks, social channels, and add, reorder, or hide talents.'
         ];
 
   const lines = [
     `================================================================`,
-    `  ${tierName.toUpperCase()} WEBSITE PACKAGE — QUICK SETUP GUIDE`,
+    `  ${tierName.toUpperCase()} SITE — SETUP GUIDE`,
     `================================================================`,
     ''
   ];
 
   if (customNote) {
-    lines.push('NOTE FROM CREATOR', `  ${customNote}`, '');
+    lines.push('NOTE', `  ${customNote}`, '');
   }
 
   lines.push(
-    '1. PUBLISH ONLINE (READY RIGHT NOW)',
-    '   Your finished website is inside the "dist" folder.',
-    '   - Cloudflare Pages (Free, recommended): dash.cloudflare.com -> Pages -> Upload assets -> drop "dist".',
-    '   - Netlify Drop (Free): app.netlify.com/drop -> drag and drop the "dist" folder.',
-    '   - Vercel / Any static host: upload the contents of "dist".',
-    domainNote ? `   - Target domain / host: ${domainNote} (connect it in your host dashboard -> Custom Domains).` : '   - Custom domain: connect your domain inside your host dashboard -> Custom Domains.',
+    '1. PUBLISH ONLINE (READY NOW)',
+    '   Your finished website is in the "dist" folder (desktop + mobile included).',
+    '   - Cloudflare Pages (free): dash.cloudflare.com -> Workers & Pages -> Create -> Pages -> Direct Upload -> upload "dist".',
+    '   - Netlify Drop (free): app.netlify.com/drop -> drag and drop "dist".',
+    '   - Vercel or any static host: upload the contents of "dist".',
+    domainNote
+      ? `   - Domain / Host: ${domainNote} (add it under Custom Domains in your host dashboard).`
+      : '   - Custom domain: connect it under Custom Domains in your host dashboard.',
     ''
   );
 
   if (includeEditor) {
     lines.push(
-      '2. EDIT CONTENT OR MODELS LOCALLY (NO CODING NEEDED)',
+      '2. EDIT CONTENT OR MODELS (NO CODING)',
       '   a) Install Node.js LTS once from https://nodejs.org (skip if already installed).',
-      '   b) Double-click "Setup.bat" in this folder. Your browser opens the visual editor.',
+      '   b) Double-click "Setup.bat". Your browser opens the local editor.',
       ...scopeLines,
-      '   c) Open the "Build" tab and click "Build website" to update the "dist" folder.',
-      '   d) Re-upload the updated "dist" folder to publish your changes.',
+      '   c) Open the "Build" tab and click "Build Website" to update "dist" for desktop and mobile.',
+      '   d) Re-upload the updated "dist" folder to publish.',
       ''
     );
   }
 
-  lines.push(
-    includeEditor ? '3. EMAIL, AUDITIONS & CONTACT LINKS (IF NEEDED)' : '2. EMAIL, AUDITIONS & CONTACT LINKS (IF NEEDED)',
-    '   - Direct email links use "mailto:you@yourdomain.com" (opens the visitor\'s mail app).',
-    '   - Want free custom-domain email (e.g. business@yourdomain.com)?',
-    '     Use Cloudflare Email Routing (free) or Zoho Mail Free to forward to your personal Gmail.',
-    '   - Prefer a form instead of email for auditions or business?',
-    '     Paste any Google Form, Typeform, or Tally URL into the Auditions URL or Official Desk URL field.',
-    businessEmail ? `   - Configured business email: ${businessEmail}` : '',
-    auditionTarget ? `   - Configured auditions link/email: ${auditionTarget}` : '',
-    '',
-    includeEditor ? '4. VIDEO PV & STREAM SCHEDULE TIPS' : '3. VIDEO PV & STREAM SCHEDULE TIPS',
-    '   - Video PV: paste any full YouTube link (watch, youtu.be, or shorts) — the ID is extracted automatically.',
-    '   - Stream schedule: enter times in UTC; visitors automatically see times converted to their local timezone.',
-    '   - Live2D rigs: textures are automatically compressed to WebP and packed into secure .pak bundles on build.',
-    ''
-  );
+  const nextNum = includeEditor ? 3 : 2;
+  if (tier === 'agency') {
+    lines.push(
+      `${nextNum}. EMAIL & AUDITIONS (IF NEEDED)`,
+      '   - Direct email uses "mailto:business@yourdomain.com" (opens the visitor\'s mail app).',
+      '   - Free custom-domain email: Cloudflare Email Routing or Zoho Mail Free can forward @yourdomain.com to Gmail.',
+      '   - Prefer an application form? Paste any Google Form, Typeform, or Tally URL into Auditions or Official Contact.',
+      businessEmail ? `   - Business contact: ${businessEmail}` : '',
+      auditionTarget ? `   - Auditions target: ${auditionTarget}` : '',
+      '',
+      `${nextNum + 1}. VIDEO PV, SCHEDULE & RIGS`,
+      '   - Video PV: paste any YouTube URL (watch, youtu.be, or shorts) — the ID is extracted automatically.',
+      '   - Weekly schedule: enter each talent\'s stream times in UTC; Broadcast lists them in each visitor\'s local timezone.',
+      '   - Live2D models: textures are converted to WebP and packed into .pak bundles automatically when you build.',
+      ''
+    );
+  } else {
+    lines.push(
+      `${nextNum}. VIDEO PV, SCHEDULE & CONTACT`,
+      '   - Video PV: paste any YouTube URL (watch, youtu.be, or shorts) — the ID is extracted automatically.',
+      '   - Stream schedule: enter times in UTC; visitors see times converted to their local timezone.',
+      '   - Business email (optional): add a link with "mailto:you@yourdomain.com" in Links (Cloudflare Email Routing forwards custom domains to Gmail for free).',
+      contactLink ? `   - Configured contact: ${contactLink}` : '',
+      '   - Live2D models: textures are converted to WebP and packed into .pak bundles automatically when you build.',
+      ''
+    );
+  }
 
   return lines.filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\r\n');
 }
@@ -197,6 +211,30 @@ function getPaths() {
     siteDataPath: path.join(pubDir, 'site-data.json'),
     viteBin: path.join(activeRootDir, 'node_modules', 'vite', 'bin', 'vite.js')
   };
+}
+
+/** Keeps an existing dist/ folder 100% synced with public/site-data.json and packed bundles on every save/edit. */
+function syncDistIfPresent(rootDir, { copyPaks = false } = {}) {
+  try {
+    const distDir = path.join(rootDir, 'dist');
+    if (!fs.existsSync(path.join(distDir, 'index.html'))) return;
+    const pubDir = path.join(rootDir, 'public');
+    const pubSiteData = path.join(pubDir, 'site-data.json');
+    if (fs.existsSync(pubSiteData)) {
+      fs.copyFileSync(pubSiteData, path.join(distDir, 'site-data.json'));
+    }
+    if (copyPaks) {
+      const pubPaks = path.join(pubDir, 'paks');
+      const distPaks = path.join(distDir, 'paks');
+      if (fs.existsSync(pubPaks)) {
+        fs.rmSync(distPaks, { recursive: true, force: true });
+        fs.cpSync(pubPaks, distPaks, { recursive: true });
+      }
+    }
+    pruneDistRawRigs({ rootDir });
+  } catch (err) {
+    console.warn('[setup-studio] dist sync warning:', err?.message || err);
+  }
 }
 
 function isValidProjectDir(dir) {
@@ -562,31 +600,31 @@ function defaultSiteData(models) {
       lastName,
       nativeFirst: m.name.slice(0, 1) || '星',
       nativeLast: m.name.slice(1, 2) || '月',
-      unitTitle: 'OFFICIAL LIVE2D TALENT',
+      unitTitle: 'OFFICIAL TALENT',
       debutTimestamp: new Date(Date.now() + (14 + idx * 3) * 86400000).toISOString().slice(0, 16) + ':00Z',
       accentA: idx % 3 === 0 ? '#c8c4d4' : idx % 3 === 1 ? '#7b829e' : '#c43a3e',
       accentB: idx % 3 === 0 ? '#c43a3e' : '#c8c4d4',
-      shortBio: 'Original Live2D creator broadcasting late-night variety, games, and music.',
+      shortBio: 'Live2D streamer covering games, chatting, and music.',
       bio: [
-        'Original Live2D storyteller broadcasting late-night variety and music.',
-        'Customize this full lore biography directly inside Easy Setup.'
+        'Live2D streamer covering variety games, chatting, and music.',
+        'Edit this profile in the Setup Editor.'
       ],
       specs: [
         { label: 'DEBUT DATE', value: 'OCTOBER 31', revealPhase: 'always' },
-        { label: 'SPECIES', value: 'SPIRIT', revealPhase: 'always', featured: true },
-        { label: 'OSHI MARK', value: '符', revealPhase: 'always', featured: true },
+        { label: 'SPECIES', value: 'HUMAN', revealPhase: 'always', featured: true },
+        { label: 'OSHI MARK', value: '★', revealPhase: 'always', featured: true },
         { label: 'LANGUAGES', value: 'ENGLISH, JAPANESE', revealPhase: 'always' },
         { label: 'BIRTHDAY', value: 'OCTOBER 31', revealPhase: 'live' },
         { label: 'HEIGHT', value: '160 CM', revealPhase: 'live' },
-        { label: 'STREAM FOCUS', value: 'VARIETY, VOCAL', revealPhase: 'live' },
-        { label: 'FAN NAME', value: 'LANTERNS', revealPhase: 'live' },
+        { label: 'STREAM FOCUS', value: 'GAMES, CHATTING', revealPhase: 'live' },
+        { label: 'FAN NAME', value: 'CREW', revealPhase: 'live' },
         { label: 'CHARACTER DESIGN', value: 'OFFICIAL STUDIO', revealPhase: 'always' },
         { label: 'LIVE2D RIG', value: 'OFFICIAL STUDIO', revealPhase: 'always' }
       ],
       traits: [
-        { label: 'LIKES', value: 'Oolong tea, midnight streams, acoustic singing', revealPhase: 'live' },
+        { label: 'LIKES', value: 'Tea, indie games, chatting, music', revealPhase: 'live' },
         { label: 'DISLIKES', value: 'Early mornings, slow internet', revealPhase: 'live' },
-        { label: 'FAN GUIDELINES', value: 'Fan art and stream clips welcome using official tags', revealPhase: 'always' }
+        { label: 'FAN GUIDELINES', value: 'Fan art and clips are welcome with stream credit', revealPhase: 'always' }
       ],
       hashtags: [
         { label: 'GENERAL', tag: `#${firstName}${lastName}` },
@@ -594,7 +632,7 @@ function defaultSiteData(models) {
         { label: 'FAN ART', tag: `#${firstName}Art` },
         { label: 'CLIPS', tag: `#${firstName}Clips` }
       ],
-      predebutLine: 'SEALED UNTIL DEBUT',
+      predebutLine: 'REVEALING AT DEBUT',
       media: {
         videoTitle: 'DEBUT TEASER',
         liveVideoTitle: 'ORIGIN PV',
@@ -670,8 +708,8 @@ function defaultSiteData(models) {
       affiliation: {
         type: 'independent',
         independentTitle: 'INDEPENDENT TALENT',
-        predebutTitle: 'DEBUTANT  PRE-DEBUT',
-        agencyName: 'LUNARIS PRODUCTION',
+        predebutTitle: 'PRE-DEBUT',
+        agencyName: 'V:UNIT',
         unitName: 'FIRST GENERATION'
       }
     },
@@ -696,20 +734,19 @@ function defaultSiteData(models) {
       accentA: '#c8c4d4',
       accentB: '#7b829e',
       bio: [
-        'Two Live2D creators streaming co-op nights, acoustic duets, and late talks together.',
-        'Select either partner card to explore their full profile, expressions, and channels.'
+        'Two Live2D streamers hosting co-op nights, music covers, and weekly talk streams together.'
       ],
       specs: [
         { label: 'UNIT DEBUT', value: 'NOVEMBER 02', revealPhase: 'always' },
         { label: 'UNIT TYPE', value: 'DUO UNIT', revealPhase: 'always', featured: true },
         { label: 'UNIT MARK', value: '双月', revealPhase: 'always', featured: true },
         { label: 'LANGUAGES', value: 'ENGLISH, JAPANESE', revealPhase: 'always' },
-        { label: 'STREAM FOCUS', value: 'CO-OP, VOCAL DUETS', revealPhase: 'live' },
+        { label: 'STREAM FOCUS', value: 'CO-OP, MUSIC', revealPhase: 'live' },
         { label: 'FAN NAME', value: 'ECLIPSE', revealPhase: 'live' }
       ],
       traits: [
-        { label: 'DUET SIGNATURE', value: 'Acoustic covers and co-op variety gauntlets', revealPhase: 'live' },
-        { label: 'FAN GUIDELINES', value: 'Pair illustrations and clips welcome under official tags', revealPhase: 'always' }
+        { label: 'STREAM STYLE', value: 'Co-op games, chatting, and duet covers', revealPhase: 'live' },
+        { label: 'FAN GUIDELINES', value: 'Fan art and clips are welcome with stream credit', revealPhase: 'always' }
       ],
       hashtags: [
         { label: 'GENERAL', tag: '#SolsticeDuet' },
@@ -717,19 +754,19 @@ function defaultSiteData(models) {
         { label: 'FAN ART', tag: '#SolsticeArt' },
         { label: 'CLIPS', tag: '#SolsticeClips' }
       ],
-      predebutLine: 'TWIN SEALS UNLOCK AT DEBUT',
+      predebutLine: 'REVEALING AT DEBUT',
       media: {
         videoTitle: 'DUO DEBUT TEASER',
-        liveVideoTitle: 'SOLSTICE DUET PV',
+        liveVideoTitle: 'DUO OFFICIAL PV',
         youtubeId: '',
         videoUrl: '',
         voiceCues: [
-          { id: 'duo-greet', label: 'TWIN GREETING', audioUrl: '' },
+          { id: 'duo-greet', label: 'GREETING', audioUrl: '' },
           { id: 'duo-banter', label: 'BANTER', audioUrl: '' }
         ]
       },
       schedule: [
-        { day: 'FRI', utcHour: 13, utcMinute: 30, show: 'TWIN CO-OP SANCTUARY' },
+        { day: 'FRI', utcHour: 13, utcMinute: 30, show: 'DUO CO-OP NIGHT' },
         { day: 'SUN', utcHour: 12, utcMinute: 0, show: 'ACOUSTIC DUET NIGHT' }
       ],
       links: [
@@ -1231,6 +1268,7 @@ const server = http.createServer(async (req, res) => {
       }
       const siteData = loadOrCreateSiteData(comp.models);
       atomicWriteJson(siteDataPath, siteData);
+      syncDistIfPresent(rootDir, { copyPaks: true });
       sendJson(res, 200, {
         ok: true,
         cancelled: false,
@@ -1258,6 +1296,7 @@ const server = http.createServer(async (req, res) => {
       }
       const enforced = enforceEditionRules(JSON.parse(JSON.stringify(body.siteData)));
       atomicWriteJson(siteDataPath, enforced);
+      syncDistIfPresent(rootDir);
       const models = await scanModels({ writeManifest: false, rootDir });
       sendJson(res, 200, { ok: true, models, siteData: loadOrCreateSiteData(models) });
       return;
@@ -1321,6 +1360,8 @@ const server = http.createServer(async (req, res) => {
       const models = await scanModels({ writeManifest: true, rootDir });
       const siteData = loadOrCreateSiteData(models);
       atomicWriteJson(siteDataPath, siteData);
+      await packAllModels({ rootDir });
+      syncDistIfPresent(rootDir, { copyPaks: true });
       sendJson(res, 200, { ok: true, models, siteData });
       return;
     }
@@ -1332,6 +1373,12 @@ const server = http.createServer(async (req, res) => {
       const outPath = safeJoin(audioDir, rawName);
       const buf = await readBodyBuffer(req);
       fs.writeFileSync(outPath, buf);
+      const distDir = path.join(rootDir, 'dist');
+      if (fs.existsSync(path.join(distDir, 'index.html'))) {
+        const distAudioDir = path.join(distDir, 'audio');
+        fs.mkdirSync(distAudioDir, { recursive: true });
+        fs.writeFileSync(safeJoin(distAudioDir, rawName), buf);
+      }
       sendJson(res, 200, { ok: true, audioUrl: `/audio/${encodeURIComponent(rawName)}` });
       return;
     }
@@ -1349,6 +1396,7 @@ const server = http.createServer(async (req, res) => {
         .webp({ quality: 86 })
         .toFile(outPath);
       await packAllModels({ rootDir });
+      syncDistIfPresent(rootDir, { copyPaks: true });
       sendJson(res, 200, {
         ok: true,
         url: `/agency-art/${encodeURIComponent(fileName)}`,
@@ -1365,6 +1413,7 @@ const server = http.createServer(async (req, res) => {
         const target = safeJoin(path.join(publicDir, 'agency-art'), clean);
         if (fs.existsSync(target)) await safeRemovePath(target);
         await packAllModels({ rootDir });
+        syncDistIfPresent(rootDir, { copyPaks: true });
       }
       sendJson(res, 200, { ok: true, agencyArt: listAgencyArtFiles(publicDir) });
       return;
@@ -1411,6 +1460,7 @@ const server = http.createServer(async (req, res) => {
       const siteData = loadOrCreateSiteData(models);
       atomicWriteJson(siteDataPath, siteData);
       await packAllModels({ rootDir });
+      syncDistIfPresent(rootDir, { copyPaks: true });
       sendJson(res, 200, { ok: true, models, siteData });
       return;
     }
@@ -1459,6 +1509,7 @@ const server = http.createServer(async (req, res) => {
       }
       const siteData = loadOrCreateSiteData(result.models);
       atomicWriteJson(siteDataPath, siteData);
+      syncDistIfPresent(rootDir, { copyPaks: true });
       sendJson(res, 200, { ok: true, ...result, siteData });
       return;
     }
@@ -1473,6 +1524,7 @@ const server = http.createServer(async (req, res) => {
       atomicWriteJson(siteDataPath, siteData);
       if (fs.existsSync(viteBin)) {
         await runCommand(process.execPath, [viteBin, 'build', '--emptyOutDir'], rootDir, false);
+        pruneDistRawRigs({ rootDir });
       } else {
         await runCommand('npm', ['run', 'build'], rootDir, process.platform === 'win32');
       }
@@ -1507,6 +1559,7 @@ const server = http.createServer(async (req, res) => {
         includeClientGuide,
         overrideBusinessEmail,
         overrideAuditionTarget,
+        overrideContactLink,
         clientDomainNote,
         clientCustomNote,
         siteData
@@ -1551,6 +1604,7 @@ const server = http.createServer(async (req, res) => {
           lockedData.agency.inquiries[1].url = lockedData.agency.auditionUrl;
         }
       }
+      const cleanContact = String(overrideContactLink || '').trim();
 
       const wantEditor = includeSetupEditor !== false;
       const rootItems = wantEditor
@@ -1565,7 +1619,7 @@ const server = http.createServer(async (req, res) => {
 
       const exportPublic = path.join(exportDir, 'public');
       fs.mkdirSync(exportPublic, { recursive: true });
-      for (const coreFile of ['live2d.min.js', 'live2dcubismcore.min.js', 'schedule.json']) {
+      for (const coreFile of ['live2dcubismcore.min.js', 'schedule.json']) {
         const sf = path.join(publicDir, coreFile);
         if (fs.existsSync(sf)) fs.copyFileSync(sf, path.join(exportPublic, coreFile));
       }
@@ -1591,8 +1645,23 @@ const server = http.createServer(async (req, res) => {
       const activeList = (lockedData.agency?.talents || []).filter((t) => activeFolders.has(t.folderMatch));
       lockedData.agency.talents = activeList;
       lockedData.agency.hiddenModelIds = [];
-      if (tier === 'solo' && activeList[0] && lockedData.debutTimestamp) {
-        activeList[0].debutTimestamp = lockedData.debutTimestamp;
+      const upsertContactLink = (linksArr) => {
+        if (!cleanContact || !Array.isArray(linksArr)) return;
+        const isEmail = cleanContact.includes('@') && !/^https?:\/\//i.test(cleanContact);
+        const url = /^https?:\/\/|^mailto:/i.test(cleanContact) ? cleanContact : isEmail ? `mailto:${cleanContact}` : cleanContact;
+        const label = isEmail ? 'BUSINESS EMAIL' : 'CONTACT';
+        const existingIdx = linksArr.findIndex(
+          (l) => /CONTACT|EMAIL|INQUIR/i.test(l.label || '') || /^mailto:/i.test(l.url || '')
+        );
+        if (existingIdx >= 0) {
+          linksArr[existingIdx] = { ...linksArr[existingIdx], label, url };
+        } else {
+          linksArr.push({ id: 'email', label, url });
+        }
+      };
+      if (tier === 'solo' && activeList[0]) {
+        if (lockedData.debutTimestamp) activeList[0].debutTimestamp = lockedData.debutTimestamp;
+        upsertContactLink(activeList[0].links);
       }
       if (tier === 'duo' && activeList.length > 0) {
         const p0 = activeList[0].id;
@@ -1603,6 +1672,7 @@ const server = http.createServer(async (req, res) => {
         } else if (lockedData.debutTimestamp) {
           lockedData.duo.debutTimestamp = lockedData.debutTimestamp;
         }
+        upsertContactLink(lockedData.duo.links);
       }
       atomicWriteJson(path.join(exportPublic, 'site-data.json'), lockedData);
 
@@ -1654,8 +1724,9 @@ const server = http.createServer(async (req, res) => {
             includeSetupEditor: wantEditor,
             clientDomainNote,
             clientCustomNote,
-            businessEmail: cleanBizEmail || lockedData.agency?.inquiries?.[0]?.contact || '',
-            auditionTarget: cleanAudTarget || lockedData.agency?.auditionUrl || ''
+            businessEmail: tier === 'agency' ? (cleanBizEmail || lockedData.agency?.inquiries?.[0]?.contact || '') : '',
+            auditionTarget: tier === 'agency' ? (cleanAudTarget || lockedData.agency?.auditionUrl || '') : '',
+            contactLink: tier !== 'agency' ? cleanContact : ''
           }),
           'utf8'
         );

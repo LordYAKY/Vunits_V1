@@ -12,9 +12,34 @@ export const ROOT_DIR = path.resolve(__dirname, '..');
 const SKIP_DIRS = new Set(['assets', 'audio', 'fonts', 'videos', 'paks']);
 const PAK_MAGIC = Uint8Array.from([0x89, 0x56, 0x50, 0x01]);
 const KEY_WORDS = [0x6b2f91d3, 0x9e3779b9, 0x243f6a88, 0xb7e15162];
-const MOBILE_MAX_TEX_DIM = 1536;
-const MOBILE_WEBP_QUALITY = 82;
-const PACK_SCHEMA_VERSION = 1;
+const MOBILE_SINGLE_ATLAS_DIM = 1536;
+const MOBILE_MULTI_ATLAS_DIM = 1280;
+const MOBILE_WEBP_QUALITY = 80;
+const MOBILE_MULTI_WEBP_QUALITY = 78;
+const PACK_SCHEMA_VERSION = 2;
+
+/** Lossless 4-byte float-plane transpose + delta transform: cuts .moc3 gzip size by ~18-20%. */
+function shuffle4Delta(buf) {
+  const n = buf.length;
+  const n4 = n & ~3;
+  const count = n4 >>> 2;
+  const out = Buffer.allocUnsafe(n);
+  let prev = 0;
+  let w = 0;
+  for (let lane = 0; lane < 4; lane++) {
+    for (let i = 0; i < count; i++) {
+      const b = buf[(i << 2) + lane];
+      out[w++] = (b - prev) & 0xff;
+      prev = b;
+    }
+  }
+  for (let i = n4; i < n; i++) {
+    const b = buf[i];
+    out[w++] = (b - prev) & 0xff;
+    prev = b;
+  }
+  return out;
+}
 
 function toPosix(p) {
   return p.split(path.sep).join('/');
@@ -123,7 +148,24 @@ function findFolderIcon(modelDir) {
   const preferred = entries.find((e) => e.isFile() && /^icon\.(webp|png|jpe?g)$/i.test(e.name));
   if (preferred) return path.join(modelDir, preferred.name);
   const alt = entries.find((e) => e.isFile() && /^(avatar|thumb|portrait|preview)\.(webp|png|jpe?g)$/i.test(e.name));
-  return alt ? path.join(modelDir, alt.name) : null;
+  if (alt) return path.join(modelDir, alt.name);
+  const vtube = entries.find((e) => e.isFile() && /\.vtube\.json$/i.test(e.name));
+  if (vtube) {
+    try {
+      const vt = readJsonSafe(path.join(modelDir, vtube.name));
+      const ic = vt?.FileReferences?.Icon;
+      if (typeof ic === 'string' && ic.trim()) {
+        const icPath = path.join(modelDir, ic.trim());
+        if (fs.existsSync(icPath) && fs.statSync(icPath).isFile()) return icPath;
+      }
+    } catch {
+      // Ignore malformed vtube.json
+    }
+  }
+  const rootImg = entries.find(
+    (e) => e.isFile() && /\.(webp|png|jpe?g)$/i.test(e.name) && !/^texture_/i.test(e.name)
+  );
+  return rootImg ? path.join(modelDir, rootImg.name) : null;
 }
 
 function modelIdFromFolderRel(folderRel, folderName) {
@@ -153,12 +195,14 @@ function buildArchivePayload(model3Rel, fileEntries) {
   const manifestFiles = [];
   let offset = 0;
   for (const f of fileEntries) {
-    manifestFiles.push({
+    const desc = {
       p: f.path,
       m: f.mime,
       o: offset,
       l: f.bytes.length
-    });
+    };
+    if (f.transform) desc.t = f.transform;
+    manifestFiles.push(desc);
     offset += f.bytes.length;
   }
 
@@ -288,7 +332,9 @@ function collectModelFiles(modelDir, model3File) {
 
 function computeModelFingerprint(model3File, iconFull, nonTextureFiles, textureFiles) {
   const hash = crypto.createHash('sha256');
-  hash.update(`v=${PACK_SCHEMA_VERSION}:m=${MOBILE_MAX_TEX_DIM}:q=${MOBILE_WEBP_QUALITY}`);
+  hash.update(
+    `v=${PACK_SCHEMA_VERSION}:ms=${MOBILE_SINGLE_ATLAS_DIM}:mm=${MOBILE_MULTI_ATLAS_DIM}:qs=${MOBILE_WEBP_QUALITY}:qm=${MOBILE_MULTI_WEBP_QUALITY}`
+  );
   const all = [model3File, ...(iconFull ? [iconFull] : []), ...nonTextureFiles.map((f) => f.full), ...textureFiles.map((f) => f.full)].sort();
   for (const full of all) {
     const st = fs.statSync(full);
@@ -297,19 +343,22 @@ function computeModelFingerprint(model3File, iconFull, nonTextureFiles, textureF
   return hash.digest('hex');
 }
 
-async function maybeResizeMobileTexture(fullPath, rawBytes) {
+async function maybeResizeMobileTexture(fullPath, rawBytes, texCount = 1) {
+  const targetDim = texCount >= 2 ? MOBILE_MULTI_ATLAS_DIM : MOBILE_SINGLE_ATLAS_DIM;
+  const targetQuality = texCount >= 2 ? MOBILE_MULTI_WEBP_QUALITY : MOBILE_WEBP_QUALITY;
   try {
     const meta = await sharp(rawBytes).metadata();
     const w = meta.width || 0;
     const h = meta.height || 0;
     const isWebp = /\.webp$/i.test(fullPath);
-    if (isWebp && w > 0 && h > 0 && w <= MOBILE_MAX_TEX_DIM && h <= MOBILE_MAX_TEX_DIM) {
+    const out = await sharp(rawBytes)
+      .resize(targetDim, targetDim, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: targetQuality, alphaQuality: 88, effort: 6, smartSubsample: true })
+      .toBuffer();
+    if (isWebp && w > 0 && h > 0 && w <= targetDim && h <= targetDim && out.length >= rawBytes.length * 0.96) {
       return rawBytes;
     }
-    return await sharp(rawBytes)
-      .resize(MOBILE_MAX_TEX_DIM, MOBILE_MAX_TEX_DIM, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: MOBILE_WEBP_QUALITY, effort: 4 })
-      .toBuffer();
+    return out.length < rawBytes.length || !isWebp || w > targetDim || h > targetDim ? out : rawBytes;
   } catch {
     return rawBytes;
   }
@@ -386,20 +435,27 @@ export async function packAllModels({ rootDir = ROOT_DIR, ensureOnly = false } =
 
       let modelRawBytes = model3Buf.length;
       for (const f of collected.nonTextureFiles) {
-        const buf = fs.readFileSync(f.full);
-        modelRawBytes += buf.length;
-        baseEntries.push({ path: f.rel, mime: f.mime, bytes: buf });
+        const raw = fs.readFileSync(f.full);
+        modelRawBytes += raw.length;
+        const isMoc3 = /\.moc3$/i.test(f.rel);
+        baseEntries.push({
+          path: f.rel,
+          mime: f.mime,
+          bytes: isMoc3 ? shuffle4Delta(raw) : raw,
+          transform: isMoc3 ? 1 : 0
+        });
       }
 
       const desktopEntries = [...baseEntries];
       const mobileEntries = [...baseEntries];
+      const texCount = collected.textureFiles.length;
 
       for (const tf of collected.textureFiles) {
         const rawBuf = fs.readFileSync(tf.full);
         modelRawBytes += rawBuf.length;
         desktopEntries.push({ path: tf.rel, mime: tf.mime, bytes: rawBuf });
 
-        const mobileBuf = await maybeResizeMobileTexture(tf.full, rawBuf);
+        const mobileBuf = await maybeResizeMobileTexture(tf.full, rawBuf, texCount);
         mobileEntries.push({ path: tf.rel, mime: 'image/webp', bytes: mobileBuf });
       }
 
@@ -429,12 +485,13 @@ export async function packAllModels({ rootDir = ROOT_DIR, ensureOnly = false } =
       nextCache[id] = { fp, rawBytes: modelRawBytes, slug };
     }
 
+    const verTag = fp.slice(0, 8);
     catalogModels.push({
       id,
       name: folderName,
-      pakUrl: `/paks/${desktopPakName}`,
-      mobilePakUrl: `/paks/${mobilePakName}`,
-      iconUrl: iconFull ? `/paks/${iconName}` : '',
+      pakUrl: `/paks/${desktopPakName}?v=${verTag}`,
+      mobilePakUrl: `/paks/${mobilePakName}?v=${verTag}`,
+      iconUrl: iconFull ? `/paks/${iconName}?v=${verTag}` : '',
       expressions: collected.expressions.map((e) => ({ id: e.id }))
     });
   }
@@ -460,6 +517,7 @@ export async function packAllModels({ rootDir = ROOT_DIR, ensureOnly = false } =
     const artName = `art_${artHash}.webp`;
     const artOut = path.join(paksDir, artName);
     const artFp = `${st.size}:${Math.trunc(st.mtimeMs)}`;
+    const artVer = crypto.createHash('sha256').update(artFp).digest('hex').slice(0, 8);
     keepFiles.add(artName);
     if (prevCache[`art:${artHash}`]?.fp !== artFp || !fs.existsSync(artOut)) {
       await sharp(full)
@@ -469,7 +527,7 @@ export async function packAllModels({ rootDir = ROOT_DIR, ensureOnly = false } =
       artChanged = true;
     }
     nextCache[`art:${artHash}`] = { fp: artFp };
-    agencyArtUrls.push(`/paks/${artName}`);
+    agencyArtUrls.push(`/paks/${artName}?v=${artVer}`);
   }
 
   // Remove stale .pak / .webp artifacts from deleted models or removed backdrop art
@@ -506,6 +564,15 @@ export function pruneDistRawRigs({ rootDir = ROOT_DIR } = {}) {
   if (!fs.existsSync(distDir)) return { removedDirs: 0 };
 
   const discovered = findModelDirs(pubDir, 2);
+  let buildCache = {};
+  const cachePath = path.join(pubDir, 'paks', '.build-cache.json');
+  if (fs.existsSync(cachePath)) {
+    try {
+      buildCache = readJsonSafe(cachePath);
+    } catch {
+      buildCache = {};
+    }
+  }
   const byId = new Map();
   const byFolderLow = new Map();
   let removedDirs = 0;
@@ -516,12 +583,13 @@ export function pruneDistRawRigs({ rootDir = ROOT_DIR } = {}) {
     const id = modelIdFromFolderRel(folderRel, folderName);
     const slug = slugForModelId(id);
     const iconFull = findFolderIcon(item.dir);
+    const verSuffix = buildCache[id]?.fp ? `?v=${String(buildCache[id].fp).slice(0, 8)}` : '';
     const info = {
       id,
       slug,
-      pakUrl: `/paks/${slug}.pak`,
-      mobilePakUrl: `/paks/${slug}_m.pak`,
-      iconUrl: iconFull ? `/paks/${slug}.webp` : ''
+      pakUrl: `/paks/${slug}.pak${verSuffix}`,
+      mobilePakUrl: `/paks/${slug}_m.pak${verSuffix}`,
+      iconUrl: iconFull ? `/paks/${slug}.webp${verSuffix}` : ''
     };
     byId.set(id.toLowerCase(), info);
     byFolderLow.set(folderRel.toLowerCase(), info);
@@ -559,13 +627,33 @@ export function pruneDistRawRigs({ rootDir = ROOT_DIR } = {}) {
   };
   sweepRawRigDirs(distDir);
 
-  // Remove raw sitemap/manifests and internal build cache from production dist
-  for (const stripRel of ['models-manifest.json', 'model-path.json', 'paks/.build-cache.json']) {
+  // Remove raw sitemap/manifests, legacy Cubism 2 script, and internal build cache from production dist
+  for (const stripRel of ['models-manifest.json', 'model-path.json', 'paks/.build-cache.json', 'live2d.min.js']) {
     const target = path.join(distDir, stripRel);
     if (fs.existsSync(target)) {
       fs.rmSync(target, { force: true });
     }
   }
+
+  // Write static host cache headers (Cloudflare Pages / Netlify): always revalidate HTML/JSON/catalog, cache hashed bundles
+  const headersContent = [
+    '/',
+    '  Cache-Control: no-cache',
+    '/index.html',
+    '  Cache-Control: no-cache',
+    '/site-data.json',
+    '  Cache-Control: no-cache',
+    '/paks/catalog.pak',
+    '  Cache-Control: no-cache',
+    '/assets/*',
+    '  Cache-Control: public, max-age=31536000, immutable',
+    '/paks/*.pak',
+    '  Cache-Control: public, max-age=604800',
+    '/paks/*.webp',
+    '  Cache-Control: public, max-age=604800',
+    ''
+  ].join('\n');
+  fs.writeFileSync(path.join(distDir, '_headers'), headersContent, 'utf8');
 
   // Sanitize dist/site-data.json so zero raw model folder paths leak in DevTools
   const distSiteDataPath = path.join(distDir, 'site-data.json');

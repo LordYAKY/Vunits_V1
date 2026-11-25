@@ -1263,6 +1263,67 @@ modalFxStyle.textContent = `
       line-height: 1.44;
       color: rgba(242, 240, 236, 0.88);
     }
+    .m-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 14px 2px 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(242, 240, 236, 0.14);
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.20em;
+      text-transform: uppercase;
+      color: color-mix(in srgb, var(--m-acc-a) 84%, #f2f0ec);
+    }
+    .m-section-sub {
+      color: rgba(242, 240, 236, 0.46);
+      font-weight: 700;
+      letter-spacing: 0.14em;
+    }
+    .m-pillar-list {
+      display: flex;
+      flex-direction: column;
+      margin: 2px 0 12px;
+    }
+    .m-pillar-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 4px;
+      border-bottom: 1px solid rgba(242, 240, 236, 0.08);
+    }
+    .m-pillar-lbl {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(242, 240, 236, 0.48);
+      flex: 0 0 auto;
+    }
+    .m-pillar-val {
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f4efe6;
+      text-align: right;
+      line-height: 1.2;
+    }
+    .m-roles-line {
+      margin-top: 6px;
+      font-family: "Barlow Condensed", sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(182, 188, 212, 0.88);
+    }
     /* Frameless Category Underline Bar + Sharp Architectural Expression Shader Blades */
     .m-cat-bar {
       display: flex;
@@ -3507,11 +3568,11 @@ function computeViewportScales() {
   const ultraLowEnd = hwCores <= 4 || devMem <= 4;
   // Soft atmospheric backgrounds cap cleanly (0.72 desktop / 0.55 phone = ~2x-4x fewer pixels shaded, visually identical soft silk!)
   const bgScale = Math.min(rawDpr, portrait ? 0.55 : compact ? 0.68 : 0.72, (portrait ? 580 : compact ? 860 : 1180) / w);
-  // Crisp Retina Live2D resolution calibrated for low GPU & VRAM footprint without losing sharpness on 3x zoom
+  // Crisp Retina Live2D resolution calibrated for native phone sharpness (up to 2.0x DPR / 1120px width) without hurting 60fps
   const l2dScale = Math.min(
     rawDpr,
-    portrait ? (ultraLowEnd ? 1.25 : 1.50) : compact ? 1.05 : 1.15,
-    (portrait ? (ultraLowEnd ? 720 : 960) : compact ? 1360 : 1920) / w
+    portrait ? (ultraLowEnd ? 1.75 : 2.0) : compact ? 1.15 : 1.25,
+    (portrait ? (ultraLowEnd ? 900 : 1120) : compact ? 1440 : 1920) / w
   );
   // Full native-crisp UI typography resolution (zero downscaling blur on 1440p/4K/HiDPI displays, while antialias:false saves 4x MSAA fillrate!)
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
@@ -6261,6 +6322,31 @@ function getLocalTzLabel(): string {
   }
 }
 
+function getAgencyWeeklySchedule(): Array<{ day: string; utcHour: number; utcMinute: number; talent: string; show: string }> {
+  const combined: Array<{ day: string; utcHour: number; utcMinute: number; talent: string; show: string }> = [];
+  const usedSlots = new Set<string>();
+  for (const tal of resolvedTalents) {
+    const slots = tal.schedule ?? [];
+    if (slots.length === 0) continue;
+    const picked = slots.find((s) => !usedSlots.has(`${s.day}:${s.utcHour}:${s.utcMinute}`)) || slots[0];
+    usedSlots.add(`${picked.day}:${picked.utcHour}:${picked.utcMinute}`);
+    combined.push({
+      day: picked.day,
+      utcHour: picked.utcHour,
+      utcMinute: picked.utcMinute,
+      talent: `${tal.firstName} ${tal.lastName}`.trim(),
+      show: picked.show
+    });
+  }
+  const dayOrder: Record<string, number> = { MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6, SUN: 7 };
+  combined.sort((a, b) => {
+    const ka = (dayOrder[a.day] ?? 9) * 1440 + a.utcHour * 60 + a.utcMinute;
+    const kb = (dayOrder[b.day] ?? 9) * 1440 + b.utcHour * 60 + b.utcMinute;
+    return ka - kb;
+  });
+  return combined.slice(0, 5);
+}
+
 const hubBroadcastRightLayer = createCrispTex(1280, 620, (ctx, w, h) => {
   ctx.clearRect(0, 0, w, h);
   clearStageHits(15);
@@ -6284,30 +6370,7 @@ const hubBroadcastRightLayer = createCrispTex(1280, 620, (ctx, w, h) => {
   ctx.lineTo(w - 20, 58);
   ctx.stroke();
 
-  // Aggregate unique upcoming schedule entries across all active agency talents dynamically
-  const combined: Array<{ day: string; utcHour: number; utcMinute: number; talent: string; show: string }> = [];
-  const usedSlots = new Set<string>();
-  for (const tal of resolvedTalents) {
-    const slots = tal.schedule ?? [];
-    if (slots.length === 0) continue;
-    const picked = slots.find((s) => !usedSlots.has(`${s.day}:${s.utcHour}:${s.utcMinute}`)) || slots[0];
-    usedSlots.add(`${picked.day}:${picked.utcHour}:${picked.utcMinute}`);
-    combined.push({
-      day: picked.day,
-      utcHour: picked.utcHour,
-      utcMinute: picked.utcMinute,
-      talent: `${tal.firstName} ${tal.lastName}`.trim(),
-      show: picked.show
-    });
-  }
-  const dayOrder: Record<string, number> = { MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6, SUN: 7 };
-  combined.sort((a, b) => {
-    const ka = (dayOrder[a.day] ?? 9) * 1440 + a.utcHour * 60 + a.utcMinute;
-    const kb = (dayOrder[b.day] ?? 9) * 1440 + b.utcHour * 60 + b.utcMinute;
-    return ka - kb;
-  });
-
-  const rows = combined.slice(0, 5);
+  const rows = getAgencyWeeklySchedule();
   const rowStep = rows.length > 4 ? 102 : 114;
   rows.forEach((row, i) => {
     const y = 88 + i * rowStep;
@@ -7097,6 +7160,16 @@ function renderMobileDeck(): void {
       const nameParts = rawAgencyName.split(/\s+/).filter(Boolean);
       const primaryWord = nameParts[0] || rawAgencyName;
       const secondaryWords = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
+      const overviewHeading = (SITE_CONFIG.agency.overviewHeading || `ABOUT ${rawAgencyName}`).trim();
+      const pillarsHtml = (SITE_CONFIG.agency.pillars ?? [])
+        .map(
+          (pl) => `
+          <div class="m-pillar-row">
+            <span class="m-pillar-lbl">${escMobileHtml(pl.label)}</span>
+            <span class="m-pillar-val">${escMobileHtml(pl.value)}</span>
+          </div>`
+        )
+        .join('');
       const specsHtml = (SITE_CONFIG.agency.overviewSpecs ?? [])
         .map(
           (sp) => `
@@ -7119,7 +7192,9 @@ function renderMobileDeck(): void {
           ${SITE_CONFIG.agency.unit ? `<div class="m-agency-unit">${escMobileHtml(SITE_CONFIG.agency.unit)}</div>` : ''}
         </div>
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
+          ${overviewHeading ? `<div class="m-section-head"><span>${escMobileHtml(overviewHeading)}</span></div>` : ''}
           <div class="m-lore">${escMobileHtml((SITE_CONFIG.agency.introSummary || []).join(' '))}</div>
+          ${pillarsHtml ? `<div class="m-pillar-list">${pillarsHtml}</div>` : ''}
           <div class="m-spec-grid">${specsHtml}</div>
         </div>
       `;
@@ -7173,7 +7248,28 @@ function renderMobileDeck(): void {
           </div>`
         )
         .join('');
+      const agScheduleRows = getAgencyWeeklySchedule();
+      const agSchedHtml = agScheduleRows.length
+        ? `
+          <div class="m-section-head">
+            <span>WEEKLY STREAM SCHEDULE</span>
+            <span class="m-section-sub">${escMobileHtml(getLocalTzLabel())}</span>
+          </div>
+          <div class="m-sched-list">
+            ${agScheduleRows
+              .map(
+                (row) => `
+              <div class="m-sched-row">
+                <span class="m-sched-day">${escMobileHtml(row.day)}</span>
+                <span class="m-sched-time">${escMobileHtml(formatLocalScheduleTime(row.utcHour, row.utcMinute))}</span>
+                <span class="m-sched-show">${escMobileHtml(`${row.talent} · ${row.show}`)}</span>
+              </div>`
+              )
+              .join('')}
+          </div>`
+        : '';
       const audUrl = SITE_CONFIG.agency.auditionUrl?.trim();
+      const audRoles = SITE_CONFIG.agency.auditionRoles?.trim();
       const audCtaHtml = audUrl
         ? `<a class="m-cta-btn" href="${escMobileHtml(audUrl)}" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">${escMobileHtml((SITE_CONFIG.agency.auditionCtaLabel || 'SUBMIT APPLICATION').toUpperCase())}</a>`
         : '';
@@ -7192,11 +7288,13 @@ function renderMobileDeck(): void {
         <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
           ${buildInlineMobileVideoHtml(videoTitle || 'OFFICIAL PV')}
           <div class="m-note-list">${newsHtml}</div>
+          ${agSchedHtml}
           ${
             SITE_CONFIG.agency.auditionTitle
               ? `<div class="m-note-item" style="margin-top:10px;">
                    <div class="m-spec-lbl">${escMobileHtml(SITE_CONFIG.agency.auditionTitle)}</div>
                    <div class="m-note-body">${escMobileHtml(SITE_CONFIG.agency.auditionBody || '')}</div>
+                   ${audRoles ? `<div class="m-roles-line">${escMobileHtml(audRoles)}</div>` : ''}
                    ${audCtaHtml}
                  </div>`
               : ''
@@ -7313,9 +7411,23 @@ function renderMobileDeck(): void {
           </div>`
         )
         .join('');
+      const creditsHtml =
+        !isDuoShared && Array.isArray(curP.credits) && curP.credits.length > 0
+          ? `<div class="m-section-head"><span>CREDITS</span></div>
+             <div class="m-spec-grid">${curP.credits
+               .map(
+                 (cr) => `
+                 <div class="m-spec-cell">
+                   <span class="m-spec-lbl">${escMobileHtml(cr.role)}</span>
+                   <span class="m-spec-val">${escMobileHtml(cr.creator)}</span>
+                 </div>`
+               )
+               .join('')}</div>`
+          : '';
       bodyHtml = `
         <div class="m-note-list">${traitsHtml}</div>
         <div class="m-spec-grid">${tagsHtml}</div>
+        ${creditsHtml}
       `;
     }
 
@@ -7503,7 +7615,7 @@ function renderMobileDeck(): void {
       .join('');
     mobileStageDeck.innerHTML = `
       <div class="m-head">
-        <div class="m-kicker">SANCTUARY</div>
+        <div class="m-kicker">${activeMode === 'duo' ? 'UNIT CHANNELS' : 'OFFICIAL CHANNELS'}</div>
         <div class="m-title-row"><span class="m-title">LINKS</span></div>
       </div>
       <div class="m-scroll" data-stage-key="${escMobileHtml(stageKey)}">
@@ -8487,20 +8599,21 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
     return;
   }
 
-  // Disable per-drawable HighPrecisionMask universally (eliminates 150-300 FBO binds/frame per model — 600/frame in Duo!)
-  // Single-pass 1024px mask atlas on desktop (512px mobile) stays razor sharp even at 3.4x zoom while slashing GPU load ~65%!
+  // Keep hardware mipmaps ('single-auto') ON for mobile too so downscaled anime lineart stays razor sharp instead of shimmering!
+  // Single-pass 1024px mask atlas (768px on ultra-low-end) keeps eye/hair clipping sharp while slashing FBO binds ~65%.
   const modelSource = mountedPak ? mountedPak.settings : safeUrl;
   const model = await cubismModuleRef.Live2DModel.from(modelSource, {
     autoUpdate: false, // Always lock-stepped to browser VSync inside tick() right before pixiApp.render() (zero dual-rAF judder!)
     autoFocus: false,
     autoHitTest: false,
     useHighPrecisionMask: false,
-    textureOptions: { lod: lockMobileTex ? false : 'single-auto' }
+    textureOptions: { lod: 'single-auto' }
   });
 
   if (model?.internalModel?.renderer && typeof model.internalModel.renderer.setClippingMaskBufferSize === 'function') {
     try {
-      model.internalModel.renderer.setClippingMaskBufferSize(lockMobileTex ? 512 : 1024);
+      const ultraLowEnd = hwCores <= 4 || devMem <= 4;
+      model.internalModel.renderer.setClippingMaskBufferSize(lockMobileTex && ultraLowEnd ? 768 : 1024);
     } catch {
       // Ignore if model uses no clipping masks
     }
@@ -8541,7 +8654,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
             const bmp = await createImageBitmap(src.resource as ImageBitmapSource, {
               resizeWidth: tw,
               resizeHeight: th,
-              resizeQuality: 'medium'
+              resizeQuality: 'high'
             });
             cappedTex = new Texture({
               label: texKey,
@@ -8549,7 +8662,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
                 resource: bmp,
                 alphaMode: src.alphaMode,
                 scaleMode: 'linear',
-                autoGenerateMipmaps: false
+                autoGenerateMipmaps: true
               })
             });
           } catch {
@@ -8573,7 +8686,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
                 resolution: 1,
                 alphaMode: src.alphaMode,
                 scaleMode: 'linear',
-                autoGenerateMipmaps: false
+                autoGenerateMipmaps: true
               })
             });
           }
@@ -8934,7 +9047,21 @@ async function mountModelsForCurrentMode(): Promise<void> {
 
   if (activeMode === 'duo') {
     const [pA, pB] = getDuoPartners();
-    await Promise.all([loadSlotModel(primarySlot, pA, token), loadSlotModel(secondarySlot, pB, token)]);
+    if (isPortrait) {
+      // On phones/slow WiFi, load Partner 1 first for ~2x faster first paint, then stream Partner 2 quietly in background
+      await loadSlotModel(primarySlot, pA, token);
+      if (token !== loadSessionToken) return;
+      void loadSlotModel(secondarySlot, pB, token)
+        .then(() => {
+          if (token !== loadSessionToken || !secondarySlot.model) return;
+          secondarySlot.model.visible = true;
+          secondarySlot.model.alpha = 1;
+          fitSlotScale(secondarySlot);
+        })
+        .catch(() => undefined);
+    } else {
+      await Promise.all([loadSlotModel(primarySlot, pA, token), loadSlotModel(secondarySlot, pB, token)]);
+    }
   } else {
     destroyModelSlot(secondarySlot);
     if (primarySlot.talentId !== activeTalent.id || !primarySlot.model) {
@@ -9107,7 +9234,7 @@ async function syncModelsFromManifest(): Promise<void> {
 
 async function loadRuntimeSiteData(): Promise<void> {
   try {
-    const res = await fetch('/site-data.json', { cache: 'no-store' });
+    const res = await fetch('/site-data.json', { cache: 'no-cache' });
     if (!res.ok) return;
     const ext = (await res.json()) as Partial<SiteConfig>;
 

@@ -349,8 +349,11 @@ const CJK_TOKEN_RULES: Array<[RegExp, string]> = [
 export function encodeAssetPath(rawPath: string): string {
   if (!rawPath) return '';
   if (/^https?:\/\//i.test(rawPath)) return rawPath;
-  const leadingSlash = rawPath.startsWith('/');
-  const encoded = rawPath
+  const suffixIdx = rawPath.search(/[?#]/);
+  const pathPart = suffixIdx >= 0 ? rawPath.slice(0, suffixIdx) : rawPath;
+  const suffixPart = suffixIdx >= 0 ? rawPath.slice(suffixIdx) : '';
+  const leadingSlash = pathPart.startsWith('/');
+  const encoded = pathPart
     .split('/')
     .filter((seg, idx) => !(idx === 0 && seg === ''))
     .map((seg) => {
@@ -361,7 +364,7 @@ export function encodeAssetPath(rawPath: string): string {
       }
     })
     .join('/');
-  return leadingSlash ? `/${encoded}` : encoded;
+  return `${leadingSlash ? `/${encoded}` : encoded}${suffixPart}`;
 }
 
 export function resolveCleanExpressionLabel(
@@ -889,7 +892,7 @@ export const SITE_CONFIG: SiteConfig = {
 
   schedule: [
     { day: 'TUE', utcHour: 13, utcMinute: 0, show: 'LATE NIGHT TALK' },
-    { day: 'THU', utcHour: 14, utcMinute: 0, show: 'HORROR SANCTUARY' },
+    { day: 'THU', utcHour: 14, utcMinute: 0, show: 'INDIE HORROR NIGHT' },
     { day: 'SAT', utcHour: 12, utcMinute: 0, show: 'ACOUSTIC KARAOKE' },
     { day: 'SUN', utcHour: 11, utcMinute: 0, show: 'ART AND VIEWER REVIEW' }
   ],

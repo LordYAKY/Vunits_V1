@@ -1,9 +1,9 @@
 {
-  "mode": "agency",
+  "mode": "duo",
   "showModePreviewToggle": true,
   "phase": "auto",
   "showPhasePreviewToggle": true,
-  "debutTimestamp": "2026-11-23T20:14:01.254Z",
+  "debutTimestamp": "2028-11-23T20:14:00.000Z",
   "materialTheme": "obsidian-gold",
   "customColors": {
     "obsidian": "#060609",
@@ -27,16 +27,16 @@
       "魔女",
       "icegirl-live2d"
     ],
-    "unitFirst": "SOLSTICE",
-    "unitLast": "DUET",
-    "nativeFirst": "双",
-    "nativeLast": "月",
-    "unitTitle": "DUO UNIT  SYNCHRONIZED STAGE",
+    "unitFirst": "YUKI",
+    "unitLast": "HOSHI",
+    "nativeFirst": "雪",
+    "nativeLast": "星",
+    "unitTitle": "DUO UNIT STAGE",
+    "debutTimestamp": "2028-11-23T20:14:00.000Z",
     "accentA": "#d6b26b",
     "accentB": "#8e84b8",
     "bio": [
-      "Two synchronized Live2D talents performing together on one interactive stage.",
-      "Co-op streams, twin karaoke nights, and shared lore broadcasts."
+      "Shizuku overthinks every move while Mizore ignores the plan and rushes in"
     ],
     "specs": [
       {
@@ -105,7 +105,7 @@
     "predebutLine": "TWIN SEALS UNLOCK AT DEBUT",
     "media": {
       "videoTitle": "DUO DEBUT TEASER",
-      "liveVideoTitle": "SOLSTICE DUET PV",
+      "liveVideoTitle": "DUET PV",
       "youtubeId": "",
       "videoUrl": "",
       "voiceCues": [
@@ -217,6 +217,11 @@
     ],
     "news": [
       {
+        "date": "DEC 22",
+        "category": "EVENT",
+        "headline": "NEW ANNOUNCEMENT #1"
+      },
+      {
         "date": "NOV 19",
         "category": "NEWS",
         "headline": "FIRST GENERATION OFFICIAL ROSTER ANNOUNCED"
@@ -309,12 +314,12 @@
         "accentA": "#c8373b",
         "accentB": "#d6b26b",
         "bio": [
-          "Unemployed 1840s jiangshi trying to learn what taxes are before the landlord calls an exorcist"
+          "Ling woke up in an old storage hall with a paper talisman taped to her hat and no clear idea what century it was. After figuring out rent, Wi-Fi, and how to order takeout without scaring the delivery driver, she settled into a quiet ground floor room so she wouldn't have to deal with stairs. She's slow moving, deadpan, and pretty relaxed about being undead her biggest daily problem is the talisman swinging into her face whenever she leans forward to read chat"
         ],
         "specs": [
           {
             "label": "DEBUT DATE",
-            "value": "DECEMBER 31",
+            "value": "APRIL 4",
             "revealPhase": "always"
           },
           {
@@ -325,7 +330,7 @@
           },
           {
             "label": "OSHI MARK",
-            "value": "🔔🏷️",
+            "value": "🏮📜",
             "revealPhase": "always",
             "featured": true
           },
@@ -336,22 +341,22 @@
           },
           {
             "label": "BIRTHDAY",
-            "value": "DECEMBER 31",
+            "value": "APRIL 4",
             "revealPhase": "live"
           },
           {
             "label": "HEIGHT",
-            "value": "155 CM",
+            "value": "155 CM (164 CM WITH HAT)",
             "revealPhase": "live"
           },
           {
             "label": "STREAM FOCUS",
-            "value": "VARIETY, VOCAL",
+            "value": "HORROR, RETRO, CHATTING",
             "revealPhase": "live"
           },
           {
             "label": "FAN NAME",
-            "value": "HOPPY",
+            "value": "WARDS",
             "revealPhase": "live"
           },
           {
@@ -368,28 +373,36 @@
         "traits": [
           {
             "label": "LIKES",
-            "value": "Oolong tea, midnight streams, acoustic singing",
+            "value": "Hot tea, retro horror games, stretching routines, old martial arts movies, midnight snacks, and quiet hallways",
             "revealPhase": "live"
           },
           {
             "label": "DISLIKES",
-            "value": "Early mornings, slow internet",
+            "value": "Stairs, sticky rice, direct sunlight, losing her talisman under the desk, and twitchy shooters that require fast reflexes",
             "revealPhase": "live"
           },
           {
             "label": "FAN GUIDELINES",
-            "value": "Fan art and stream clips welcome using official tags",
+            "value": "Clips, fan art, and edits are always fine with proper credit just keep it respectful and use the art tag so she actually sees it",
             "revealPhase": "always"
           }
         ],
         "hashtags": [
           {
-            "label": "FAN ART",
-            "tag": "#LINGSHIArt"
+            "label": "GENERAL",
+            "tag": "#LingShi"
+          },
+          {
+            "label": "LIVE",
+            "tag": "#LingLive"
+          },
+          {
+            "label": "ART",
+            "tag": "#LingArt"
           },
           {
             "label": "CLIPS",
-            "tag": "#LINGSHIClips"
+            "tag": "#LingClips"
           }
         ],
         "predebutLine": "SEALED UNTIL DEBUT",
@@ -553,7 +566,7 @@
             "url": "https://booth.pm"
           }
         ],
-        "shortBio": "Unemployed 1840s jiangshi trying to learn what taxes are before the landlord calls an exorcist",
+        "shortBio": "A jiangshi who woke up a couple hundred years late and mostly uses her second life to play horror games and complain about stiff joints",
         "debutTimestamp": "2026-12-13T14:00:00Z"
       },
       {
@@ -569,24 +582,23 @@
         "accentA": "#8e84b8",
         "accentB": "#d6b26b",
         "bio": [
-          "Damp sea-unicorn brewing salty mystery potions by eye",
-          "Do not ask what the bubbles are"
+          "Poko runs a quiet neighborhood remedy shop two blocks from the harbor. Most locals stopped asking questions about the horn and the mermaid tail a long time ago they just come in for ginger tea, sore throat drops, and whatever dried herbs she has in stock. Once she flips the door sign to closed, she clears a spot on the back counter, pulls out her mic, and goes live. She's easygoing, a little scatterbrained, and constantly knocking bottles off the shelf with her tail fin"
         ],
         "specs": [
           {
             "label": "DEBUT DATE",
-            "value": "DECEMBER 11",
+            "value": "MARCH 18",
             "revealPhase": "always"
           },
           {
             "label": "SPECIES",
-            "value": "SPIRIT",
+            "value": "SEA UNICORN",
             "revealPhase": "always",
             "featured": true
           },
           {
             "label": "OSHI MARK",
-            "value": "🦄🫧",
+            "value": "🦄🧪",
             "revealPhase": "always",
             "featured": true
           },
@@ -597,22 +609,22 @@
           },
           {
             "label": "BIRTHDAY",
-            "value": "DECEMBER 11",
+            "value": "MARCH 18",
             "revealPhase": "live"
           },
           {
             "label": "HEIGHT",
-            "value": "160 CM",
+            "value": "162 CM (NOT COUNTING HORN)",
             "revealPhase": "live"
           },
           {
             "label": "STREAM FOCUS",
-            "value": "VARIETY, VOCAL",
+            "value": "CRAFTING, INDIES, CHATTING",
             "revealPhase": "live"
           },
           {
             "label": "FAN NAME",
-            "value": "SEAFOAMS",
+            "value": "REGULARS",
             "revealPhase": "live"
           },
           {
@@ -629,36 +641,36 @@
         "traits": [
           {
             "label": "LIKES",
-            "value": "Oolong tea, midnight streams, acoustic singing",
+            "value": "Sea salt caramels, old glass bottles, crafting games, rainy afternoons, mint tea, and sorting jars by color",
             "revealPhase": "live"
           },
           {
             "label": "DISLIKES",
-            "value": "Early mornings, slow internet",
+            "value": "Dry winter air, stairs, hitting her horn on low doorways, people asking if her horn cures hangovers, and losing her measuring spoons",
             "revealPhase": "live"
           },
           {
             "label": "FAN GUIDELINES",
-            "value": "Fan art and stream clips welcome using official tags",
+            "value": "Clips, fan art, and edits are always fine as long as you credit the stream and keep it chill. Use the art tag so she actually sees it",
             "revealPhase": "always"
           }
         ],
         "hashtags": [
           {
             "label": "GENERAL",
-            "tag": "#POKOKUSURIYAVT"
+            "tag": "#PokoKusuriya"
           },
           {
             "label": "LIVE STREAM",
-            "tag": "#POKOKUSURIYALive"
+            "tag": "#PokoLive"
           },
           {
             "label": "FAN ART",
-            "tag": "#POKOKUSURIYAArt"
+            "tag": "#PokoArt"
           },
           {
             "label": "CLIPS",
-            "tag": "#POKOKUSURIYAClips"
+            "tag": "#PokoClips"
           }
         ],
         "predebutLine": "SEALED UNTIL DEBUT",
@@ -688,122 +700,122 @@
         "expressions": [
           {
             "id": "arm updown",
-            "label": "",
+            "label": "Arm Up/Down",
             "category": "auto",
             "file": "arm updown.exp3.json"
           },
           {
             "id": "blush",
-            "label": "",
-            "category": "auto",
+            "label": "Blush",
+            "category": "face",
             "file": "blush.exp3.json"
           },
           {
             "id": "chibi onoff",
-            "label": "",
-            "category": "auto",
+            "label": "Chibi Head",
+            "category": "face",
             "file": "chibi onoff.exp3.json"
           },
           {
             "id": "closed eyes",
-            "label": "",
-            "category": "auto",
+            "label": "Closed",
+            "category": "eyes",
             "file": "closed eyes.exp3.json"
           },
           {
             "id": "color change 1",
-            "label": "",
-            "category": "auto",
+            "label": "Color 1",
+            "category": "outfit",
             "file": "color change 1.exp3.json"
           },
           {
             "id": "color change 2",
-            "label": "",
-            "category": "auto",
+            "label": "Color 2",
+            "category": "outfit",
             "file": "color change 2.exp3.json"
           },
           {
             "id": "color change 3",
-            "label": "",
-            "category": "auto",
+            "label": "Color 3 ",
+            "category": "outfit",
             "file": "color change 3.exp3.json"
           },
           {
             "id": "color eyes 1",
-            "label": "",
-            "category": "auto",
+            "label": "Color 1",
+            "category": "eyes",
             "file": "color eyes 1.exp3.json"
           },
           {
             "id": "color eyes 2",
-            "label": "",
-            "category": "auto",
+            "label": "Color 2",
+            "category": "eyes",
             "file": "color eyes 2.exp3.json"
           },
           {
             "id": "color eyes 3",
-            "label": "",
-            "category": "auto",
+            "label": "Color 3",
+            "category": "eyes",
             "file": "color eyes 3.exp3.json"
           },
           {
             "id": "color hair 1",
-            "label": "",
-            "category": "auto",
+            "label": "Color 1 ",
+            "category": "face",
             "file": "color hair 1.exp3.json"
           },
           {
             "id": "color hair 2",
-            "label": "",
-            "category": "auto",
+            "label": "Color 2 ",
+            "category": "face",
             "file": "color hair 2.exp3.json"
           },
           {
             "id": "color hair 3",
-            "label": "",
-            "category": "auto",
+            "label": "Color 3",
+            "category": "face",
             "file": "color hair 3.exp3.json"
           },
           {
             "id": "cry",
-            "label": "",
-            "category": "auto",
+            "label": "Crying",
+            "category": "eyes",
             "file": "cry.exp3.json"
           },
           {
             "id": "empty eyes",
-            "label": "",
-            "category": "auto",
+            "label": "Empty",
+            "category": "eyes",
             "file": "empty eyes.exp3.json"
           },
           {
             "id": "heart eyes",
-            "label": "",
-            "category": "auto",
+            "label": "Heart",
+            "category": "eyes",
             "file": "heart eyes.exp3.json"
           },
           {
             "id": "scared",
-            "label": "",
-            "category": "auto",
+            "label": "Scared",
+            "category": "face",
             "file": "scared.exp3.json"
           },
           {
             "id": "squeezed eyes",
-            "label": "",
-            "category": "auto",
+            "label": "Squeezed",
+            "category": "eyes",
             "file": "squeezed eyes.exp3.json"
           },
           {
             "id": "tail onoff",
-            "label": "",
-            "category": "auto",
+            "label": "Tail On/Off",
+            "category": "outfit",
             "file": "tail onoff.exp3.json"
           },
           {
             "id": "upset",
-            "label": "",
-            "category": "auto",
+            "label": "Upset",
+            "category": "face",
             "file": "upset.exp3.json"
           }
         ],
@@ -864,8 +876,8 @@
             "url": "https://booth.pm"
           }
         ],
-        "shortBio": "Damp sea-unicorn brewing salty mystery potions by eye",
-        "debutTimestamp": "2026-12-10T14:00:00Z"
+        "shortBio": "A mermaid-tailed unicorn running a small coastal remedy shop and streaming from the back room after closing",
+        "debutTimestamp": "2027-03-17T22:00:00.000Z"
       },
       {
         "id": "魔女",
@@ -880,23 +892,23 @@
         "accentA": "#997af0",
         "accentB": "#b27bb0",
         "bio": [
-          "Night-owl stargazer magician with a rainwater globe staff. 60% accurate on minor inconveniences"
+          "Shizuku is a regular human magician still working through the practical side of her craft. Between studying thick reference books, practicing staff work, and trying not to drip candle wax on her desk mat, she goes live to take a break. She's calm, dryly sarcastic, and stubborn whenever she gets stuck on a boss fight. Her staff stays leaning right behind her chair mostly because it's too tall to fit in the closet"
         ],
         "specs": [
           {
             "label": "DEBUT DATE",
-            "value": "DECEMBER 16",
+            "value": "JANUARY 29",
             "revealPhase": "always"
           },
           {
             "label": "SPECIES",
-            "value": "DEMI-HUMAN",
+            "value": "HUMAN",
             "revealPhase": "always",
             "featured": true
           },
           {
             "label": "OSHI MARK",
-            "value": "💧🔮",
+            "value": "🔮🪄",
             "revealPhase": "always",
             "featured": true
           },
@@ -907,22 +919,22 @@
           },
           {
             "label": "BIRTHDAY",
-            "value": "DECEMBER 16",
+            "value": "JANUARY 29",
             "revealPhase": "live"
           },
           {
             "label": "HEIGHT",
-            "value": "158 CM",
+            "value": "160 CM (172 CM WITH HAT)",
             "revealPhase": "live"
           },
           {
             "label": "STREAM FOCUS",
-            "value": "VARIETY, VOCAL",
+            "value": "RPGS, CARD GAMES, CHATTING",
             "revealPhase": "live"
           },
           {
             "label": "FAN NAME",
-            "value": "DEWDROPS",
+            "value": "APPRENTICES",
             "revealPhase": "live"
           },
           {
@@ -939,36 +951,36 @@
         "traits": [
           {
             "label": "LIKES",
-            "value": "Oolong tea, midnight streams, acoustic singing",
+            "value": "Hardcover books, blueberry tarts, deckbuilders, late night rain, nice fountain pens, and organizing her shelves",
             "revealPhase": "live"
           },
           {
             "label": "DISLIKES",
-            "value": "Early mornings, slow internet",
+            "value": "People asking her to pull a rabbit out of her hat, bumping her hat on doorframes, cold coffee, and backseating during puzzles",
             "revealPhase": "live"
           },
           {
             "label": "FAN GUIDELINES",
-            "value": "Fan art and stream clips welcome using official tags",
+            "value": "Clips, fan art, and edits are always fine with proper credit just keep it respectful and use the art tag so she actually sees it",
             "revealPhase": "always"
           }
         ],
         "hashtags": [
           {
             "label": "GENERAL",
-            "tag": "#ShizukuHoshimiVT"
+            "tag": "#ShizukuHoshimi"
           },
           {
             "label": "LIVE STREAM",
-            "tag": "#ShizukuHoshimiLive"
+            "tag": "#ShizukuLive"
           },
           {
             "label": "FAN ART",
-            "tag": "#ShizukuHoshimiArt"
+            "tag": "#ShizukuArt"
           },
           {
             "label": "CLIPS",
-            "tag": "#ShizukuHoshimiClips"
+            "tag": "#ShizukuClips"
           }
         ],
         "predebutLine": "SEALED UNTIL DEBUT",
@@ -1126,8 +1138,8 @@
             "url": "https://booth.pm"
           }
         ],
-        "shortBio": "Night-owl stargazer magician with a rainwater globe staff. 60% accurate on minor inconveniences",
-        "debutTimestamp": "2026-12-16T14:00:00Z"
+        "shortBio": "A human magician streaming from her cluttered study with a tall staff propped in the corner",
+        "debutTimestamp": "2028-01-28T22:00:00.000Z"
       },
       {
         "id": "icegirl-live2d",
@@ -1142,24 +1154,23 @@
         "accentA": "#d6b26b",
         "accentB": "#c8373b",
         "bio": [
-          "Fired snow spirit streaming from a walk-in freezer",
-          "Do not touch the thermostat!"
+          "Mizore is technically royalty, though you wouldn't guess it from the way she sits hunched over her desk in a heavy cardigan. She moved out of the palace and into a quiet apartment because she got tired of formal banquets and people telling her to fix her posture. She still wears the small crown out of habit, and her ice wings make it annoying to find a desk chair that actually fits. She's polite, a little clueless about normal everyday chores, and surprisingly competitive once she gets comfortable"
         ],
         "specs": [
           {
             "label": "DEBUT DATE",
-            "value": "JANUARY 1",
+            "value": "DECEMBER 12",
             "revealPhase": "always"
           },
           {
             "label": "SPECIES",
-            "value": "SPIRIT",
+            "value": "ICE SPIRIT",
             "revealPhase": "always",
             "featured": true
           },
           {
             "label": "OSHI MARK",
-            "value": "❄️🥤",
+            "value": "❄️👑",
             "revealPhase": "always",
             "featured": true
           },
@@ -1170,22 +1181,22 @@
           },
           {
             "label": "BIRTHDAY",
-            "value": "JANUARY 1",
+            "value": "DECEMBER 12",
             "revealPhase": "live"
           },
           {
             "label": "HEIGHT",
-            "value": "163 CM",
+            "value": "156 CM (161 CM WITH CROWN)",
             "revealPhase": "live"
           },
           {
             "label": "STREAM FOCUS",
-            "value": "VARIETY, VOCAL",
+            "value": "RHYTHM, INDIES, CHATTING",
             "revealPhase": "live"
           },
           {
             "label": "FAN NAME",
-            "value": "SHIVERS",
+            "value": "COURTIERS",
             "revealPhase": "live"
           },
           {
@@ -1202,36 +1213,36 @@
         "traits": [
           {
             "label": "LIKES",
-            "value": "Oolong tea, midnight streams, acoustic singing",
+            "value": "Shaved ice, rhythm games, figure skating replays, iced coffee in the middle of winter, crisp mornings, and quiet snow days",
             "revealPhase": "live"
           },
           {
             "label": "DISLIKES",
-            "value": "Early mornings, slow internet",
+            "value": "Humid summers, burning her tongue on hot soup, posture lessons, desk chairs that bump her wings, and sudden lag spikes",
             "revealPhase": "live"
           },
           {
             "label": "FAN GUIDELINES",
-            "value": "Fan art and stream clips welcome using official tags",
+            "value": "Clips, fan art, and edits are always fine with proper credit just keep it respectful and use the art tag so she actually sees it",
             "revealPhase": "always"
           }
         ],
         "hashtags": [
           {
             "label": "GENERAL",
-            "tag": "#MIZOREYUKINOVT"
+            "tag": "#MizoreYukino"
           },
           {
             "label": "LIVE STREAM",
-            "tag": "#MIZOREYUKINOLive"
+            "tag": "#MizoreLive"
           },
           {
             "label": "FAN ART",
-            "tag": "#MIZOREYUKINOArt"
+            "tag": "#MizoreArt"
           },
           {
             "label": "CLIPS",
-            "tag": "#MIZOREYUKINOClips"
+            "tag": "#MizoreClips"
           }
         ],
         "predebutLine": "SEALED UNTIL DEBUT",
@@ -1437,8 +1448,258 @@
             "url": "https://booth.pm"
           }
         ],
-        "shortBio": "Fired snow spirit streaming from a walk-in freezer",
-        "debutTimestamp": "2026-12-07T14:00:00Z"
+        "shortBio": "An ice princess taking a break from royal duties to play games in an apartment with the AC set way too low",
+        "debutTimestamp": "2028-12-11T22:00:00.000Z"
+      },
+      {
+        "id": "ariu",
+        "folderMatch": "ariu",
+        "modelUrl": "/ariu/ariu.model3.json",
+        "iconUrl": "/ariu/icon.webp",
+        "firstName": "YUMI",
+        "lastName": " SATO",
+        "nativeFirst": "弓",
+        "nativeLast": "佐藤",
+        "unitTitle": "OFFICIAL TALENT",
+        "debutTimestamp": "2028-08-21T21:00:00.000Z",
+        "accentA": "#c8c4d4",
+        "accentB": "#c43a3e",
+        "shortBio": "A cat girl streaming from a third floor walk up with a sunny windowsill and zero plans to go outside.",
+        "bio": [
+          "Yumi lives in a small third-floor apartment with a radiator that clanks, a cheap desk chair she refuses to replace, and one good window that gets afternoon sun. She streams mostly because she's already sitting at her PC anyway playing slow RPGs, getting stuck on puzzle games, and complaining about whatever happened at the store that morning. Low volume, dry humor, and she will occasionally walk away from the mic for minutes to make tea"
+        ],
+        "specs": [
+          {
+            "label": "DEBUT DATE",
+            "value": "AUGUST 22",
+            "revealPhase": "always"
+          },
+          {
+            "label": "SPECIES",
+            "value": "DOMESTIC SHORTHAIR",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "OSHI MARK",
+            "value": "🐈‍⬛🪟",
+            "revealPhase": "always",
+            "featured": true
+          },
+          {
+            "label": "LANGUAGES",
+            "value": "ENGLISH",
+            "revealPhase": "always"
+          },
+          {
+            "label": "BIRTHDAY",
+            "value": "AUGUST 22",
+            "revealPhase": "live"
+          },
+          {
+            "label": "HEIGHT",
+            "value": "158 CM",
+            "revealPhase": "live"
+          },
+          {
+            "label": "STREAM FOCUS",
+            "value": "RPGS, CHATTING",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN NAME",
+            "value": "SITTERS",
+            "revealPhase": "live"
+          },
+          {
+            "label": "CHARACTER DESIGN",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          },
+          {
+            "label": "LIVE2D RIG",
+            "value": "OFFICIAL STUDIO",
+            "revealPhase": "always"
+          }
+        ],
+        "traits": [
+          {
+            "label": "LIKES",
+            "value": "Warm laundry straight out of the dryer, iced tea, point and click adventures, watching rain from the fire escape, long video essays, and sleeping past noon",
+            "revealPhase": "live"
+          },
+          {
+            "label": "DISLIKES",
+            "value": "Vacuum cleaners, people who knock without texting first, cold floors, competitive multiplayer voice chat, and running out of snacks at midnight",
+            "revealPhase": "live"
+          },
+          {
+            "label": "FAN GUIDELINES",
+            "value": "Clips, fan art, and edits are always fine just credit the stream and don't make it weird. Use the art tag if you want her to actually see it",
+            "revealPhase": "always"
+          }
+        ],
+        "hashtags": [
+          {
+            "label": "GENERAL",
+            "tag": "#YumiSato"
+          },
+          {
+            "label": "LIVE STREAM",
+            "tag": "#YumiLive"
+          },
+          {
+            "label": "FAN ART",
+            "tag": "#YumiArt"
+          },
+          {
+            "label": "CLIPS",
+            "tag": "#YumiClips"
+          }
+        ],
+        "predebutLine": "SEALED UNTIL DEBUT",
+        "media": {
+          "videoTitle": "DEBUT TEASER",
+          "liveVideoTitle": "ORIGIN PV",
+          "youtubeId": "",
+          "videoUrl": "",
+          "voiceCues": [
+            {
+              "id": "greet",
+              "label": "GREETING",
+              "audioUrl": ""
+            },
+            {
+              "id": "laugh",
+              "label": "LAUGH",
+              "audioUrl": ""
+            },
+            {
+              "id": "whisper",
+              "label": "WHISPER",
+              "audioUrl": ""
+            }
+          ]
+        },
+        "expressions": [
+          {
+            "id": "---G¦+",
+            "label": "Jacket",
+            "category": "outfit",
+            "file": "---G¦+.exp3.json"
+          },
+          {
+            "id": "-+¦·",
+            "label": "Controller",
+            "category": "outfit",
+            "file": "-+¦·.exp3.json"
+          },
+          {
+            "id": "-f+¦L-¦¦+",
+            "label": "Hair Extension (Right)",
+            "category": "face",
+            "file": "-f+¦L-¦¦+.exp3.json"
+          },
+          {
+            "id": "-f+¦R-¦¦+",
+            "label": "Hair Extension (Left)",
+            "category": "face",
+            "file": "-f+¦R-¦¦+.exp3.json"
+          },
+          {
+            "id": "+¦++",
+            "label": "Skirt",
+            "category": "outfit",
+            "file": "+¦++.exp3.json"
+          },
+          {
+            "id": "+ª+ª-¦",
+            "label": "Silly",
+            "category": "eyes",
+            "file": "+ª+ª-¦.exp3.json"
+          },
+          {
+            "id": "¦«---¦",
+            "label": "Heart",
+            "category": "eyes",
+            "file": "¦«---¦.exp3.json"
+          },
+          {
+            "id": "¦˜+¦++",
+            "label": "Hoodie",
+            "category": "outfit",
+            "file": "¦˜+¦++.exp3.json"
+          },
+          {
+            "id": "¦++»",
+            "label": "Darkened",
+            "category": "face",
+            "file": "¦++».exp3.json"
+          },
+          {
+            "id": "jk¦n",
+            "label": "Bag",
+            "category": "outfit",
+            "file": "jk¦n.exp3.json"
+          }
+        ],
+        "schedule": [
+          {
+            "day": "MON",
+            "utcHour": 13,
+            "utcMinute": 0,
+            "show": "FREE TALK AND Q&A"
+          },
+          {
+            "day": "THU",
+            "utcHour": 14,
+            "utcMinute": 0,
+            "show": "INDIE HORROR NIGHT"
+          },
+          {
+            "day": "SAT",
+            "utcHour": 12,
+            "utcMinute": 0,
+            "show": "ACOUSTIC KARAOKE"
+          }
+        ],
+        "credits": [
+          {
+            "role": "ARTWORK",
+            "creator": "OFFICIAL STUDIO"
+          },
+          {
+            "role": "LIVE2D RIG",
+            "creator": "OFFICIAL STUDIO"
+          }
+        ],
+        "links": [
+          {
+            "id": "youtube",
+            "label": "YOUTUBE",
+            "url": "https://youtube.com"
+          },
+          {
+            "id": "twitch",
+            "label": "TWITCH",
+            "url": "https://twitch.tv"
+          },
+          {
+            "id": "x",
+            "label": "X",
+            "url": "https://x.com"
+          },
+          {
+            "id": "discord",
+            "label": "DISCORD",
+            "url": "https://discord.com"
+          },
+          {
+            "id": "booth",
+            "label": "BOOTH",
+            "url": "https://booth.pm"
+          }
+        ]
       }
     ]
   },

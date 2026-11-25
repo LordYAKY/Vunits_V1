@@ -1,0 +1,71 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "ariu.moc3",
+    "Textures": [
+      "ariu.4096/texture_00.webp",
+      "ariu.4096/texture_01.webp",
+      "ariu.4096/texture_02.webp",
+      "ariu.4096/texture_03.webp"
+    ],
+    "Physics": "ariu.physics3.json",
+    "DisplayInfo": "ariu.cdi3.json",
+    "Expressions": [
+      {
+        "Name": "---G¦+",
+        "File": "---G¦+.exp3.json"
+      },
+      {
+        "Name": "-+¦·",
+        "File": "-+¦·.exp3.json"
+      },
+      {
+        "Name": "-f+¦L-¦¦+",
+        "File": "-f+¦L-¦¦+.exp3.json"
+      },
+      {
+        "Name": "-f+¦R-¦¦+",
+        "File": "-f+¦R-¦¦+.exp3.json"
+      },
+      {
+        "Name": "+¦++",
+        "File": "+¦++.exp3.json"
+      },
+      {
+        "Name": "+ª+ª-¦",
+        "File": "+ª+ª-¦.exp3.json"
+      },
+      {
+        "Name": "¦«---¦",
+        "File": "¦«---¦.exp3.json"
+      },
+      {
+        "Name": "¦˜+¦++",
+        "File": "¦˜+¦++.exp3.json"
+      },
+      {
+        "Name": "¦++»",
+        "File": "¦++».exp3.json"
+      },
+      {
+        "Name": "jk¦n",
+        "File": "jk¦n.exp3.json"
+      }
+    ]
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": []
+    },
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": [
+        "ParamEyeLOpen",
+        "ParamEyeROpen"
+      ]
+    }
+  ]
+}

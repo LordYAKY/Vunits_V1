@@ -374,6 +374,7 @@
 
     let activeTab = 'setup';
     let agencySubTab = 'overview';
+    let duoSubTab = 'profile';
     let talentSubTab = 'profile';
     let selectedIdx = 0;
     let isDirty = false;
@@ -395,6 +396,7 @@
       includeClientGuide: true,
       overrideBusinessEmail: '',
       overrideAuditionTarget: '',
+      overrideContactLink: '',
       clientDomainNote: '',
       clientCustomNote: '',
       showGuidePreview: false
@@ -481,15 +483,21 @@
 
     function sanitizeBeforeSave(data) {
       const clone = JSON.parse(JSON.stringify(data));
-      if (Array.isArray(clone.duo?.bio)) clone.duo.bio = clone.duo.bio.map((s) => String(s).trim()).filter(Boolean);
+      if (clone.duo) {
+        if (typeof clone.duo.unitFirst === 'string') clone.duo.unitFirst = clone.duo.unitFirst.trim();
+        if (typeof clone.duo.unitLast === 'string') clone.duo.unitLast = clone.duo.unitLast.trim();
+        if (Array.isArray(clone.duo.bio)) clone.duo.bio = clone.duo.bio.map((s) => String(s).trim()).filter(Boolean);
+        if (clone.duo.media?.youtubeId) clone.duo.media.youtubeId = extractYoutubeId(clone.duo.media.youtubeId);
+      }
       if (Array.isArray(clone.agency?.introSummary)) clone.agency.introSummary = clone.agency.introSummary.map((s) => String(s).trim()).filter(Boolean);
       if (Array.isArray(clone.agency?.talents)) {
         for (const t of clone.agency.talents) {
+          if (typeof t.firstName === 'string') t.firstName = t.firstName.trim();
+          if (typeof t.lastName === 'string') t.lastName = t.lastName.trim();
           if (Array.isArray(t.bio)) t.bio = t.bio.map((s) => String(s).trim()).filter(Boolean);
           if (t.media?.youtubeId) t.media.youtubeId = extractYoutubeId(t.media.youtubeId);
         }
       }
-      if (clone.duo?.media?.youtubeId) clone.duo.media.youtubeId = extractYoutubeId(clone.duo.media.youtubeId);
       if (clone.agency?.media?.youtubeId) clone.agency.media.youtubeId = extractYoutubeId(clone.agency.media.youtubeId);
       return clone;
     }
@@ -648,12 +656,12 @@
         </div>`}
 
         <div class="card">
-          <div class="card-head"><h3>Release State</h3><span class="tag">${d.phase === 'live' ? 'Revealed' : d.phase === 'predebut' ? 'Sealed' : 'Countdown'}</span></div>
+          <div class="card-head"><h3>Launch State</h3><span class="tag">${d.phase === 'live' ? 'Live' : d.phase === 'predebut' ? 'Pre-Debut' : 'Auto Countdown'}</span></div>
           <div class="stack">
             <div class="seg full">
-              <button type="button" class="${d.phase === 'live' ? 'on' : ''}" data-pick-phase="live">Live (Revealed)</button>
-              <button type="button" class="${d.phase === 'predebut' ? 'on' : ''}" data-pick-phase="predebut">Pre-Debut (Sealed)</button>
-              <button type="button" class="${d.phase === 'auto' ? 'on' : ''}" data-pick-phase="auto">Auto Unlock</button>
+              <button type="button" class="${d.phase === 'live' ? 'on' : ''}" data-pick-phase="live">Live</button>
+              <button type="button" class="${d.phase === 'predebut' ? 'on' : ''}" data-pick-phase="predebut">Pre-Debut</button>
+              <button type="button" class="${d.phase === 'auto' ? 'on' : ''}" data-pick-phase="auto">Auto Countdown</button>
             </div>
             <div class="g2" style="align-items:end;">
               <label class="f">
@@ -1056,40 +1064,95 @@
 
     function renderDuoHub(d) {
       const duo = d.duo;
-      appEl.innerHTML = `
-        <div class="top-bar">
-          <div><h2>Duo Unit</h2><div class="hint">Shared unit title, bio, PV, schedule, and links</div></div>
-        </div>
+      const body = duoSubTab === 'profile' ? `
         <div class="card">
           <div class="card-head"><h3>Unit Identity</h3></div>
           <div class="stack">
             <div class="g3">
-              <label class="f"><span>Unit First</span><input type="text" id="duo-u1" value="${esc(duo.unitFirst || '')}" /></label>
-              <label class="f"><span>Unit Second</span><input type="text" id="duo-u2" value="${esc(duo.unitLast || '')}" /></label>
+              <label class="f"><span>Unit First Name</span><input type="text" id="duo-u1" value="${esc(duo.unitFirst || '')}" /></label>
+              <label class="f"><span>Unit Second Name</span><input type="text" id="duo-u2" value="${esc(duo.unitLast || '')}" /></label>
               <label class="f"><span>Subtitle</span><input type="text" id="duo-sub" value="${esc(duo.unitTitle || '')}" /></label>
               <label class="f"><span>Native 1</span><input type="text" id="duo-n1" value="${esc(duo.nativeFirst || '')}" /></label>
               <label class="f"><span>Native 2</span><input type="text" id="duo-n2" value="${esc(duo.nativeLast || '')}" /></label>
-              <label class="f"><span>Pre-Debut Line</span><input type="text" id="duo-pre" value="${esc(duo.predebutLine || '')}" /></label>
+              <label class="f"><span>Pre-Debut Caption</span><input type="text" id="duo-pre" value="${esc(duo.predebutLine || '')}" /></label>
             </div>
             <label class="f" style="max-width:340px;"><span>Duo Debut Date & Time (local)</span><input type="datetime-local" id="duo-debut-ts" value="${esc(toDatetimeLocalValue(duo.debutTimestamp || d.debutTimestamp))}" /></label>
             <div class="g2">
-              <label class="f"><span>Shared Bio</span><textarea id="duo-bio">${esc((duo.bio || []).join('\n'))}</textarea></label>
+              <label class="f"><span>Shared Bio (1 paragraph per line)</span><textarea id="duo-bio">${esc((duo.bio || []).join('\n'))}</textarea></label>
               <div class="g2" style="align-self:start;">
-                <label class="swatch"><input type="color" id="duo-accA" value="${esc(duo.accentA || '#c8c4d4')}" /><span>Accent A</span></label>
-                <label class="swatch"><input type="color" id="duo-accB" value="${esc(duo.accentB || '#7b829e')}" /><span>Accent B</span></label>
+                <label class="swatch"><input type="color" id="duo-accA" value="${esc(duo.accentA || '#c8c4d4')}" /><span>Primary</span></label>
+                <label class="swatch"><input type="color" id="duo-accB" value="${esc(duo.accentB || '#7b829e')}" /><span>Secondary</span></label>
               </div>
             </div>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-head"><h3>Duo Video & Schedule (UTC)</h3><button type="button" id="add-duo-sch" class="btn-sm">+ Add Stream</button></div>
+          <div class="card-head"><h3>Unit Specs</h3><button type="button" id="add-duo-spec" class="btn-sm">+ Add Spec</button></div>
           <div class="stack">
-            <div class="g3">
-              <label class="f"><span>Live PV Title</span><input type="text" id="duo-lvt" value="${esc(duo.media.liveVideoTitle || '')}" /></label>
-              <label class="f"><span>YouTube Link or ID</span><input type="text" id="duo-yt" value="${esc(duo.media.youtubeId || '')}" /></label>
-              <label class="f"><span>Direct MP4 URL</span><input type="text" id="duo-vurl" value="${esc(duo.media.videoUrl || '')}" /></label>
-            </div>
+            ${(duo.specs || []).map((sp, i) => `
+              <div class="lrow" style="grid-template-columns:1fr 1.2fr 106px auto 34px;">
+                <input type="text" data-dsp-l="${i}" value="${esc(sp.label)}" />
+                <input type="text" data-dsp-v="${i}" value="${esc(sp.value)}" />
+                <select data-dsp-p="${i}"><option value="always" ${(sp.revealPhase || 'always') === 'always' ? 'selected' : ''}>Always</option><option value="live" ${sp.revealPhase === 'live' ? 'selected' : ''}>Live only</option></select>
+                <button type="button" data-dsp-f="${i}" class="btn-sm ${sp.featured ? 'btn-primary' : ''}">Accent</button>
+                <button type="button" data-dsp-del="${i}" class="btn-del">x</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Notes & Tags</h3><div class="row-flex"><button type="button" id="add-duo-tr" class="btn-sm">+ Note</button><button type="button" id="add-duo-ht" class="btn-sm">+ Tag</button></div></div>
+          <div class="stack">
+            ${(duo.traits || []).map((tr, i) => `
+              <div class="lrow" style="grid-template-columns:150px 1fr 104px 34px;">
+                <input type="text" data-dtr-l="${i}" value="${esc(tr.label)}" />
+                <input type="text" data-dtr-v="${i}" value="${esc(tr.value)}" />
+                <select data-dtr-p="${i}"><option value="always" ${(tr.revealPhase || 'always') === 'always' ? 'selected' : ''}>Always</option><option value="live" ${tr.revealPhase === 'live' ? 'selected' : ''}>Live only</option></select>
+                <button type="button" data-dtr-del="${i}" class="btn-del">x</button>
+              </div>
+            `).join('')}
+            ${(duo.hashtags || []).map((ht, i) => `
+              <div class="lrow" style="grid-template-columns:150px 1fr 34px;">
+                <input type="text" data-dht-l="${i}" value="${esc(ht.label)}" />
+                <input type="text" data-dht-v="${i}" value="${esc(ht.tag)}" />
+                <button type="button" data-dht-del="${i}" class="btn-del">x</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : `
+        <div class="card">
+          <div class="card-head"><h3>Duo Video (PV)</h3></div>
+          <div class="g2">
+            <label class="f"><span>Live Video Title</span><input type="text" id="duo-lvt" value="${esc(duo.media.liveVideoTitle || '')}" /></label>
+            <label class="f"><span>Pre-Debut Video Title</span><input type="text" id="duo-vt" value="${esc(duo.media.videoTitle || '')}" /></label>
+            <label class="f"><span>YouTube Link or ID</span><input type="text" id="duo-yt" value="${esc(duo.media.youtubeId || '')}" placeholder="https://youtu.be/..." /></label>
+            <label class="f"><span>Direct MP4 URL (optional)</span><input type="text" id="duo-vurl" value="${esc(duo.media.videoUrl || '')}" /></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Duo Voice Clips</h3><button type="button" id="add-duo-cue" class="btn-sm">+ Add Voice</button></div>
+          <div class="stack">
+            ${(duo.media.voiceCues || []).map((cue, i) => `
+              <div class="lrow" style="grid-template-columns:1fr 1.3fr 104px 34px;">
+                <input type="text" data-dcue-l="${i}" value="${esc(cue.label)}" />
+                <input type="text" data-dcue-u="${i}" value="${esc(cue.audioUrl || '')}" placeholder="/audio/..." />
+                <div>
+                  <input type="file" accept="audio/*" data-dcue-f="${i}" style="display:none;" />
+                  <button type="button" data-dcue-up="${i}" class="btn-sm" style="width:100%;">Upload MP3</button>
+                </div>
+                <button type="button" data-dcue-del="${i}" class="btn-del">x</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>Shared Schedule (UTC)</h3><button type="button" id="add-duo-sch" class="btn-sm">+ Add Stream</button></div>
+          <div class="stack">
             ${(duo.schedule || []).map((sc, i) => `
               <div class="lrow" style="grid-template-columns:86px 70px 70px 1fr 34px;">
                 <select data-dsc-d="${i}">${DAYS.map((day) => `<option value="${day}" ${sc.day === day ? 'selected' : ''}>${day}</option>`).join('')}</select>
@@ -1116,37 +1179,94 @@
           </div>
         </div>
       `;
-      bindEl('duo-u1', (e) => { duo.unitFirst = e.target.value.toUpperCase(); markDirty(); });
-      bindEl('duo-u2', (e) => { duo.unitLast = e.target.value.toUpperCase(); markDirty(); });
-      bindEl('duo-sub', (e) => { duo.unitTitle = e.target.value.toUpperCase(); markDirty(); });
-      bindEl('duo-n1', (e) => { duo.nativeFirst = e.target.value; markDirty(); });
-      bindEl('duo-n2', (e) => { duo.nativeLast = e.target.value; markDirty(); });
-      bindEl('duo-pre', (e) => { duo.predebutLine = e.target.value.toUpperCase(); markDirty(); });
-      const syncDuoDebut = (v) => {
-        const iso = fromDatetimeLocalValue(v);
-        duo.debutTimestamp = iso;
-        if (getActiveMode() === 'duo') d.debutTimestamp = iso;
-        markDirty();
-      };
-      bindEl('duo-debut-ts', (e) => syncDuoDebut(e.target.value));
-      bindEl('duo-debut-ts', (e) => syncDuoDebut(e.target.value), 'onchange');
-      bindEl('duo-bio', (e) => { duo.bio = e.target.value.split('\n'); markDirty(); });
-      bindEl('duo-accA', (e) => { duo.accentA = e.target.value; markDirty(); });
-      bindEl('duo-accB', (e) => { duo.accentB = e.target.value; markDirty(); });
-      bindEl('duo-lvt', (e) => { duo.media.liveVideoTitle = e.target.value.toUpperCase(); markDirty(); });
-      bindEl('duo-yt', (e) => { duo.media.youtubeId = extractYoutubeId(e.target.value); markDirty(); });
-      bindEl('duo-vurl', (e) => { duo.media.videoUrl = e.target.value.trim(); markDirty(); });
-      bindEl('add-duo-sch', () => { duo.schedule.push({ day: 'FRI', utcHour: 14, utcMinute: 0, show: 'DUO STREAM' }); markDirty(); render(); }, 'onclick');
-      document.querySelectorAll('[data-dsc-d]').forEach((el) => (el.onchange = () => { duo.schedule[el.dataset.dscD].day = el.value; markDirty(); }));
-      document.querySelectorAll('[data-dsc-h]').forEach((el) => (el.oninput = () => { duo.schedule[el.dataset.dscH].utcHour = Number(el.value) || 0; markDirty(); }));
-      document.querySelectorAll('[data-dsc-m]').forEach((el) => (el.oninput = () => { duo.schedule[el.dataset.dscM].utcMinute = Number(el.value) || 0; markDirty(); }));
-      document.querySelectorAll('[data-dsc-s]').forEach((el) => (el.oninput = () => { duo.schedule[el.dataset.dscS].show = el.value.toUpperCase(); markDirty(); }));
-      document.querySelectorAll('[data-dsc-del]').forEach((el) => (el.onclick = () => { duo.schedule.splice(Number(el.dataset.dscDel), 1); markDirty(); render(); }));
-      bindEl('add-duo-lnk', () => { duo.links.push({ id: 'youtube', label: 'YOUTUBE', url: 'https://youtube.com' }); markDirty(); render(); }, 'onclick');
-      document.querySelectorAll('[data-dln-id]').forEach((el) => (el.onchange = () => { duo.links[el.dataset.dlnId].id = el.value; markDirty(); }));
-      document.querySelectorAll('[data-dln-l]').forEach((el) => (el.oninput = () => { duo.links[el.dataset.dlnL].label = el.value.toUpperCase(); markDirty(); }));
-      document.querySelectorAll('[data-dln-u]').forEach((el) => (el.oninput = () => { duo.links[el.dataset.dlnU].url = el.value; markDirty(); }));
-      document.querySelectorAll('[data-dln-del]').forEach((el) => (el.onclick = () => { duo.links.splice(Number(el.dataset.dlnDel), 1); markDirty(); render(); }));
+
+      appEl.innerHTML = `
+        <div class="top-bar">
+          <div><h2>Duo Unit</h2><div class="hint">Shared Duo profile, media, schedule, and links (desktop + mobile)</div></div>
+        </div>
+        <div class="subtabs">
+          <button type="button" class="subtab ${duoSubTab === 'profile' ? 'on' : ''}" data-duo-sub="profile">1. Unit Profile</button>
+          <button type="button" class="subtab ${duoSubTab === 'media' ? 'on' : ''}" data-duo-sub="media">2. Media, Schedule & Links</button>
+        </div>
+        ${body}
+      `;
+
+      document.querySelectorAll('[data-duo-sub]').forEach((b) => {
+        b.onclick = () => { duoSubTab = b.dataset.duoSub; render(); };
+      });
+
+      if (duoSubTab === 'profile') {
+        bindEl('duo-u1', (e) => { duo.unitFirst = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-u2', (e) => { duo.unitLast = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-sub', (e) => { duo.unitTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-n1', (e) => { duo.nativeFirst = e.target.value; markDirty(); });
+        bindEl('duo-n2', (e) => { duo.nativeLast = e.target.value; markDirty(); });
+        bindEl('duo-pre', (e) => { duo.predebutLine = e.target.value.toUpperCase(); markDirty(); });
+        const syncDuoDebut = (v) => {
+          const iso = fromDatetimeLocalValue(v);
+          duo.debutTimestamp = iso;
+          if (getActiveMode() === 'duo') d.debutTimestamp = iso;
+          markDirty();
+        };
+        bindEl('duo-debut-ts', (e) => syncDuoDebut(e.target.value));
+        bindEl('duo-debut-ts', (e) => syncDuoDebut(e.target.value), 'onchange');
+        bindEl('duo-bio', (e) => { duo.bio = e.target.value.split('\n'); markDirty(); });
+        bindEl('duo-accA', (e) => { duo.accentA = e.target.value; markDirty(); });
+        bindEl('duo-accB', (e) => { duo.accentB = e.target.value; markDirty(); });
+
+        bindEl('add-duo-spec', () => { duo.specs.push({ label: 'LABEL', value: 'VALUE', revealPhase: 'always' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dsp-l]').forEach((el) => (el.oninput = () => { duo.specs[el.dataset.dspL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dsp-v]').forEach((el) => (el.oninput = () => { duo.specs[el.dataset.dspV].value = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dsp-p]').forEach((el) => (el.onchange = () => { duo.specs[el.dataset.dspP].revealPhase = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dsp-f]').forEach((el) => (el.onclick = () => { const sp = duo.specs[el.dataset.dspF]; sp.featured = !sp.featured; markDirty(); render(); }));
+        document.querySelectorAll('[data-dsp-del]').forEach((el) => (el.onclick = () => { duo.specs.splice(Number(el.dataset.dspDel), 1); markDirty(); render(); }));
+
+        bindEl('add-duo-tr', () => { duo.traits.push({ label: 'NOTE', value: 'Details', revealPhase: 'live' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dtr-l]').forEach((el) => (el.oninput = () => { duo.traits[el.dataset.dtrL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dtr-v]').forEach((el) => (el.oninput = () => { duo.traits[el.dataset.dtrV].value = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dtr-p]').forEach((el) => (el.onchange = () => { duo.traits[el.dataset.dtrP].revealPhase = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dtr-del]').forEach((el) => (el.onclick = () => { duo.traits.splice(Number(el.dataset.dtrDel), 1); markDirty(); render(); }));
+
+        bindEl('add-duo-ht', () => { duo.hashtags.push({ label: 'TAG', tag: '#NewTag' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dht-l]').forEach((el) => (el.oninput = () => { duo.hashtags[el.dataset.dhtL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dht-v]').forEach((el) => (el.oninput = () => { duo.hashtags[el.dataset.dhtV].tag = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dht-del]').forEach((el) => (el.onclick = () => { duo.hashtags.splice(Number(el.dataset.dhtDel), 1); markDirty(); render(); }));
+      } else {
+        bindEl('duo-lvt', (e) => { duo.media.liveVideoTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-vt', (e) => { duo.media.videoTitle = e.target.value.toUpperCase(); markDirty(); });
+        bindEl('duo-yt', (e) => { duo.media.youtubeId = extractYoutubeId(e.target.value); markDirty(); });
+        bindEl('duo-vurl', (e) => { duo.media.videoUrl = e.target.value.trim(); markDirty(); });
+
+        bindEl('add-duo-cue', () => { duo.media.voiceCues.push({ id: `dcue${Date.now()}`, label: 'VOICE LINE', audioUrl: '' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dcue-l]').forEach((el) => (el.oninput = () => { duo.media.voiceCues[el.dataset.dcueL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dcue-u]').forEach((el) => (el.oninput = () => { duo.media.voiceCues[el.dataset.dcueU].audioUrl = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dcue-del]').forEach((el) => (el.onclick = () => { duo.media.voiceCues.splice(Number(el.dataset.dcueDel), 1); markDirty(); render(); }));
+        document.querySelectorAll('[data-dcue-up]').forEach((b) => (b.onclick = () => document.querySelector(`[data-dcue-f="${b.dataset.dcueUp}"]`)?.click()));
+        document.querySelectorAll('[data-dcue-f]').forEach((inp) => {
+          inp.onchange = async () => {
+            const f = inp.files?.[0]; if (!f) return;
+            setBusy(true, 'Uploading audio...');
+            try {
+              const res = await api(`/api/upload-audio?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
+              duo.media.voiceCues[Number(inp.dataset.dcueF)].audioUrl = res.audioUrl;
+              markDirty(); render(); showToast('Audio uploaded');
+            } catch (err) { showToast(err.message, 5000); } finally { setBusy(false); }
+          };
+        });
+
+        bindEl('add-duo-sch', () => { duo.schedule.push({ day: 'FRI', utcHour: 14, utcMinute: 0, show: 'DUO STREAM' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dsc-d]').forEach((el) => (el.onchange = () => { duo.schedule[el.dataset.dscD].day = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dsc-h]').forEach((el) => (el.oninput = () => { duo.schedule[el.dataset.dscH].utcHour = Number(el.value) || 0; markDirty(); }));
+        document.querySelectorAll('[data-dsc-m]').forEach((el) => (el.oninput = () => { duo.schedule[el.dataset.dscM].utcMinute = Number(el.value) || 0; markDirty(); }));
+        document.querySelectorAll('[data-dsc-s]').forEach((el) => (el.oninput = () => { duo.schedule[el.dataset.dscS].show = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dsc-del]').forEach((el) => (el.onclick = () => { duo.schedule.splice(Number(el.dataset.dscDel), 1); markDirty(); render(); }));
+
+        bindEl('add-duo-lnk', () => { duo.links.push({ id: 'youtube', label: 'YOUTUBE', url: 'https://youtube.com' }); markDirty(); render(); }, 'onclick');
+        document.querySelectorAll('[data-dln-id]').forEach((el) => (el.onchange = () => { duo.links[el.dataset.dlnId].id = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dln-l]').forEach((el) => (el.oninput = () => { duo.links[el.dataset.dlnL].label = el.value.toUpperCase(); markDirty(); }));
+        document.querySelectorAll('[data-dln-u]').forEach((el) => (el.oninput = () => { duo.links[el.dataset.dlnU].url = el.value; markDirty(); }));
+        document.querySelectorAll('[data-dln-del]').forEach((el) => (el.onclick = () => { duo.links.splice(Number(el.dataset.dlnDel), 1); markDirty(); render(); }));
+      }
     }
 
     /* ==================== TAB 3: TALENTS / MODELS ==================== */
@@ -1198,7 +1318,7 @@
               <label class="f"><span>Bio (1 paragraph per line)</span><textarea id="t-bio">${esc((t.bio || []).join('\n'))}</textarea></label>
               <div class="g2">
                 <label class="f"><span>Debut Countdown (local)</span><input type="datetime-local" id="t-debut-ts" value="${esc(toDatetimeLocalValue(t.debutTimestamp || d.debutTimestamp))}" /></label>
-                <label class="f"><span>Pre-Debut Seal Caption</span><input type="text" id="t-pre" value="${esc(t.predebutLine || 'SEALED UNTIL DEBUT')}" /></label>
+                <label class="f"><span>Pre-Debut Caption</span><input type="text" id="t-pre" value="${esc(t.predebutLine || 'REVEALING AT DEBUT')}" /></label>
               </div>
             </div>
           </div>
@@ -1287,7 +1407,7 @@
                   <input type="number" step="0.1" data-ip-v="${i}" value="${esc(pv)}" />
                   <button type="button" data-ip-del="${i}" class="btn-del">x</button>
                 </div>
-              `).join('') || `<span style="font-size:12px;color:var(--faint);">None set. Use Hide Booth Watermark if a model ships with a sample watermark toggle parameter.</span>`}
+              `).join('') || `<span style="font-size:12px;color:var(--faint);">Optional Cubism parameter overrides applied on model load.</span>`}
             </div>
           </div>
         `;
@@ -1357,7 +1477,7 @@
         <div class="top-bar">
           <div>
             <h2>${mode === 'solo' ? 'Character' : mode === 'duo' ? 'Partners' : 'Talents'}</h2>
-            <div class="hint">Select a Live2D model below — uses Windows Explorer folder picker</div>
+            <div class="hint">Pick a model below to edit, or add a Live2D folder</div>
           </div>
           <div class="row-flex">
             <input type="file" id="folder-fallback" webkitdirectory multiple style="display:none;" />
@@ -1658,20 +1778,86 @@
     }
 
     /* ==================== TAB 4: BUILD & CLIENT EXPORT ==================== */
+    function getExportBundleSummary(tier) {
+      const d = state.siteData;
+      const hidden = new Set(d.agency?.hiddenModelIds || []);
+      const visible = (d.agency?.talents || []).filter((t) => !hidden.has(t.id));
+      if (tier === 'solo') {
+        const first = visible[0];
+        return first ? `Includes 1 model: ${first.firstName} ${first.lastName}`.trim() : 'No visible model selected';
+      }
+      if (tier === 'duo') {
+        const ids = new Set(d.duo?.partnerIds || []);
+        const picked = visible.filter((t) => ids.has(t.id));
+        const pair = picked.length >= 2 ? picked.slice(0, 2) : visible.slice(0, 2);
+        return pair.length
+          ? `Includes ${pair.length} models: ${pair.map((p) => `${p.firstName} ${p.lastName}`.trim()).join(' + ')}`
+          : 'No partner models selected';
+      }
+      return `Includes ${visible.length} visible talent${visible.length === 1 ? '' : 's'} (hidden models excluded)`;
+    }
+
     function buildGuidePreviewText() {
       const tier = exportOpts.lockMode || getActiveMode();
       const biz = exportOpts.overrideBusinessEmail || state.siteData?.agency?.inquiries?.[0]?.contact || '';
       const aud = exportOpts.overrideAuditionTarget || state.siteData?.agency?.auditionUrl || '';
-      return [
-        `${modeTitle(tier).toUpperCase()} PACKAGE — CLIENT GUIDE PREVIEW`,
-        exportOpts.clientCustomNote ? `\nNOTE: ${exportOpts.clientCustomNote}` : '',
-        `\n1. PUBLISH RIGHT AWAY\n   Upload the "dist" folder to Cloudflare Pages, Netlify Drop, or Vercel.`,
+      const contact = exportOpts.overrideContactLink || '';
+      const incEd = exportOpts.includeSetupEditor;
+      const nextNum = incEd ? 3 : 2;
+
+      const editScope = tier === 'solo'
+        ? '   - Swap Live2D model, edit bio, specs, expressions, voice clips, PV, schedule, links.'
+        : tier === 'duo'
+        ? '   - Manage Partner 1 & Partner 2 models, edit Duo shared page + both partner profiles.'
+        : '   - Edit Overview, Broadcast/Auditions, Official desks & channels, and roster talents.';
+
+      const lines = [
+        `${modeTitle(tier).toUpperCase()} SITE — SETUP GUIDE`,
+        exportOpts.clientCustomNote ? `\nNOTE\n  ${exportOpts.clientCustomNote}` : '',
+        `\n1. PUBLISH ONLINE (READY NOW)\n   Upload the "dist" folder to Cloudflare Pages, Netlify Drop, or Vercel (desktop + mobile included).`,
         exportOpts.clientDomainNote ? `   Domain / Host: ${exportOpts.clientDomainNote}` : '',
-        exportOpts.includeSetupEditor ? `\n2. EDIT LOCALLY (NO CODING)\n   Double-click Setup.bat -> edit text, models, schedules, and links -> click Build Website.` : '',
-        `\n${exportOpts.includeSetupEditor ? '3' : '2'}. EMAIL & FORMS (IF NEEDED)\n   - Direct email uses mailto: (e.g. Cloudflare Email Routing forwards custom domain email to Gmail for free).\n   - Or paste any Google Form / Typeform URL into Auditions or Official Desk.`,
-        biz ? `   - Business email: ${biz}` : '',
-        aud ? `   - Auditions target: ${aud}` : ''
-      ].filter(Boolean).join('\n');
+        incEd ? `\n2. EDIT CONTENT OR MODELS (NO CODING)\n   Install Node.js LTS once -> open Setup.bat -> click Build Website -> re-upload "dist".\n${editScope}` : ''
+      ];
+
+      if (tier === 'agency') {
+        lines.push(
+          `\n${nextNum}. EMAIL & AUDITIONS (IF NEEDED)\n   - Direct email uses mailto: (Cloudflare Email Routing forwards @yourdomain.com to Gmail for free).\n   - Or paste any Google Form / Typeform / Tally URL into Auditions or Official Contact.`,
+          biz ? `   - Business contact: ${biz}` : '',
+          aud ? `   - Auditions target: ${aud}` : '',
+          `\n${nextNum + 1}. VIDEO PV, SCHEDULE & RIGS\n   - Paste any YouTube link; each talent's UTC schedule populates Broadcast in visitors' local time.`
+        );
+      } else {
+        lines.push(
+          `\n${nextNum}. VIDEO PV, SCHEDULE & CONTACT\n   - Paste any YouTube link; schedule uses UTC and converts to each visitor's local time.\n   - Optional email: add mailto:you@yourdomain.com in Links (Cloudflare Email Routing forwards to Gmail for free).`,
+          contact ? `   - Configured contact: ${contact}` : ''
+        );
+      }
+      return lines.filter(Boolean).join('\n');
+    }
+
+    function buildClientPublishHelp(mode) {
+      const base = [
+        '1. Click "Build Website" after making edits (updates desktop and mobile together).',
+        '2. Click "Open dist Folder".',
+        '3. Upload the "dist" folder to Cloudflare Pages or Netlify Drop (free).'
+      ];
+      if (mode === 'agency') {
+        base.push(
+          '',
+          'Email & Auditions (optional):',
+          '- Direct email: use mailto:business@yourdomain.com (Cloudflare Email Routing forwards to Gmail for free).',
+          '- Forms: paste any Google Form, Typeform, or Tally link into Auditions or Official Contact.'
+        );
+      } else {
+        base.push(
+          '',
+          'Tips:',
+          '- Video PV: paste any YouTube link — the ID is extracted automatically.',
+          '- Schedule: enter times in UTC; visitors see their local timezone.',
+          '- Business email (optional): add a mailto:you@yourdomain.com link under Links.'
+        );
+      }
+      return base.join('\n');
     }
 
     function renderPublishTab() {
@@ -1687,13 +1873,13 @@
         <div class="top-bar">
           <div>
             <h2>${isClient ? 'Build Website' : 'Build & Export'}</h2>
-            <div class="hint">${total} model${total === 1 ? '' : 's'} · ${needComp ? `${needComp} need WebP optimization` : 'All textures optimized'}</div>
+            <div class="hint">${total} model${total === 1 ? '' : 's'} · ${needComp ? `${needComp} can be WebP-optimized` : 'Textures optimized · Desktop + Mobile synced'}</div>
           </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h3>Local Production Build</h3>
+            <h3>Local Build (dist)</h3>
             <span class="tag">${state.distExists ? 'dist ready' : 'Not built yet'}</span>
           </div>
           <div class="row-flex">
@@ -1704,23 +1890,17 @@
 
         ${isClient ? `
         <div class="card">
-          <div class="card-head"><h3>How to Publish</h3></div>
-          <pre class="guide-pre">1. Click "Build Website" after making any edits.
-2. Click "Open dist Folder".
-3. Drag & drop the "dist" folder to Cloudflare Pages or Netlify Drop (free).
-
-Need email links?
-- Use mailto:you@yourdomain.com (or Cloudflare Email Routing to forward custom-domain email to Gmail).
-- Or paste any Google Form / Typeform link directly into Auditions / Official Contact.</pre>
+          <div class="card-head"><h3>How to Publish (${modeTitle(mode)})</h3></div>
+          <pre class="guide-pre">${esc(buildClientPublishHelp(mode))}</pre>
         </div>
         ` : `
         <div class="card">
           <div class="card-head"><h3>Export Client Package</h3><span class="tag">exports/${esc(exportOpts.clientName || 'client-site')}</span></div>
           <div class="stack">
             <div class="g3">
-              <label class="f"><span>Package Folder Name</span><input type="text" id="ex-name" value="${esc(exportOpts.clientName)}" /></label>
+              <label class="f"><span>Folder Name</span><input type="text" id="ex-name" value="${esc(exportOpts.clientName)}" /></label>
               <label class="f">
-                <span>Locked Site Mode</span>
+                <span>Client Tier</span>
                 <div class="seg full">
                   <button type="button" class="${exMode === 'solo' ? 'on red' : ''}" data-ex-mode="solo">Solo</button>
                   <button type="button" class="${exMode === 'duo' ? 'on red' : ''}" data-ex-mode="duo">Duo</button>
@@ -1728,38 +1908,50 @@ Need email links?
                 </div>
               </label>
               <label class="f">
-                <span>Initial Phase</span>
+                <span>Launch State</span>
                 <div class="seg full">
                   <button type="button" class="${exPhase === 'live' ? 'on' : ''}" data-ex-phase="live">Live</button>
-                  <button type="button" class="${exPhase === 'predebut' ? 'on' : ''}" data-ex-phase="predebut">Sealed</button>
+                  <button type="button" class="${exPhase === 'predebut' ? 'on' : ''}" data-ex-phase="predebut">Pre-Debut</button>
                   <button type="button" class="${exPhase === 'auto' ? 'on' : ''}" data-ex-phase="auto">Auto</button>
                 </div>
               </label>
             </div>
 
-            <div class="toggle-list">
-              ${toggleHtml('ex-hide-demo', 'Hide Demo Mode & Phase Buttons', 'Removes bottom-left preview toggles for production', exportOpts.hideDemoToggles)}
-              ${toggleHtml('ex-credit', 'Keep Creator Credit Visible', 'Keeps top-left credit attribution in client build', exportOpts.keepCreatorNotch)}
-              ${exMode === 'agency' ? toggleHtml('ex-echoes', 'Enable Overview Backdrop Art', 'Default state for desktop Section 1 blended art', exportOpts.ambientArtEchoes) : ''}
-              ${toggleHtml('ex-editor', 'Include Local Editor (Setup.bat)', 'Lets the client edit text, models, and rebuild anytime', exportOpts.includeSetupEditor)}
-              ${toggleHtml('ex-guide', 'Include Client Setup Guide (Guide.txt)', 'Adds step-by-step hosting, editing, and email instructions', exportOpts.includeClientGuide)}
+            <div style="font-family:var(--mono);font-size:11.5px;color:var(--dim);padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px;">
+              ${esc(getExportBundleSummary(exMode))}
             </div>
 
-            <div class="g2">
-              <label class="f"><span>Override Business Email (optional)</span><input type="text" id="ex-biz-email" value="${esc(exportOpts.overrideBusinessEmail)}" placeholder="Leave blank to keep current (${esc(d.agency?.inquiries?.[0]?.contact || 'business@v-unit.jp')})" /></label>
-              <label class="f"><span>Override Auditions Email / Form URL (optional)</span><input type="text" id="ex-aud-target" value="${esc(exportOpts.overrideAuditionTarget)}" placeholder="Leave blank to keep current" /></label>
-              <label class="f"><span>Client Domain / Host Note (optional)</span><input type="text" id="ex-domain" value="${esc(exportOpts.clientDomainNote)}" placeholder="e.g. v-unit.jp on Cloudflare Pages" /></label>
-              <label class="f"><span>Custom Handover Note (optional)</span><input type="text" id="ex-note" value="${esc(exportOpts.clientCustomNote)}" placeholder="Short note shown at top of Guide.txt" /></label>
+            <div class="toggle-list">
+              ${toggleHtml('ex-hide-demo', 'Hide Preview Buttons', 'Removes bottom-left mode and phase switchers for production', exportOpts.hideDemoToggles)}
+              ${toggleHtml('ex-credit', 'Keep Creator Credit', 'Keeps top-left credit link visible in the exported site', exportOpts.keepCreatorNotch)}
+              ${exMode === 'agency' ? toggleHtml('ex-echoes', 'Overview Backdrop Art', 'Shows blended images behind Agency Overview on desktop', exportOpts.ambientArtEchoes) : ''}
+              ${toggleHtml('ex-editor', `Include ${modeTitle(exMode)} Local Editor (Setup.bat)`, `Lets the client edit ${exMode === 'solo' ? 'their character, model,' : exMode === 'duo' ? 'both partners, Duo page,' : 'agency pages, roster,'} and rebuild anytime`, exportOpts.includeSetupEditor)}
+              ${toggleHtml('ex-guide', `Include ${modeTitle(exMode)} Guide (Guide.txt)`, 'Short hosting, editing, and setup instructions for this tier only', exportOpts.includeClientGuide)}
             </div>
+
+            ${exMode === 'agency' ? `
+            <div class="g2">
+              <label class="f"><span>Business Email Override (optional)</span><input type="text" id="ex-biz-email" value="${esc(exportOpts.overrideBusinessEmail)}" placeholder="Keep current (${esc(d.agency?.inquiries?.[0]?.contact || 'business@v-unit.jp')})" /></label>
+              <label class="f"><span>Auditions Email or Form URL (optional)</span><input type="text" id="ex-aud-target" value="${esc(exportOpts.overrideAuditionTarget)}" placeholder="mailto:... or Google Form URL" /></label>
+              <label class="f"><span>Domain / Host Note (optional)</span><input type="text" id="ex-domain" value="${esc(exportOpts.clientDomainNote)}" placeholder="e.g. agency.com on Cloudflare Pages" /></label>
+              <label class="f"><span>Handover Note (optional)</span><input type="text" id="ex-note" value="${esc(exportOpts.clientCustomNote)}" placeholder="Shown at top of Guide.txt" /></label>
+            </div>
+            ` : `
+            <div class="g3">
+              <label class="f"><span>Contact Email / Link (optional)</span><input type="text" id="ex-contact" value="${esc(exportOpts.overrideContactLink)}" placeholder="you@domain.com or contact URL" /></label>
+              <label class="f"><span>Domain / Host Note (optional)</span><input type="text" id="ex-domain" value="${esc(exportOpts.clientDomainNote)}" placeholder="e.g. name.com on Cloudflare Pages" /></label>
+              <label class="f"><span>Handover Note (optional)</span><input type="text" id="ex-note" value="${esc(exportOpts.clientCustomNote)}" placeholder="Shown at top of Guide.txt" /></label>
+            </div>
+            `}
 
             ${exportOpts.includeClientGuide ? `
             <div>
-              <button type="button" id="btn-toggle-guide" class="btn-sm">${exportOpts.showGuidePreview ? 'Hide Guide.txt Preview' : 'Preview Guide.txt Instructions'}</button>
+              <button type="button" id="btn-toggle-guide" class="btn-sm">${exportOpts.showGuidePreview ? 'Hide Guide.txt Preview' : `Preview ${modeTitle(exMode)} Guide.txt`}</button>
               ${exportOpts.showGuidePreview ? `<pre class="guide-pre" style="margin-top:10px;">${esc(buildGuidePreviewText())}</pre>` : ''}
             </div>` : ''}
 
             <div class="row-flex" style="padding-top:4px;">
-              <button type="button" id="btn-export-now" class="btn-accent">Build & Export Client Folder</button>
+              <button type="button" id="btn-export-now" class="btn-accent">Build & Export ${modeTitle(exMode)} Package</button>
             </div>
           </div>
         </div>
@@ -1795,6 +1987,7 @@ Need email links?
         bindEl('ex-guide', (e) => { exportOpts.includeClientGuide = e.target.checked; render(); }, 'onchange');
         bindEl('ex-biz-email', (e) => { exportOpts.overrideBusinessEmail = e.target.value; });
         bindEl('ex-aud-target', (e) => { exportOpts.overrideAuditionTarget = e.target.value; });
+        bindEl('ex-contact', (e) => { exportOpts.overrideContactLink = e.target.value; });
         bindEl('ex-domain', (e) => { exportOpts.clientDomainNote = e.target.value; });
         bindEl('ex-note', (e) => { exportOpts.clientCustomNote = e.target.value; });
         bindEl('btn-toggle-guide', () => { exportOpts.showGuidePreview = !exportOpts.showGuidePreview; render(); }, 'onclick');
@@ -1818,6 +2011,7 @@ Need email links?
                 includeClientGuide: exportOpts.includeClientGuide,
                 overrideBusinessEmail: exportOpts.overrideBusinessEmail,
                 overrideAuditionTarget: exportOpts.overrideAuditionTarget,
+                overrideContactLink: exportOpts.overrideContactLink,
                 clientDomainNote: exportOpts.clientDomainNote,
                 clientCustomNote: exportOpts.clientCustomNote,
                 siteData: cleanPayload

@@ -24,6 +24,27 @@ interface PakArchiveFileDesc {
   m: string;
   o: number;
   l: number;
+  t?: number;
+}
+
+function unshuffle4Delta(src: Uint8Array): Uint8Array {
+  const n = src.length;
+  const n4 = n & ~3;
+  const count = n4 >>> 2;
+  const out = new Uint8Array(n);
+  let acc = 0;
+  let r = 0;
+  for (let lane = 0; lane < 4; lane++) {
+    for (let i = 0; i < count; i++) {
+      acc = (acc + src[r++]) & 0xff;
+      out[(i << 2) + lane] = acc;
+    }
+  }
+  for (let i = n4; i < n; i++) {
+    acc = (acc + src[r++]) & 0xff;
+    out[i] = acc;
+  }
+  return out;
 }
 
 interface PakArchiveHeader {
@@ -137,7 +158,7 @@ export async function decodePakEnvelope(buffer: ArrayBuffer): Promise<Uint8Array
 
 export async function fetchPakCatalog(url = '/paks/catalog.pak'): Promise<PakCatalog | null> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { cache: 'no-cache' });
     if (!res.ok) return null;
     const plain = await decodePakEnvelope(await res.arrayBuffer());
     const parsed = JSON.parse(new TextDecoder().decode(plain)) as PakCatalog;
@@ -218,9 +239,10 @@ export async function mountPakForSlot(pakUrl: string, cubismPkg: any): Promise<M
   const fileMap = new Map<string, ActivePakEntry>();
   for (const desc of header.files) {
     const start = dataStart + desc.o;
-    const slice = plain.subarray(start, start + desc.l);
+    const rawSlice = plain.subarray(start, start + desc.l);
+    const bytes = desc.t === 1 ? unshuffle4Delta(rawSlice) : rawSlice;
     const norm = normRelPath(desc.p);
-    const entry: ActivePakEntry = { bytes: slice, mime: desc.m };
+    const entry: ActivePakEntry = { bytes, mime: desc.m };
     fileMap.set(norm, entry);
     fileMap.set(norm.toLowerCase(), entry);
   }
