@@ -1449,7 +1449,6 @@ modalFxStyle.textContent = `
     }
     .m-exp-btn.is-active::before {
       opacity: 0.72;
-      animation: flameLickA 2.4s ease-in-out infinite;
     }
     .m-exp-btn.is-active::after {
       left: 8%;
@@ -3568,11 +3567,11 @@ function computeViewportScales() {
   const ultraLowEnd = hwCores <= 4 || devMem <= 4;
   // Soft atmospheric backgrounds cap cleanly (0.72 desktop / 0.55 phone = ~2x-4x fewer pixels shaded, visually identical soft silk!)
   const bgScale = Math.min(rawDpr, portrait ? 0.55 : compact ? 0.68 : 0.72, (portrait ? 580 : compact ? 860 : 1180) / w);
-  // Crisp Retina Live2D resolution calibrated for native phone sharpness (up to 2.0x DPR / 1120px width) without hurting 60fps
+  // Crisp Retina Live2D resolution calibrated with hardware mipmaps + full 2048px textures (scales cleanly for heavy rigs on mobile!)
   const l2dScale = Math.min(
     rawDpr,
-    portrait ? (ultraLowEnd ? 1.75 : 2.0) : compact ? 1.15 : 1.25,
-    (portrait ? (ultraLowEnd ? 900 : 1120) : compact ? 1440 : 1920) / w
+    portrait ? (ultraLowEnd ? 1.45 : 1.70) : compact ? 1.15 : 1.25,
+    (portrait ? (ultraLowEnd ? 780 : 940) : compact ? 1440 : 1920) / w
   );
   // Full native-crisp UI typography resolution (zero downscaling blur on 1440p/4K/HiDPI displays, while antialias:false saves 4x MSAA fillrate!)
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
@@ -8351,6 +8350,36 @@ function unloadCloseupModel(_destroyTarget = false): void {
 }
 
 const mobileCappedTexCache = new Map<string, Texture>();
+const slotHeavyRigMap = new WeakMap<ModelSlot, boolean>();
+
+function isActiveMobileHeavyRig(): boolean {
+  if (!isPortrait) return false;
+  const activeSlot =
+    activeMode === 'duo' && duoActiveIdx === 1 && secondarySlot.model ? secondarySlot : primarySlot;
+  return Boolean(slotHeavyRigMap.get(activeSlot));
+}
+
+function syncActiveLive2dResolution(): void {
+  if (!pixiApp?.renderer) return;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  const rawDpr = window.devicePixelRatio || 1;
+  const base = computeViewportScales().l2dScale;
+  let target = base;
+  if (isPortrait) {
+    if (isActiveMobileHeavyRig()) {
+      target = Math.min(target, rawDpr, 1.30, 700 / w);
+    }
+    if (mobilePerfTier >= 1) {
+      target = Math.min(target, Math.max(1.0, base * 0.72), 620 / w);
+    }
+  }
+  target = Math.max(0.95, Number(target.toFixed(2)));
+  if (Math.abs((pixiApp.renderer.resolution || dpr) - target) > 0.04) {
+    dpr = target;
+    pixiApp.renderer.resize(w, h, target);
+  }
+}
 
 function destroyModelSlot(slot: ModelSlot): void {
   if (slot.model) {
@@ -8599,8 +8628,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
     return;
   }
 
-  // Keep hardware mipmaps ('single-auto') ON for mobile too so downscaled anime lineart stays razor sharp instead of shimmering!
-  // Single-pass 1024px mask atlas (768px on ultra-low-end) keeps eye/hair clipping sharp while slashing FBO binds ~65%.
+  // Single-pass clipping mask atlas + hardware WebGL mipmaps + anisotropic filtering (applied below)
   const modelSource = mountedPak ? mountedPak.settings : safeUrl;
   const model = await cubismModuleRef.Live2DModel.from(modelSource, {
     autoUpdate: false, // Always lock-stepped to browser VSync inside tick() right before pixiApp.render() (zero dual-rAF judder!)
@@ -8610,12 +8638,60 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
     textureOptions: { lod: 'single-auto' }
   });
 
-  if (model?.internalModel?.renderer && typeof model.internalModel.renderer.setClippingMaskBufferSize === 'function') {
-    try {
-      const ultraLowEnd = hwCores <= 4 || devMem <= 4;
-      model.internalModel.renderer.setClippingMaskBufferSize(lockMobileTex && ultraLowEnd ? 768 : 1024);
-    } catch {
-      // Ignore if model uses no clipping masks
+  // Measure exact rig geometry complexity (drawables, vertices, masks) so ultra-heavy 10MB rigs (e.g. Witch) stay 60fps on phones!
+  let isHeavyRig = false;
+  try {
+    const cCore = model?.internalModel?.coreModel;
+    const cRaw = (typeof cCore?.getModel === 'function' ? cCore.getModel() : cCore?._model) as RawCubismModel | undefined;
+    const cDr = cRaw?.drawables;
+    if (cDr && cDr.count > 0) {
+      let totalVerts = 0;
+      let maskedDrawables = 0;
+      const maskCounts = (cDr as { maskCounts?: Int32Array }).maskCounts;
+      for (let i = 0; i < cDr.count; i++) {
+        totalVerts += cDr.vertexCounts?.[i] ?? 0;
+        if (maskCounts && maskCounts[i] > 0) maskedDrawables++;
+      }
+      isHeavyRig = cDr.count >= 420 || totalVerts >= 38000 || maskedDrawables >= 65;
+    }
+  } catch {
+    isHeavyRig = false;
+  }
+  slotHeavyRigMap.set(slot, isHeavyRig);
+
+  if (model?.internalModel?.renderer) {
+    if (typeof model.internalModel.renderer.setClippingMaskBufferSize === 'function') {
+      try {
+        const ultraLowEnd = hwCores <= 4 || devMem <= 4;
+        const maskSize = lockMobileTex ? (isHeavyRig || ultraLowEnd ? 512 : 768) : 1024;
+        model.internalModel.renderer.setClippingMaskBufferSize(maskSize);
+      } catch {
+        // Ignore if model uses no clipping masks
+      }
+    }
+    if (typeof model.internalModel.renderer.setAnisotropy === 'function') {
+      try {
+        model.internalModel.renderer.setAnisotropy(Math.min(4, maxAniso || 4));
+      } catch {
+        // Ignore if WebGL anisotropy extension is unavailable
+      }
+    }
+  }
+
+  // Enable true hardware WebGL mipmaps + trilinear filtering + 4x anisotropy on EVERY Live2D texture (fixes blurry/shimmering phone lineart!)
+  if (Array.isArray(model.textures)) {
+    const targetAniso = Math.min(4, maxAniso || 4);
+    for (const tex of model.textures as Array<Texture | undefined>) {
+      const src = tex?.source;
+      if (!src) continue;
+      src.autoGenerateMipmaps = true;
+      if (src.style) {
+        src.style.scaleMode = 'linear';
+        src.style.mipmapFilter = 'linear';
+        src.style.maxAnisotropy = targetAniso;
+      }
+      if (typeof src.updateMipmaps === 'function') src.updateMipmaps();
+      src.update();
     }
   }
 
@@ -8826,7 +8902,8 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
         let lxMax = -1e9;
         let lyMin = 1e9;
         let lyMax = -1e9;
-        for (let v = 0; v < vc * 2; v += 2) {
+        const vStep = vc > 48 ? 6 : 2;
+        for (let v = 0; v < vc * 2; v += vStep) {
           const px = (cw * 0.5 + vp[v] * ppu) * scaleX - mw * 0.5;
           const py = (ch * 0.5 - vp[v + 1] * ppu) * scaleY - mh * 0.20;
           if (px < lxMin) lxMin = px;
@@ -8988,6 +9065,9 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   attachCubismHooks(model, slot, true);
   measureSlotMetrics(slot, talent);
   fitSlotScale(slot);
+  mobilePerfTier = 0;
+  mobileFpsLowAccum = 0;
+  syncActiveLive2dResolution();
 }
 
 async function mountModelsForCurrentMode(): Promise<void> {
@@ -9685,6 +9765,7 @@ function syncStageZeroAccent(): void {
   STAGE_THEMES[2].b.set(autoB);
   STAGE_THEMES[3].a.set(autoA);
   STAGE_THEMES[3].b.set(autoB).lerp(new THREE.Color('#8e84b8'), 0.40);
+  syncActiveLive2dResolution();
 }
 
 function redrawAllTalentPanels(): void {
@@ -10343,6 +10424,7 @@ window.addEventListener('resize', () => {
   uiDpr = nextScales.uiScale;
   renderer.setPixelRatio(bgDpr);
   renderer.setSize(w, h);
+  syncActiveLive2dResolution();
   if (nextPortrait) {
     if (fxRenderer) {
       fxRenderer.setPixelRatio(1);
@@ -10439,6 +10521,10 @@ let portraitCamY = 0;
 let portraitCamScale = 0;
 let fpsLowAccum = 0;
 let runtimeDowngraded = isLowPowerDevice;
+let mobilePerfTier = 0; // 0 = full portrait speed, 1 = adaptive DPR + 30Hz bg, 2 = 30Hz Cubism deform + 60fps zoom render
+let mobileFpsLowAccum = 0;
+let mobileFrameIdx = 0;
+let mobileCubismDtAccumMs = 0;
 let lastDuoNotchHidden: boolean | null = null;
 let lastDuoNotchPredebut: boolean | null = null;
 let lastAgBarHidden: boolean | null = null;
@@ -10683,8 +10769,8 @@ function tick(now: number): void {
   closeupCancelWave = Math.max(0, closeupCancelWave - dt * 2.2);
   mainScanPulse = Math.max(0, mainScanPulse - dt * 2.4);
 
-  // Automatic 60 FPS protector for mid-tier desktops (never touches high-end GPUs running smoothly)
-  if (!runtimeDowngraded && modelReady && introClock > 3.5) {
+  // Automatic 60 FPS protector for mid-tier desktops AND adaptive mobile GPU/CPU governor for ultra-heavy rigs
+  if (!isPortrait && !runtimeDowngraded && modelReady && introClock > 3.5) {
     if (dt > 0.023) {
       fpsLowAccum += dt;
       if (fpsLowAccum > 1.5) {
@@ -10697,6 +10783,23 @@ function tick(now: number): void {
       }
     } else {
       fpsLowAccum = Math.max(0, fpsLowAccum - dt * 0.5);
+    }
+  } else if (isPortrait && modelReady) {
+    mobileFrameIdx++;
+    if (dt > 0.025) {
+      mobileFpsLowAccum += dt;
+      if (mobilePerfTier === 0 && mobileFpsLowAccum > 0.40) {
+        mobilePerfTier = 1;
+        mobileFpsLowAccum = 0;
+        bgDpr = Math.min(bgDpr, 0.42);
+        renderer.setPixelRatio(bgDpr);
+        syncActiveLive2dResolution();
+      } else if (mobilePerfTier === 1 && mobileFpsLowAccum > 0.55) {
+        mobilePerfTier = 2;
+        mobileFpsLowAccum = 0;
+      }
+    } else {
+      mobileFpsLowAccum = Math.max(0, mobileFpsLowAccum - dt * 0.4);
     }
   }
 
@@ -11758,8 +11861,18 @@ function tick(now: number): void {
     }
   }
 
-  renderer.clear();
-  renderer.render(wallScene, orthoCam);
+  // On portrait phones with heavy rigs (or Stage 1 expression zoom), throttle the subtle Three.js backdrop wall to 30Hz
+  // so the mobile GPU gives maximum fillrate budget to the Live2D character!
+  const mobileHeavyActive = isActiveMobileHeavyRig();
+  const skipMobileBgThisFrame =
+    isPortrait &&
+    modelReady &&
+    (mobilePerfTier >= 1 || mobileHeavyActive || (!isHubView() && targetStage === 1)) &&
+    (mobileFrameIdx & 1) === 1;
+  if (!skipMobileBgThisFrame) {
+    renderer.clear();
+    renderer.render(wallScene, orthoCam);
+  }
   if (!isPortrait && bgSmokeMat.uniforms.uVis.value > 0.004) {
     renderer.clearDepth();
     renderer.render(bgSmokeScene, bgSmokeCam);
@@ -11778,15 +11891,25 @@ function tick(now: number): void {
   }
 
   if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
-    // Lock-step Cubism physics & expressions synchronously inside tick() right before pixiApp.render() on ALL viewports!
+    // Lock-step Cubism physics & expressions synchronously inside tick() right before pixiApp.render().
+    // For ultra-heavy 10MB+ rigs on phones (or when mobile GPU dips), run WASM mesh deformation at 30Hz (accumulating full dtMs
+    // so physics & expressions stay 100% real-time speed) while pixiApp.render() keeps camera zoom & pan at smooth 60fps!
     const dtMs = dt * 1000;
-    if (primarySlot.model?.visible) {
-      if (primarySlot.model.automator?.autoUpdate) primarySlot.model.automator.autoUpdate = false;
-      primarySlot.model.update(dtMs);
-    }
-    if (secondarySlot.model?.visible) {
-      if (secondarySlot.model.automator?.autoUpdate) secondarySlot.model.automator.autoUpdate = false;
-      secondarySlot.model.update(dtMs);
+    const throttleCubismUpdate =
+      isPortrait && (mobilePerfTier >= 2 || (mobileHeavyActive && (!isHubView() && targetStage === 1)));
+    mobileCubismDtAccumMs += dtMs;
+    const runCubismUpdateNow = !throttleCubismUpdate || (mobileFrameIdx & 1) === 0;
+    if (runCubismUpdateNow) {
+      const stepMs = Math.min(80, mobileCubismDtAccumMs);
+      mobileCubismDtAccumMs = 0;
+      if (primarySlot.model?.visible) {
+        if (primarySlot.model.automator?.autoUpdate) primarySlot.model.automator.autoUpdate = false;
+        primarySlot.model.update(stepMs);
+      }
+      if (secondarySlot.model?.visible) {
+        if (secondarySlot.model.automator?.autoUpdate) secondarySlot.model.automator.autoUpdate = false;
+        secondarySlot.model.update(stepMs);
+      }
     }
     if (mainLayer) {
       // Keep Live2D offscreen filter disabled on live phones (eliminates Adreno MSAA lag & white dotty edge seams!)

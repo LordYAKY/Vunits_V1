@@ -12,11 +12,10 @@ export const ROOT_DIR = path.resolve(__dirname, '..');
 const SKIP_DIRS = new Set(['assets', 'audio', 'fonts', 'videos', 'paks']);
 const PAK_MAGIC = Uint8Array.from([0x89, 0x56, 0x50, 0x01]);
 const KEY_WORDS = [0x6b2f91d3, 0x9e3779b9, 0x243f6a88, 0xb7e15162];
-const MOBILE_SINGLE_ATLAS_DIM = 1536;
-const MOBILE_MULTI_ATLAS_DIM = 1280;
-const MOBILE_WEBP_QUALITY = 80;
-const MOBILE_MULTI_WEBP_QUALITY = 78;
-const PACK_SCHEMA_VERSION = 2;
+const MOBILE_PRIMARY_ATLAS_DIM = 2048;
+const MOBILE_SECONDARY_ATLAS_DIM = 1536;
+const MOBILE_SECONDARY_WEBP_QUALITY = 84;
+const PACK_SCHEMA_VERSION = 3;
 
 /** Lossless 4-byte float-plane transpose + delta transform: cuts .moc3 gzip size by ~18-20%. */
 function shuffle4Delta(buf) {
@@ -333,7 +332,7 @@ function collectModelFiles(modelDir, model3File) {
 function computeModelFingerprint(model3File, iconFull, nonTextureFiles, textureFiles) {
   const hash = crypto.createHash('sha256');
   hash.update(
-    `v=${PACK_SCHEMA_VERSION}:ms=${MOBILE_SINGLE_ATLAS_DIM}:mm=${MOBILE_MULTI_ATLAS_DIM}:qs=${MOBILE_WEBP_QUALITY}:qm=${MOBILE_MULTI_WEBP_QUALITY}`
+    `v=${PACK_SCHEMA_VERSION}:mp=${MOBILE_PRIMARY_ATLAS_DIM}:ms=${MOBILE_SECONDARY_ATLAS_DIM}:qs=${MOBILE_SECONDARY_WEBP_QUALITY}`
   );
   const all = [model3File, ...(iconFull ? [iconFull] : []), ...nonTextureFiles.map((f) => f.full), ...textureFiles.map((f) => f.full)].sort();
   for (const full of all) {
@@ -343,21 +342,23 @@ function computeModelFingerprint(model3File, iconFull, nonTextureFiles, textureF
   return hash.digest('hex');
 }
 
-async function maybeResizeMobileTexture(fullPath, rawBytes, texCount = 1) {
-  const targetDim = texCount >= 2 ? MOBILE_MULTI_ATLAS_DIM : MOBILE_SINGLE_ATLAS_DIM;
-  const targetQuality = texCount >= 2 ? MOBILE_MULTI_WEBP_QUALITY : MOBILE_WEBP_QUALITY;
+async function maybeResizeMobileTexture(fullPath, rawBytes, texIndex = 0, texCount = 1) {
+  // Keep primary texture (face/eyes/main sheet) and 1-2 atlas rigs at full 2048px with zero double-lossy re-encode!
+  const keepFullRes = texIndex === 0 || texCount <= 2;
+  const targetDim = keepFullRes ? MOBILE_PRIMARY_ATLAS_DIM : MOBILE_SECONDARY_ATLAS_DIM;
+  const targetQuality = keepFullRes ? 86 : MOBILE_SECONDARY_WEBP_QUALITY;
   try {
     const meta = await sharp(rawBytes).metadata();
     const w = meta.width || 0;
     const h = meta.height || 0;
     const isWebp = /\.webp$/i.test(fullPath);
-    const out = await sharp(rawBytes)
-      .resize(targetDim, targetDim, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: targetQuality, alphaQuality: 88, effort: 6, smartSubsample: true })
-      .toBuffer();
-    if (isWebp && w > 0 && h > 0 && w <= targetDim && h <= targetDim && out.length >= rawBytes.length * 0.96) {
+    if (isWebp && w > 0 && h > 0 && w <= targetDim && h <= targetDim) {
       return rawBytes;
     }
+    const out = await sharp(rawBytes)
+      .resize(targetDim, targetDim, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: targetQuality, alphaQuality: 92, effort: 6, smartSubsample: true })
+      .toBuffer();
     return out.length < rawBytes.length || !isWebp || w > targetDim || h > targetDim ? out : rawBytes;
   } catch {
     return rawBytes;
@@ -450,12 +451,13 @@ export async function packAllModels({ rootDir = ROOT_DIR, ensureOnly = false } =
       const mobileEntries = [...baseEntries];
       const texCount = collected.textureFiles.length;
 
-      for (const tf of collected.textureFiles) {
+      for (let ti = 0; ti < collected.textureFiles.length; ti++) {
+        const tf = collected.textureFiles[ti];
         const rawBuf = fs.readFileSync(tf.full);
         modelRawBytes += rawBuf.length;
         desktopEntries.push({ path: tf.rel, mime: tf.mime, bytes: rawBuf });
 
-        const mobileBuf = await maybeResizeMobileTexture(tf.full, rawBuf, texCount);
+        const mobileBuf = await maybeResizeMobileTexture(tf.full, rawBuf, ti, texCount);
         mobileEntries.push({ path: tf.rel, mime: 'image/webp', bytes: mobileBuf });
       }
 
