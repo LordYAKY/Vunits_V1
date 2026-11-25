@@ -4775,6 +4775,91 @@ const introLabelMat = makeSilkTitleMaterial(introLabelLayer.tex, 1.0);
 const introLabelMesh = new THREE.Mesh(new THREE.PlaneGeometry(1200 / 200, 1), introLabelMat);
 talentUiGroup.add(introLabelMesh);
 
+function drawFittedText(
+  ctx: CanvasRenderingContext2D,
+  rawText: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  baseSize: number,
+  minSize: number,
+  weight = 800,
+  family = '"Barlow Condensed", sans-serif',
+  maxLines = 2
+): { width: number; height: number; fontSize: number } {
+  const text = String(rawText ?? '').trim();
+  if (!text) return { width: 0, height: baseSize, fontSize: baseSize };
+
+  ctx.font = `${weight} ${baseSize}px ${family}`;
+  const fullW = ctx.measureText(text).width;
+  if (fullW <= maxWidth) {
+    ctx.fillText(text, x, y);
+    return { width: fullW, height: baseSize, fontSize: baseSize };
+  }
+
+  // First try smooth proportional down-scaling down to minSize so normal grid row heights stay visually identical
+  const scaled = Math.floor(baseSize * (maxWidth / Math.max(1, fullW)));
+  if (scaled >= minSize || maxLines <= 1) {
+    const fs = Math.max(minSize, scaled);
+    ctx.font = `${weight} ${fs}px ${family}`;
+    let out = text;
+    if (ctx.measureText(out).width > maxWidth) {
+      while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
+        out = out.slice(0, -1).trimEnd();
+      }
+      out = `${out}…`;
+    }
+    const yShift = ctx.textBaseline === 'top' ? Math.round((baseSize - fs) * 0.24) : 0;
+    ctx.fillText(out, x, y + yShift);
+    return { width: Math.min(maxWidth, ctx.measureText(out).width), height: fs, fontSize: fs };
+  }
+
+  // Still wider than maxWidth even at minSize -> wrap cleanly onto up to maxLines inside column bounds
+  const fs = minSize;
+  ctx.font = `${weight} ${fs}px ${family}`;
+  const tokens = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = '';
+  for (const tok of tokens) {
+    const cand = cur ? `${cur} ${tok}` : tok;
+    if (ctx.measureText(cand).width <= maxWidth) {
+      cur = cand;
+    } else if (!cur) {
+      // Single ultra-long token (e.g. long CJK string or hashtag): split cleanly by char
+      let part = '';
+      for (const ch of Array.from(tok)) {
+        if (ctx.measureText(part + ch).width <= maxWidth || !part) part += ch;
+        else {
+          lines.push(part);
+          part = ch;
+        }
+      }
+      cur = part;
+    } else {
+      lines.push(cur);
+      cur = tok;
+    }
+  }
+  if (cur) lines.push(cur);
+
+  const clamped = lines.slice(0, maxLines);
+  if (lines.length > maxLines) {
+    let last = clamped[maxLines - 1];
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
+      last = last.slice(0, -1).trimEnd();
+    }
+    clamped[maxLines - 1] = `${last}…`;
+  }
+
+  const lineH = Math.round(fs * 1.06);
+  let maxDrawnW = 0;
+  clamped.forEach((ln, idx) => {
+    ctx.fillText(ln, x, y + idx * lineH);
+    maxDrawnW = Math.max(maxDrawnW, ctx.measureText(ln).width);
+  });
+  return { width: Math.min(maxWidth, maxDrawnW), height: clamped.length * lineH, fontSize: fs };
+}
+
 const affilLayer = createCrispTex(1280, 180, (ctx, _w, h) => {
   ctx.clearRect(0, 0, 1280, 180);
   ctx.textAlign = 'left';
@@ -4789,9 +4874,8 @@ const affilLayer = createCrispTex(1280, 180, (ctx, _w, h) => {
       ? SITE_CONFIG.talent.affiliation.predebutTitle
       : SITE_CONFIG.talent.affiliation.independentTitle;
 
-  ctx.font = '800 96px "Barlow Condensed", sans-serif';
   ctx.fillStyle = activeMode === 'agency' ? '#c43a3e' : '#c8c4d4';
-  ctx.fillText(label, 40, h * 0.54);
+  drawFittedText(ctx, label, 40, h * 0.54, 1200, 96, 54, 800, '"Barlow Condensed", sans-serif', 1);
 });
 const affilMat = makeSilkTitleMaterial(affilLayer.tex, 0.0);
 const affilMesh = new THREE.Mesh(new THREE.PlaneGeometry(1280 / 180, 1), affilMat);
@@ -4881,23 +4965,25 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
   if (profileSubTab === 'identity') {
     if (sourceBio.length > 0) {
       const fullLore = sourceBio.join(' ').trim();
+      const veryLongLore = fullLore.length > 260 || sourceBio.length > 3;
       const denseLore = fullLore.length > 165 || sourceBio.length > 2;
+      const bioFontPx = veryLongLore ? 33 : denseLore ? 37 : 41;
+      const bioLineH = veryLongLore ? 43 : denseLore ? 49 : 55;
       setTracking(ctx, '0.3px');
-      ctx.font = denseLore
-        ? '600 37px "Barlow", "Zen Kaku Gothic New", sans-serif'
-        : '600 41px "Barlow", "Zen Kaku Gothic New", sans-serif';
+      ctx.font = `600 ${bioFontPx}px "Barlow", "Zen Kaku Gothic New", sans-serif`;
       ctx.fillStyle = 'rgba(242, 240, 236, 0.92)';
       for (const line of sourceBio) {
-        cursorY = drawWrappedLines(ctx, line, 40, cursorY, 1180, denseLore ? 49 : 55);
+        cursorY = drawWrappedLines(ctx, line, 40, cursorY, 1180, bioLineH);
       }
       setTracking(ctx, '0px');
-      cursorY += denseLore ? 24 : 32;
+      cursorY += veryLongLore ? 20 : denseLore ? 24 : 32;
     }
 
-    const availSpecH = Math.max(440, h - cursorY - (isPortraitViewport() ? 110 : 44));
+    const availSpecH = Math.max(440, h - cursorY - (isPortraitViewport() ? 110 : 40));
     const specRows = Math.max(1, Math.ceil(primarySpecs.length / 2));
     const maxRowGap = isPortraitViewport() ? 132 : activeMode === 'duo' ? 152 : 158;
     const rowGap = Math.min(maxRowGap, Math.floor(availSpecH / specRows));
+    const colMaxW = 556;
     primarySpecs.forEach((sp, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
@@ -4906,25 +4992,34 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
       const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
 
       setTracking(ctx, '3px');
-      ctx.font = '700 31px "Barlow Condensed", sans-serif';
       ctx.fillStyle = 'rgba(244, 239, 230, 0.54)';
-      ctx.fillText(sp.label, x, y);
+      drawFittedText(ctx, sp.label, x, y, colMaxW, 31, 22, 700, '"Barlow Condensed", sans-serif', 1);
       setTracking(ctx, '0px');
 
       const valText = locked ? 'SEALED UNTIL DEBUT' : sp.value;
-      ctx.font = locked ? '800 44px "Barlow Condensed", sans-serif' : '800 60px "Barlow Condensed", sans-serif';
       ctx.fillStyle = locked ? 'rgba(196, 58, 62, 0.86)' : sp.featured ? '#c8c4d4' : '#f2f0ec';
-      ctx.fillText(valText, x, y + 36);
+      const fitted = drawFittedText(
+        ctx,
+        valText,
+        x,
+        y + 36,
+        colMaxW,
+        locked ? 44 : 60,
+        locked ? 30 : 36,
+        800,
+        '"Barlow Condensed", sans-serif',
+        rowGap >= 134 ? 2 : 1
+      );
 
-      const valW = ctx.measureText(valText).width;
       if (locked && sealIdx < 8) {
-        profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 32, valW + 24, 72));
+        profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 32, fitted.width + 24, Math.max(66, fitted.height + 16)));
       } else if (!locked && sp.featured && featIdx < 4) {
-        profileFeaturedBoxes[featIdx++].copy(toUvRect(w, h, x - 16, y + 30, valW + 32, 84));
+        profileFeaturedBoxes[featIdx++].copy(toUvRect(w, h, x - 16, y + 30, fitted.width + 32, Math.max(76, fitted.height + 20)));
       }
     });
   } else {
     if (overflowSpecs.length > 0) {
+      const colMaxW = 556;
       overflowSpecs.forEach((sp, i) => {
         const col = i % 2;
         const row = Math.floor(i / 2);
@@ -4933,19 +5028,27 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
         const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
 
         setTracking(ctx, '3px');
-        ctx.font = '700 31px "Barlow Condensed", sans-serif';
         ctx.fillStyle = 'rgba(244, 239, 230, 0.54)';
-        ctx.fillText(sp.label, x, y);
+        drawFittedText(ctx, sp.label, x, y, colMaxW, 31, 22, 700, '"Barlow Condensed", sans-serif', 1);
         setTracking(ctx, '0px');
 
         const valText = locked ? 'SEALED UNTIL DEBUT' : sp.value;
-        ctx.font = locked ? '800 44px "Barlow Condensed", sans-serif' : '800 58px "Barlow Condensed", sans-serif';
         ctx.fillStyle = locked ? 'rgba(200, 55, 59, 0.78)' : sp.featured ? '#d6b26b' : '#f4efe6';
-        ctx.fillText(valText, x, y + 35);
+        const fitted = drawFittedText(
+          ctx,
+          valText,
+          x,
+          y + 35,
+          colMaxW,
+          locked ? 44 : 58,
+          locked ? 30 : 34,
+          800,
+          '"Barlow Condensed", sans-serif',
+          2
+        );
 
-        const valW = ctx.measureText(valText).width;
         if (locked && sealIdx < 8) {
-          profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 30, valW + 24, 68));
+          profileSealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 30, fitted.width + 24, Math.max(64, fitted.height + 16)));
         }
       });
       const rows = Math.ceil(overflowSpecs.length / 2);
@@ -4985,14 +5088,12 @@ const s0MetaLayer = createCrispTex(1280, 1260, (ctx, w, h) => {
         const y = cursorY + row * 124;
 
         setTracking(ctx, '3px');
-        ctx.font = '700 28px "Barlow Condensed", sans-serif';
         ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
-        ctx.fillText(ht.label, x, y);
+        drawFittedText(ctx, ht.label, x, y, 556, 28, 22, 700, '"Barlow Condensed", sans-serif', 1);
         setTracking(ctx, '0px');
 
-        ctx.font = '800 50px "Barlow Condensed", sans-serif';
         ctx.fillStyle = '#c8c4d4';
-        ctx.fillText(ht.tag, x, y + 32);
+        drawFittedText(ctx, ht.tag, x, y + 32, 556, 50, 32, 800, '"Barlow Condensed", sans-serif', 1);
       });
     }
   }
@@ -5276,9 +5377,8 @@ const s2PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
 
     ctx.textAlign = 'right';
     setTracking(ctx, '2px');
-    ctx.font = '700 40px "Barlow Condensed", sans-serif';
     ctx.fillStyle = 'rgba(244, 239, 230, 0.88)';
-    ctx.fillText(row.show, 1200, y + 2);
+    drawFittedText(ctx, row.show, 1200, y + 2, 610, 40, 28, 700, '"Barlow Condensed", sans-serif', 1);
     setTracking(ctx, '0px');
   });
 });
@@ -5360,12 +5460,10 @@ const s3PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = `800 ${linkFontSize}px "Barlow Condensed", sans-serif`;
     ctx.fillStyle = '#f4efe6';
-    ctx.fillText(lnk.label, x + 56, y + 2);
+    const fittedLink = drawFittedText(ctx, lnk.label, x + 56, y + 2, 468, linkFontSize, 32, 800, '"Barlow Condensed", sans-serif', 1);
 
-    const tw = ctx.measureText(lnk.label).width;
-    addHit(3, lnk.id, 'link', w, h, x - 44, y - 52, Math.min(540, Math.max(portrait ? 360 : 200, tw + 130)), 104, { url: lnk.url });
+    addHit(3, lnk.id, 'link', w, h, x - 44, y - 52, Math.min(540, Math.max(portrait ? 360 : 200, fittedLink.width + 130)), 104, { url: lnk.url });
   });
 });
 
@@ -5618,13 +5716,11 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
   let py = Math.max(leftY + 34, 768);
   for (const pl of pillars) {
     setTracking(ctx, '3px');
-    ctx.font = '700 24px "Barlow Condensed", sans-serif';
     ctx.fillStyle = 'rgba(244, 239, 230, 0.46)';
-    ctx.fillText(pl.label, 90, py);
+    drawFittedText(ctx, pl.label, 90, py, 152, 24, 18, 700, '"Barlow Condensed", sans-serif', 1);
     setTracking(ctx, '0px');
-    ctx.font = '800 34px "Barlow Condensed", sans-serif';
     ctx.fillStyle = '#f4efe6';
-    ctx.fillText(pl.value, 256, py - 4);
+    drawFittedText(ctx, pl.value, 256, py - 4, 574, 34, 24, 800, '"Barlow Condensed", sans-serif', 1);
     py += 68;
   }
 
@@ -5646,19 +5742,16 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
     const y = 472 + row * 176;
 
     setTracking(ctx, '3px');
-    ctx.font = '700 26px "Barlow Condensed", sans-serif';
     ctx.fillStyle = 'rgba(244, 239, 230, 0.46)';
-    ctx.fillText(sp.label, x, y);
+    drawFittedText(ctx, sp.label, x, y, 330, 26, 20, 700, '"Barlow Condensed", sans-serif', 1);
     setTracking(ctx, '0px');
 
     const val = sp.label === 'TALENTS' ? `${resolvedTalents.length} ACTIVE` : sp.value;
-    ctx.font = '800 50px "Barlow Condensed", sans-serif';
     ctx.fillStyle = sp.featured ? '#c8c4d4' : '#f2f0ec';
-    ctx.fillText(val, x, y + 34);
+    const fittedSpec = drawFittedText(ctx, val, x, y + 34, 330, 50, 30, 800, '"Barlow Condensed", sans-serif', 2);
 
     if (sp.featured && fIdx < 4) {
-      const vw = ctx.measureText(val).width;
-      hubFeaturedBoxes[fIdx++].copy(toUvRect(w, h, x - 14, y + 30, vw + 28, 72));
+      hubFeaturedBoxes[fIdx++].copy(toUvRect(w, h, x - 14, y + 30, fittedSpec.width + 28, Math.max(72, fittedSpec.height + 16)));
     }
   });
 });
@@ -5802,22 +5895,20 @@ const hubTalentsInfoLayer = createCrispTex(1280, 1180, (ctx, w, h) => {
   ctx.fillText(agKicker, 40, 2);
   setTracking(ctx, '0px');
 
-  ctx.font = '800 112px "Barlow Condensed", sans-serif';
+  const fullNameStr = `${tal.firstName} ${tal.lastName}`.trim();
+  const hasNative = Boolean(tal.nativeFirst || tal.nativeLast);
   ctx.fillStyle = '#f4efe6';
-  ctx.fillText(`${tal.firstName} ${tal.lastName}`, 36, 40);
-  const nameW = ctx.measureText(`${tal.firstName} ${tal.lastName}`).width;
+  const fittedName = drawFittedText(ctx, fullNameStr, 36, 40, hasNative ? 840 : 1200, 112, 64, 800, '"Barlow Condensed", sans-serif', 1);
   let featIdx = 0;
-  if (tal.nativeFirst || tal.nativeLast) {
+  if (hasNative) {
     const jpText = `${tal.nativeFirst}${tal.nativeLast}`;
-    const jpX = Math.min(920, 74 + nameW);
+    const jpX = Math.min(920, 74 + fittedName.width);
     setTracking(ctx, '6px');
-    ctx.font = '800 68px "M PLUS 1", "Zen Kaku Gothic New", sans-serif';
     ctx.fillStyle = '#c8c4d4';
-    ctx.fillText(jpText, jpX, 66);
-    const jpW = ctx.measureText(jpText).width;
+    const fittedJp = drawFittedText(ctx, jpText, jpX, 66, Math.max(180, w - jpX - 24), 68, 42, 800, '"M PLUS 1", "Zen Kaku Gothic New", sans-serif', 1);
     setTracking(ctx, '0px');
     if (featIdx < 4) {
-      agencyFeaturedBoxes[featIdx++].copy(toUvRect(w, h, jpX - 12, 58, jpW + 24, 88));
+      agencyFeaturedBoxes[featIdx++].copy(toUvRect(w, h, jpX - 12, 58, fittedJp.width + 24, 88));
     }
   }
 
@@ -5848,10 +5939,11 @@ const hubTalentsInfoLayer = createCrispTex(1280, 1180, (ctx, w, h) => {
   if (agencyHubSubTab === 'identity') {
     const briefLine = (tal.shortBio && tal.shortBio.trim()) || tal.bio?.[0] || '';
     if (briefLine) {
-      ctx.font = '600 35px "Barlow", "Zen Kaku Gothic New", sans-serif';
+      const longBrief = briefLine.length > 150;
+      ctx.font = `600 ${longBrief ? 31 : 35}px "Barlow", "Zen Kaku Gothic New", sans-serif`;
       ctx.fillStyle = 'rgba(242, 240, 236, 0.90)';
-      cursorY = drawWrappedLines(ctx, briefLine, 40, cursorY, 1200, 48);
-      cursorY += 34;
+      cursorY = drawWrappedLines(ctx, briefLine, 40, cursorY, 1200, longBrief ? 42 : 48);
+      cursorY += longBrief ? 24 : 32;
     }
 
     const allSpecs =
@@ -5862,29 +5954,42 @@ const hubTalentsInfoLayer = createCrispTex(1280, 1180, (ctx, w, h) => {
           ]
         : (tal.specs ?? []);
 
-    allSpecs.slice(0, 8).forEach((sp, i) => {
+    const shownSpecs = allSpecs.slice(0, 8);
+    const agRows = Math.max(1, Math.ceil(shownSpecs.length / 2));
+    const agRowGap = Math.min(146, Math.floor(Math.max(400, h - cursorY - 26) / agRows));
+    const agColMaxW = 566;
+
+    shownSpecs.forEach((sp, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
       const x = 40 + col * 610;
-      const y = cursorY + row * 146;
+      const y = cursorY + row * agRowGap;
       const locked = activePhase === 'predebut' && sp.revealPhase === 'live';
 
       setTracking(ctx, '3px');
-      ctx.font = '700 28px "Barlow Condensed", sans-serif';
       ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
-      ctx.fillText(sp.label, x, y);
+      drawFittedText(ctx, sp.label, x, y, agColMaxW, 28, 20, 700, '"Barlow Condensed", sans-serif', 1);
       setTracking(ctx, '0px');
 
       const valText = locked ? 'SEALED UNTIL DEBUT' : sp.value;
-      ctx.font = locked ? '800 38px "Barlow Condensed", sans-serif' : '800 54px "Barlow Condensed", sans-serif';
       ctx.fillStyle = locked ? 'rgba(196, 58, 62, 0.84)' : sp.featured ? '#c8c4d4' : '#f2f0ec';
-      ctx.fillText(valText, x, y + 32);
+      const fitted = drawFittedText(
+        ctx,
+        valText,
+        x,
+        y + 32,
+        agColMaxW,
+        locked ? 38 : 54,
+        locked ? 28 : 32,
+        800,
+        '"Barlow Condensed", sans-serif',
+        agRowGap >= 126 ? 2 : 1
+      );
 
-      const valW = ctx.measureText(valText).width;
       if (locked && sealIdx < 8) {
-        agencySealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 26, valW + 24, 68));
+        agencySealedBoxes[sealIdx++].copy(toUvRect(w, h, x - 12, y + 26, fitted.width + 24, Math.max(62, fitted.height + 16)));
       } else if (!locked && sp.featured && featIdx < 4) {
-        agencyFeaturedBoxes[featIdx++].copy(toUvRect(w, h, x - 14, y + 24, valW + 28, 76));
+        agencyFeaturedBoxes[featIdx++].copy(toUvRect(w, h, x - 14, y + 24, fitted.width + 28, Math.max(70, fitted.height + 18)));
       }
     });
   } else {
@@ -5908,13 +6013,11 @@ const hubTalentsInfoLayer = createCrispTex(1280, 1180, (ctx, w, h) => {
       const x = 40 + col * 610;
       const y = cursorY + row * 120;
       setTracking(ctx, '3px');
-      ctx.font = '700 28px "Barlow Condensed", sans-serif';
       ctx.fillStyle = 'rgba(244, 239, 230, 0.50)';
-      ctx.fillText(ht.label, x, y);
+      drawFittedText(ctx, ht.label, x, y, 566, 28, 20, 700, '"Barlow Condensed", sans-serif', 1);
       setTracking(ctx, '0px');
-      ctx.font = '800 52px "Barlow Condensed", sans-serif';
       ctx.fillStyle = '#c8c4d4';
-      ctx.fillText(ht.tag, x, y + 32);
+      drawFittedText(ctx, ht.tag, x, y + 32, 566, 52, 32, 800, '"Barlow Condensed", sans-serif', 1);
     });
   }
 });
@@ -6191,13 +6294,12 @@ const hubBroadcastRightLayer = createCrispTex(1280, 620, (ctx, w, h) => {
     ctx.fillText(localTime, 126, y);
 
     ctx.fillStyle = '#f2f0ec';
-    ctx.fillText(row.talent, 260, y);
+    drawFittedText(ctx, row.talent, 260, y, 360, 38, 28, 800, '"Barlow Condensed", sans-serif', 1);
 
     ctx.textAlign = 'right';
     setTracking(ctx, '2px');
-    ctx.font = '700 34px "Barlow Condensed", sans-serif';
     ctx.fillStyle = 'rgba(242, 240, 236, 0.72)';
-    ctx.fillText(row.show, w - 20, y + 3);
+    drawFittedText(ctx, row.show, w - 20, y + 3, 560, 34, 24, 700, '"Barlow Condensed", sans-serif', 1);
     setTracking(ctx, '0px');
 
     if (i < rows.length - 1) {
@@ -8361,7 +8463,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   // Single-pass 1024px mask atlas on desktop (512px mobile) stays razor sharp even at 3.4x zoom while slashing GPU load ~65%!
   const modelSource = mountedPak ? mountedPak.settings : safeUrl;
   const model = await cubismModuleRef.Live2DModel.from(modelSource, {
-    autoUpdate: !isPortrait, // On phones, update lock-stepped inside tick() right before pixiApp.render() to eliminate 120Hz/60Hz beat stutter!
+    autoUpdate: false, // Always lock-stepped to browser VSync inside tick() right before pixiApp.render() (zero dual-rAF judder!)
     autoFocus: false,
     autoHitTest: false,
     useHighPrecisionMask: false,
@@ -9188,12 +9290,8 @@ async function bootLive2D(): Promise<void> {
   registerLive2DPakMiddleware(cubismPkg);
 
   pixiApp.ticker.stop();
-  if (isPortrait) {
-    // Prevent Pixi's shared ticker from spinning a competing second RAF loop on mobile!
-    Ticker.shared.stop();
-  } else {
-    Ticker.shared.maxFPS = 60;
-  }
+  // Keep Pixi's shared ticker stopped universally so ALL 3 WebGL layers run in 1 lock-stepped hardware VSync rAF!
+  Ticker.shared.stop();
 
   mainLayer = new Container();
   // On live phones, bypass offscreen FBO filter so Live2D renders natively at full 60fps with zero Adreno edge seams
@@ -9735,7 +9833,7 @@ window.addEventListener(
   (e) => {
     if (!videoModal.hidden) return;
     const now = performance.now();
-    if (now - wheelCooldown < 520 || Math.abs(e.deltaY) < 12) return;
+    if (now - wheelCooldown < 260 || Math.abs(e.deltaY) < 8) return;
     wheelCooldown = now;
     goToStage(targetStage + (e.deltaY > 0 ? 1 : -1));
   },
@@ -10075,10 +10173,9 @@ window.addEventListener('resize', () => {
   isPortrait = nextPortrait;
   adaptiveQuality = isPortrait ? 0.1 : isLowPowerDevice ? 0.4 : 1.0;
   wallMat.uniforms.uQuality.value = adaptiveQuality;
-  if (primarySlot.model?.automator) primarySlot.model.automator.autoUpdate = !isPortrait;
-  if (secondarySlot.model?.automator) secondarySlot.model.automator.autoUpdate = !isPortrait;
-  if (isPortrait) Ticker.shared.stop();
-  else Ticker.shared.start();
+  if (primarySlot.model?.automator) primarySlot.model.automator.autoUpdate = false;
+  if (secondarySlot.model?.automator) secondarySlot.model.automator.autoUpdate = false;
+  Ticker.shared.stop();
   const nextScales = computeViewportScales();
   bgDpr = nextScales.bgScale;
   dpr = nextScales.l2dScale;
@@ -10173,7 +10270,6 @@ let heroCycleClock = 0;
 let countdownAccum = 0;
 let dockShown = false;
 let lastTime = performance.now();
-let lastFrameMs = 0;
 let elapsed = 0;
 let mainScanPulse = 0;
 let portraitCamInit = false;
@@ -10233,9 +10329,7 @@ function tick(now: number): void {
     lastTime = now;
     return;
   }
-  // Pace desktop smoothly to 60fps (cuts GPU utilization in half on 144Hz-240Hz monitors with silky-smooth Live2D motion!)
-  if (!isPortrait && now - lastFrameMs < 15.8) return;
-  lastFrameMs = now;
+  // True native browser VSync pacing (zero artificial 15.8ms frame drops -> silky smooth on 60Hz, 120Hz, 144Hz, 165Hz!)
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
   elapsed += dt;
@@ -10421,13 +10515,13 @@ function tick(now: number): void {
   }
 
   const prevSmoothStage = smoothStage;
-  smoothStage += (targetStage - smoothStage) * (1 - Math.exp(-dt * (isPortrait ? 5.5 : 3.4)));
+  smoothStage += (targetStage - smoothStage) * (1 - Math.exp(-dt * (isPortrait ? 9.5 : 7.4)));
   const stageVel = isPortrait ? 0 : (smoothStage - prevSmoothStage) / Math.max(dt, 0.001);
-  const airPressure = isPortrait ? 0 : THREE.MathUtils.clamp(Math.abs(stageVel) * 0.55, 0, 1);
+  const airPressure = isPortrait ? 0 : THREE.MathUtils.clamp(Math.abs(stageVel) * 0.28, 0, 1);
   // Lock head/body wind push to 0 on phone and inside Agency Hub Stage 1 so model never jerks on scroll
-  liveWindPush = isPortrait || isHubView() ? 0 : THREE.MathUtils.clamp(stageVel * 0.45, -1, 1);
+  liveWindPush = isPortrait || isHubView() ? 0 : THREE.MathUtils.clamp(stageVel * 0.22, -1, 1);
 
-  transPulse = Math.min(1.0, transPulse + dt * 0.85);
+  transPulse = Math.min(1.0, transPulse + dt * 1.55);
   closeupMorphVeil = Math.max(0, closeupMorphVeil - dt * 2.0);
   closeupCancelWave = Math.max(0, closeupCancelWave - dt * 2.2);
   mainScanPulse = Math.max(0, mainScanPulse - dt * 2.4);
@@ -10775,7 +10869,7 @@ function tick(now: number): void {
         curX = lerp(0.62, settledX, settleT);
         const finalZoom = lerp(introZoom, settledZoom, settleT);
         const baseScalePx = activeStageSlot.baseScale * finalZoom;
-        const finalModelY = lerp(introModelY, settledModelY, settleT) - stageVel * H * 0.014;
+        const finalModelY = lerp(introModelY, settledModelY, settleT) - stageVel * H * 0.007;
         curY = getSlotVisualCenterYFrac(activeStageSlot, finalModelY, baseScalePx, H);
 
         // On ultrawide monitors (>16:9), keep model locked cleanly beside the centered 16:9 stage frame
@@ -11527,17 +11621,15 @@ function tick(now: number): void {
   }
 
   if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
-    // On phones, lock-step Cubism physics & expressions synchronously inside tick() right before pixiApp.render()!
-    if (isPortrait) {
-      const dtMs = dt * 1000;
-      if (primarySlot.model?.visible) {
-        if (primarySlot.model.automator?.autoUpdate) primarySlot.model.automator.autoUpdate = false;
-        primarySlot.model.update(dtMs);
-      }
-      if (secondarySlot.model?.visible) {
-        if (secondarySlot.model.automator?.autoUpdate) secondarySlot.model.automator.autoUpdate = false;
-        secondarySlot.model.update(dtMs);
-      }
+    // Lock-step Cubism physics & expressions synchronously inside tick() right before pixiApp.render() on ALL viewports!
+    const dtMs = dt * 1000;
+    if (primarySlot.model?.visible) {
+      if (primarySlot.model.automator?.autoUpdate) primarySlot.model.automator.autoUpdate = false;
+      primarySlot.model.update(dtMs);
+    }
+    if (secondarySlot.model?.visible) {
+      if (secondarySlot.model.automator?.autoUpdate) secondarySlot.model.automator.autoUpdate = false;
+      secondarySlot.model.update(dtMs);
     }
     if (mainLayer) {
       // Keep Live2D offscreen filter disabled on live phones (eliminates Adreno MSAA lag & white dotty edge seams!)
