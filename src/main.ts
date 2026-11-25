@@ -2962,38 +2962,35 @@ void main() {
   vec3 col = (anamorphicCol * wingPulse + causticCol) * ambientVis;
   float a = ((slitMask * 0.24 + slitWide * 0.12) * wingPulse + causticWave * crownBand * 0.26) * ambientVis;
 
-  // 3) Kinetic Slam Shockwave Ring + Prism Flare Burst on heavy-gravity landing!
+  // 3) Restrained anamorphic optical pulse on slam (shockwave ripple now drives the 3D obsidian silk background directly!)
   if (imp > 0.004) {
     float env = sin(imp * 3.14159265);
-    float ringR = mix(0.04, 0.68, 1.0 - imp);
-    float ringDist = length(d * vec2(0.72, 1.85));
-    float shockRing = exp(-abs(ringDist - ringR) * 34.0) * env;
-    float shockR = exp(-abs(ringDist - (ringR + 0.014)) * 36.0) * env;
-    float shockB = exp(-abs(ringDist - (ringR - 0.014)) * 36.0) * env;
-    float slamSlit = exp(-abs(d.y) * 38.0) * exp(-abs(d.x) * 1.15) * env;
+    float slamSlit = exp(-abs(d.y) * 52.0) * exp(-abs(d.x) * 1.65) * env;
+    float softPulse = exp(-dot(d * vec2(0.95, 2.4), d * vec2(0.95, 2.4)) * 4.2) * env * 0.14;
 
-    col += vec3(1.0, 0.98, 0.94) * (shockRing * 0.55 + slamSlit * 0.65);
-    col += uAccentB * shockR * 0.50 + uAccentA * shockB * 0.52;
-    a += shockRing * 0.50 + slamSlit * 0.52;
+    col += vec3(0.98, 0.96, 0.94) * (slamSlit * 0.24 + softPulse * 0.35);
+    col += mix(uAccentA, uAccentB, 0.45) * (slamSlit * 0.22 + softPulse * 0.40);
+    a += slamSlit * 0.22 + softPulse * 0.20;
   }
 
-  a = clamp(a, 0.0, 0.68);
+  a = clamp(a, 0.0, 0.44);
   if (a < 0.004) discard;
   fragColor = vec4(col, a);
 }
 `;
 
 // Autonomous Full-Frame 3D Domain-Warped Obsidian Silk-Wave Canvas for Agency Mode
-// (Zero mouse-chasing, zero single blob — slow organic billowing dark-silk folds merging with velvet studio mist)
+// (Zero mouse-chasing, zero single blob — slow organic billowing dark-silk folds + physical shockwave ripple on title slam!)
 const AGENCY_STAGE_VERT = /* glsl */ `
 uniform float uTime;
 uniform float uStage;
 uniform float uAudioLevel;
+uniform float uImpact;
 
 out vec3 vWorldPos;
 out vec2 vPlaneUv;
 
-float organicSilkHeight(vec2 xz, float t, float st, float audio) {
+float organicSilkHeight(vec2 xz, float t, float st, float audio, float imp) {
   float slowT = t * 0.22;
   float warpX = sin(xz.y * 0.19 - slowT * 0.75 + st * 0.65) * 1.45;
   float warpZ = cos(xz.x * 0.17 + slowT * 0.62 - st * 0.50) * 1.35;
@@ -3002,13 +2999,22 @@ float organicSilkHeight(vec2 xz, float t, float st, float audio) {
   float fold1 = sin(p.x * 0.23 + p.y * 0.17 - slowT * 1.15 + st * 0.90) * 0.46;
   float fold2 = cos(p.x * 0.15 - p.y * 0.26 + slowT * 0.85 - st * 0.60) * 0.38;
   float fold3 = sin((p.x * 0.36 - p.y * 0.31) + slowT * 1.35) * (0.14 + audio * 0.12);
-  return fold1 + fold2 + fold3;
+
+  // Physical radial gravity-slam wave rippling outward across the 3D dark silk canvas
+  float slamLift = 0.0;
+  if (imp > 0.004) {
+    float distR = length(xz - vec2(0.0, -4.6));
+    float waveFront = mix(0.8, 16.5, 1.0 - imp);
+    float band = exp(-abs(distR - waveFront) * 0.30);
+    slamLift = sin((distR - waveFront) * 1.45) * band * sin(imp * 3.14159265) * 0.72;
+  }
+  return fold1 + fold2 + fold3 + slamLift;
 }
 
 void main() {
   vPlaneUv = uv;
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  wp.y += organicSilkHeight(wp.xz, uTime, uStage, uAudioLevel);
+  wp.y += organicSilkHeight(wp.xz, uTime, uStage, uAudioLevel, uImpact);
   vWorldPos = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
@@ -3022,6 +3028,7 @@ uniform float uTime;
 uniform float uStage;
 uniform float uVis;
 uniform float uAudioLevel;
+uniform float uImpact;
 uniform vec2 uFocusXZ;
 uniform vec3 uColA;
 uniform vec3 uColB;
@@ -3101,11 +3108,23 @@ void main() {
   col += coolTone * (fresnel * 0.26 + coolRidge * (0.34 + mistBlend * 0.16) + slopeMask * 0.18);
   col += warmTone * (crestSharp * (0.52 + uAudioLevel * 0.32) + crestBroad * (0.20 + mistBlend * 0.12) + slopeMask * mistBlend * 0.16);
 
+  // Subtle dark-silk rim illumination along the physical slam ripple traveling across the 3D background cloth
+  float impactSignal = 0.0;
+  if (uImpact > 0.004) {
+    float envImp = sin(clamp(uImpact, 0.0, 1.0) * 3.14159265);
+    float distR = length(xz - vec2(0.0, -4.6));
+    float waveFront = mix(0.8, 16.5, 1.0 - clamp(uImpact, 0.0, 1.0));
+    float crestWave = exp(-abs(distR - waveFront) * 0.42) * envImp;
+    float wakeWave = exp(-abs(distR - max(0.0, waveFront - 2.6)) * 0.36) * envImp * 0.45;
+    impactSignal = crestWave + wakeWave;
+    col += mix(warmTone, coolTone, 0.38) * (crestWave * (0.36 + slopeMask * 0.34) + wakeWave * 0.18);
+  }
+
   float edgeX = smoothstep(0.0, 0.14, vPlaneUv.x) * (1.0 - smoothstep(0.86, 1.0, vPlaneUv.x));
   float edgeY = smoothstep(0.0, 0.22, vPlaneUv.y) * (1.0 - smoothstep(0.84, 1.0, vPlaneUv.y));
   float distFade = 1.0 - smoothstep(12.5, 28.0, length(camPos - vWorldPos));
 
-  float waveSignal = clamp(fresnel * 0.55 + slopeMask * 0.65 + crestSharp * 0.75 + coolRidge * 0.45, 0.0, 1.0);
+  float waveSignal = clamp(fresnel * 0.55 + slopeMask * 0.65 + crestSharp * 0.75 + coolRidge * 0.45 + impactSignal * 0.55, 0.0, 1.0);
   float alpha = edgeX * edgeY * distFade * (0.22 + waveSignal * 0.68) * uVis;
   if (alpha < 0.004) discard;
 
@@ -3725,6 +3744,7 @@ const agencyArchMat = new THREE.ShaderMaterial({
     uTime: { value: 0 },
     uStage: { value: 0 },
     uAudioLevel: { value: 0 },
+    uImpact: { value: 0 },
     uFocusXZ: { value: new THREE.Vector2(0.0, -4.2) },
     uVis: { value: 0 },
     uColA: { value: new THREE.Color('#d6b26b') },
@@ -5502,26 +5522,66 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
 
-  setTracking(ctx, '6px');
-  ctx.font = '700 34px "Barlow Condensed", sans-serif';
-  ctx.fillStyle = '#c8c4d4';
-  ctx.fillText(SITE_CONFIG.agency.introSubtitle, w * 0.5, 42);
+  // Enhanced Top Agency Kicker with generous breathing room above the 3D wordmark + architectural flanking hairlines
+  const topText = SITE_CONFIG.agency.introSubtitle;
+  setTracking(ctx, '11px');
+  ctx.font = '800 44px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#e6e2dc';
+  const topW = ctx.measureText(topText).width;
+  ctx.fillText(topText, w * 0.5, 6);
   setTracking(ctx, '0px');
 
-  // Sole live 3D wordmark (`agencyHeroTitleMesh`) occupies y: 92..276 permanently
+  const topLineY = 28;
+  const topLineGap = topW * 0.5 + 30;
+  const topLineLen = 68;
+  const topGradL = ctx.createLinearGradient(w * 0.5 - topLineGap - topLineLen, 0, w * 0.5 - topLineGap, 0);
+  topGradL.addColorStop(0, 'rgba(230, 226, 220, 0)');
+  topGradL.addColorStop(1, 'rgba(230, 226, 220, 0.45)');
+  ctx.strokeStyle = topGradL;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5 - topLineGap - topLineLen, topLineY);
+  ctx.lineTo(w * 0.5 - topLineGap, topLineY);
+  ctx.stroke();
 
-  setTracking(ctx, '7px');
-  ctx.font = '800 50px "Barlow Condensed", sans-serif';
-  ctx.fillStyle = '#c8373b';
-  ctx.fillText(SITE_CONFIG.agency.unit, w * 0.5, 286);
+  const topGradR = ctx.createLinearGradient(w * 0.5 + topLineGap, 0, w * 0.5 + topLineGap + topLineLen, 0);
+  topGradR.addColorStop(0, 'rgba(230, 226, 220, 0.45)');
+  topGradR.addColorStop(1, 'rgba(230, 226, 220, 0)');
+  ctx.strokeStyle = topGradR;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5 + topLineGap, topLineY);
+  ctx.lineTo(w * 0.5 + topLineGap + topLineLen, topLineY);
+  ctx.stroke();
+
+  // Sole live 3D wordmark (`agencyHeroTitleMesh`) occupies y: ~102..282 with wide editorial breathing room above & below
+
+  // Enhanced Bottom Unit Phrase — larger, bold architectural presence pushed cleanly lower with generous gap
+  const unitText = SITE_CONFIG.agency.unit;
+  setTracking(ctx, '13px');
+  ctx.font = '800 62px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = '#e0484c';
+  const unitW = ctx.measureText(unitText).width;
+  ctx.fillText(unitText, w * 0.5, 324);
   setTracking(ctx, '0px');
+
+  const botLineY = 356;
+  const botLineGap = unitW * 0.5 + 32;
+  const botLineLen = 54;
+  ctx.strokeStyle = 'rgba(224, 72, 76, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5 - botLineGap - botLineLen, botLineY);
+  ctx.lineTo(w * 0.5 - botLineGap, botLineY);
+  ctx.moveTo(w * 0.5 + botLineGap, botLineY);
+  ctx.lineTo(w * 0.5 + botLineGap + botLineLen, botLineY);
+  ctx.stroke();
 
   // Subtle architectural divider separating masthead from 2-column executive body
   ctx.strokeStyle = 'rgba(200, 196, 212, 0.18)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(90, 384);
-  ctx.lineTo(w - 90, 384);
+  ctx.moveTo(90, 416);
+  ctx.lineTo(w - 90, 416);
   ctx.stroke();
 
   // Left Editorial Column: Studio Manifesto & Creative Pillars
@@ -5529,10 +5589,10 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
   setTracking(ctx, '4px');
   ctx.font = '700 26px "Barlow Condensed", sans-serif';
   ctx.fillStyle = 'rgba(200, 196, 212, 0.78)';
-  ctx.fillText('PRODUCTION HOUSE', 90, 428);
+  ctx.fillText('PRODUCTION HOUSE', 90, 454);
   setTracking(ctx, '0px');
 
-  let leftY = 474;
+  let leftY = 498;
   ctx.font = '600 33px "Barlow", "Zen Kaku Gothic New", sans-serif';
   ctx.fillStyle = 'rgba(244, 239, 230, 0.90)';
   for (const line of SITE_CONFIG.agency.introSummary) {
@@ -5544,7 +5604,7 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
     { k: 'MUSIC', v: 'ORIGINAL RELEASES AND ACOUSTIC SETS' },
     { k: 'GLOBAL', v: 'MULTILINGUAL LIVE BROADCASTING' }
   ];
-  let py = Math.max(leftY + 26, 678);
+  let py = Math.max(leftY + 24, 696);
   for (const pl of pillars) {
     setTracking(ctx, '3px');
     ctx.font = '700 24px "Barlow Condensed", sans-serif';
@@ -5554,15 +5614,15 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
     ctx.font = '800 34px "Barlow Condensed", sans-serif';
     ctx.fillStyle = '#f4efe6';
     ctx.fillText(pl.v, 240, py - 4);
-    py += 64;
+    py += 62;
   }
 
   // Vertical architectural hairline between manifesto and metrics ledger
   ctx.strokeStyle = 'rgba(244, 239, 230, 0.12)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(860, 426);
-  ctx.lineTo(860, 886);
+  ctx.moveTo(860, 452);
+  ctx.lineTo(860, 900);
   ctx.stroke();
 
   // Right Column: Structured 2x3 Executive Agency Metrics Ledger
@@ -5572,7 +5632,7 @@ const hubOverviewLayer = createCrispTex(1680, 1140, (ctx, w, h) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
     const x = 920 + col * 360;
-    const y = 432 + row * 158;
+    const y = 456 + row * 150;
 
     setTracking(ctx, '3px');
     ctx.font = '700 26px "Barlow Condensed", sans-serif';
@@ -10822,6 +10882,7 @@ function tick(now: number): void {
       agencyArchMat.uniforms.uTime.value = elapsed;
       agencyArchMat.uniforms.uStage.value = smoothStage;
       agencyArchMat.uniforms.uAudioLevel.value = currentMouthOpen;
+      agencyArchMat.uniforms.uImpact.value = agencyImpactHit;
 
       const targetFX = isHubView()
         ? sampleStageCurve(ARCH_FOCUS_X, smoothStage)
@@ -10913,7 +10974,7 @@ function tick(now: number): void {
       const halfHNow = Math.tan(THREE.MathUtils.degToRad(BASE_FOV * 0.5)) * uiCam.position.z;
       const hubFullHNow = Math.min(halfHNow * 1.54, (halfHNow * uiCam.aspect * 1.72) / (1680 / 1140));
       const baseTitleH = (hubFullHNow / 1140) * 620;
-      const landingY = hubOverviewMesh.position.y + hubFullHNow * (0.5 - 184 / 1140);
+      const landingY = hubOverviewMesh.position.y + hubFullHNow * (0.5 - 190 / 1140);
 
       // 1) Intro subtitles permanently suppressed — opening belongs purely to the sculpted Agency monolith
       agencyIntroSubMesh.visible = false;
