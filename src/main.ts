@@ -2352,7 +2352,14 @@ void main() {
     smoothstep(0.0, 0.03, sampleUv.x) * (1.0 - smoothstep(0.97, 1.0, sampleUv.x)) *
     smoothstep(0.0, 0.03, sampleUv.y) * (1.0 - smoothstep(0.97, 1.0, sampleUv.y));
 
-  vec4 tex = texture(uTex, sampleUv, 0.0);
+  vec2 hDx = dFdx(sampleUv);
+  vec2 hDy = dFdy(sampleUv);
+  vec4 tex = (
+    texture(uTex, clamp(sampleUv + hDx *  0.125 + hDy *  0.375, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(sampleUv + hDx * -0.125 + hDy * -0.375, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(sampleUv + hDx *  0.375 + hDy * -0.125, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(sampleUv + hDx * -0.375 + hDy *  0.125, 0.0, 1.0), -1.0)
+  ) * 0.25;
   float a = tex.a * edgePad;
 
   vec2 nStep = vec2(0.008, 0.0065);
@@ -2470,6 +2477,8 @@ float fbm3(vec2 p) {
 
 void main() {
   if (uVis <= 0.005) discard;
+  vec2 aDx = dFdx(vUv);
+  vec2 aDy = dFdy(vUv);
 
   float revealMask = 1.0;
   if (uIntroMode > 0.5) {
@@ -2484,7 +2493,12 @@ void main() {
     revealMask = 1.0 - smoothstep(enterFront - 0.10, enterFront, vUv.x);
   }
 
-  vec4 tex = texture(uTex, vUv, 0.0);
+  vec4 tex = (
+    texture(uTex, clamp(vUv + aDx *  0.125 + aDy *  0.375, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(vUv + aDx * -0.125 + aDy * -0.375, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(vUv + aDx *  0.375 + aDy * -0.125, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(vUv + aDx * -0.375 + aDy *  0.125, 0.0, 1.0), -1.0)
+  ) * 0.25;
   vec3 straightRgb = tex.a > 0.004 ? min(tex.rgb / tex.a, vec3(1.0)) : vec3(0.0);
 
   float totalAlpha = clamp(tex.a, 0.0, 1.0);
@@ -2557,6 +2571,10 @@ float inRect(vec2 uv, vec4 box) {
 void main() {
   if (uVis <= 0.005) discard;
 
+  // Compute screen-space UV footprint in uniform control flow for true 4x Rotated Grid Super-Sampling (RGSS)
+  vec2 uvDx = dFdx(vUv);
+  vec2 uvDy = dFdy(vUv);
+
   float tabAnimating = step(0.001, (1.0 - uTabFade) + abs(uTabShiftY));
   float isHeaderTab = step(uTabHeaderCut, vUv.y);
   float contentFade = 1.0;
@@ -2576,8 +2594,14 @@ void main() {
   }
 
   float chromaSplit = uAirPressure * 0.0028;
-  // Clean hardware trilinear mipmapping (0.0 bias) + premultiplied alpha un-premultiplication = butter-smooth AA text edges with zero dark fringing!
-  vec4 tex = texture(uTex, sampleUv, 0.0);
+  // 4-tap Rotated Grid Super-Sampling (RGSS) at -1.0 LOD bias in premultiplied alpha:
+  // avoids blurry 2x2 box-filtered mip levels while delivering crisp, smooth, zero-halo 1080p typography!
+  vec4 tex = (
+    texture(uTex, clamp(sampleUv + uvDx *  0.125 + uvDy *  0.375, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(sampleUv + uvDx * -0.125 + uvDy * -0.375, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(sampleUv + uvDx *  0.375 + uvDy * -0.125, 0.0, 1.0), -1.0) +
+    texture(uTex, clamp(sampleUv + uvDx * -0.375 + uvDy *  0.125, 0.0, 1.0), -1.0)
+  ) * 0.25;
   if (chromaSplit > 0.0005) {
     vec4 texUp = textureLod(uTex, clamp(sampleUv + vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
     vec4 texDn = textureLod(uTex, clamp(sampleUv - vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
