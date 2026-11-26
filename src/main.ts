@@ -842,7 +842,9 @@ modalFxStyle.textContent = `
       height: 100%;
       fill: none;
       stroke: currentColor;
-      stroke-width: 1.5;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
     #mobile-talent-drawer.is-predebut .mtd-thumb {
       background: #050508;
@@ -1348,10 +1350,9 @@ modalFxStyle.textContent = `
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 18px;
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
+      column-gap: 16px;
+      row-gap: 4px;
+      flex-wrap: wrap;
       margin-top: 6px;
       width: 100%;
     }
@@ -1708,8 +1709,12 @@ modalFxStyle.textContent = `
       margin: 4px 0 8px;
     }
     .m-cta-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
       width: 100%;
       min-height: 46px;
+      padding: 10px 16px;
       margin-top: 12px;
       border: none;
       border-top: 1px solid rgba(242, 240, 236, 0.16);
@@ -1720,7 +1725,11 @@ modalFxStyle.textContent = `
       font-size: 16px;
       font-weight: 800;
       letter-spacing: 0.20em;
+      line-height: 1.2;
+      text-align: center;
+      text-decoration: none;
       text-transform: uppercase;
+      box-sizing: border-box;
       cursor: pointer;
     }
   }
@@ -6239,7 +6248,23 @@ function rebuildAgencyRosterStrip(): void {
 
 rebuildAgencyRosterStrip();
 
-let broadcastCategoryFilter: 'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION' = 'ALL';
+let broadcastCategoryFilter: string = 'ALL';
+
+function getBroadcastCategories(): string[] {
+  const seen = new Set<string>(['ALL']);
+  const cats: string[] = ['ALL'];
+  for (const n of SITE_CONFIG.agency.news ?? []) {
+    const c = String(n.category || '').trim().toUpperCase();
+    if (c && !seen.has(c)) {
+      seen.add(c);
+      cats.push(c);
+    }
+  }
+  if (cats.length === 1) {
+    cats.push('NEWS', 'MUSIC', 'AUDITION');
+  }
+  return cats;
+}
 
 const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   ctx.clearRect(0, 0, w, h);
@@ -6257,29 +6282,27 @@ const hubBroadcastLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
   ctx.fillStyle = '#f2f0ec';
   ctx.fillText('BROADCAST', 48, 72);
 
-  // Interactive Press Category Filter Tabs
-  const filters: Array<'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION'> = ['ALL', 'NEWS', 'MUSIC', 'AUDITION'];
+  // Interactive Press Category Filter Tabs (dynamically synced with configured news categories incl. EVENT/NEWS/MUSIC/AUDITION)
+  const filters = getBroadcastCategories();
+  if (!filters.includes(broadcastCategoryFilter)) broadcastCategoryFilter = 'ALL';
   let fx = 54;
   const fy = 268;
-  ctx.font = '800 36px "Barlow Condensed", sans-serif';
+  const tabGap = filters.length > 5 ? 28 : filters.length > 4 ? 38 : 52;
+  ctx.font = `800 ${filters.length > 5 ? 32 : 36}px "Barlow Condensed", sans-serif`;
   for (const f of filters) {
     const isAct = broadcastCategoryFilter === f;
     ctx.fillStyle = isAct ? '#f2f0ec' : 'rgba(242, 240, 236, 0.38)';
     ctx.fillText(f, fx, fy);
     const fw = ctx.measureText(f).width;
     addHit(12, `bfilter_${f}`, 'broadcastFilter', w, h, fx - 12, fy - 8, fw + 24, 52);
-    fx += fw + 52;
+    fx += fw + tabGap;
   }
 
   const allNews = SITE_CONFIG.agency.news;
   const filtered =
     broadcastCategoryFilter === 'ALL'
       ? allNews
-      : allNews.filter((n) => {
-          const cat = n.category.toUpperCase();
-          if (broadcastCategoryFilter === 'NEWS') return cat.includes('NEWS') || cat.includes('SHOWCASE') || cat.includes('EVENT');
-          return cat.includes(broadcastCategoryFilter);
-        });
+      : allNews.filter((n) => String(n.category || '').trim().toUpperCase() === broadcastCategoryFilter);
   const list = filtered.length > 0 ? filtered.slice(0, 4) : allNews.slice(0, 4);
 
   let y = 346;
@@ -7041,7 +7064,7 @@ function renderMobileTalentDrawer(): void {
     item.dataset.mtdIdx = String(idx);
     // In Pre-Debut, omit the <img> completely so zero face pixels can ever bleed through on high-brightness OLED screens!
     const thumbInner = isSealedPhase
-      ? `<span class="mtd-seal-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="12,3 21,12 12,21 3,12"/><rect x="9.5" y="9.5" width="5" height="5" transform="rotate(45 12 12)"/></svg></span>`
+      ? `<span class="mtd-seal-emblem" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.2" fill="currentColor" stroke="none"/></svg></span>`
       : tal.iconUrl
         ? `<img src="${escMobileHtml(encodeAssetPath(tal.iconUrl))}" alt="${escMobileHtml(tal.firstName)}" loading="lazy" decoding="async" />`
         : `<span class="mtd-kanji">${escMobileHtml(tal.nativeFirst || tal.firstName.slice(0, 1))}</span>`;
@@ -7272,12 +7295,11 @@ function renderMobileDeck(): void {
     } else if (targetStage === 2) {
       const mediaCfg = getActiveMediaConfig();
       const videoTitle = activePhase === 'predebut' ? mediaCfg.videoTitle : (mediaCfg.liveVideoTitle ?? mediaCfg.videoTitle);
-      const cats: Array<'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION'> = ['ALL', 'NEWS', 'MUSIC', 'AUDITION'];
+      const cats = getBroadcastCategories();
+      if (!cats.includes(broadcastCategoryFilter)) broadcastCategoryFilter = 'ALL';
       const newsItems = (SITE_CONFIG.agency.news ?? []).filter((n) => {
         if (broadcastCategoryFilter === 'ALL') return true;
-        const cat = n.category.toUpperCase();
-        if (broadcastCategoryFilter === 'NEWS') return cat.includes('NEWS') || cat.includes('SHOWCASE') || cat.includes('EVENT');
-        return cat.includes(broadcastCategoryFilter);
+        return String(n.category || '').trim().toUpperCase() === broadcastCategoryFilter;
       });
       const newsHtml = newsItems
         .slice(0, 6)
@@ -7312,7 +7334,7 @@ function renderMobileDeck(): void {
       const audUrl = SITE_CONFIG.agency.auditionUrl?.trim();
       const audRoles = SITE_CONFIG.agency.auditionRoles?.trim();
       const audCtaHtml = audUrl
-        ? `<a class="m-cta-btn" href="${escMobileHtml(audUrl)}" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">${escMobileHtml((SITE_CONFIG.agency.auditionCtaLabel || 'SUBMIT APPLICATION').toUpperCase())}</a>`
+        ? `<a class="m-cta-btn" href="${escMobileHtml(audUrl)}" target="_blank" rel="noopener noreferrer" style="margin-top:10px;">${escMobileHtml((SITE_CONFIG.agency.auditionCtaLabel || 'SUBMIT APPLICATION').toUpperCase())}</a>`
         : '';
       mobileStageDeck.innerHTML = `
         <div class="m-head">
@@ -7345,7 +7367,7 @@ function renderMobileDeck(): void {
       bindInlineMobileVideo(mobileStageDeck, videoTitle || 'OFFICIAL PV');
       mobileStageDeck.querySelectorAll<HTMLButtonElement>('[data-m-bcat]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          broadcastCategoryFilter = btn.dataset.mBcat as 'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION';
+          broadcastCategoryFilter = btn.dataset.mBcat || 'ALL';
           hubBroadcastLayer.redraw();
           renderMobileDeck();
         });
@@ -10551,7 +10573,7 @@ window.addEventListener('click', (e) => {
   } else if (hoveredZone.action === 'openVideo') {
     openVideoPlayer();
   } else if (hoveredZone.action === 'broadcastFilter') {
-    const nextF = hoveredZone.id.replace('bfilter_', '') as 'ALL' | 'NEWS' | 'MUSIC' | 'AUDITION';
+    const nextF = hoveredZone.id.replace('bfilter_', '');
     if (nextF !== broadcastCategoryFilter) {
       broadcastCategoryFilter = nextF;
       hubBroadcastLayer.redraw();
