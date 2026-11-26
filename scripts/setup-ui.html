@@ -1357,8 +1357,15 @@
       const tm = t ? modelById.get(t.id) : null;
       const th = tm?.health || { ok: false, sizeMB: 0, warnings: [] };
 
-      const addLabel = isClient && mode === 'solo' ? (t ? 'Replace Model' : 'Import Model') : '+ Add Live2D Model';
-      const addReplace = isClient && mode === 'solo' ? (t?.folderMatch || '') : '';
+      const duoAtCap = isClient && mode === 'duo' && talents.length >= 2;
+      const addLabel =
+        isClient && mode === 'solo'
+          ? (t ? 'Replace Model' : 'Import Model')
+          : duoAtCap
+          ? 'Replace Selected Partner'
+          : '+ Add Live2D Model';
+      const addReplace =
+        (isClient && mode === 'solo') || duoAtCap ? (t?.folderMatch || '') : '';
 
       const roleBtns = !t ? '' : isClient
         ? mode === 'duo'
