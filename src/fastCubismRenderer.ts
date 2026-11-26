@@ -362,11 +362,19 @@ export function attachFastCubismRenderer(live2dModel: any): FastCubismController
   let boundGl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
   let shaders: GlShaderCache | null = null;
   let uvVbo: WebGLBuffer | null = null;
-  let posOpVbo: WebGLBuffer | null = null;
+  let posOpVbos: [WebGLBuffer, WebGLBuffer] | null = null;
   let staticEbo: WebGLBuffer | null = null;
-  let batchEbo: WebGLBuffer | null = null;
-  let drawVao: WebGLVertexArrayObject | null = null;
-  let maskVao: WebGLVertexArrayObject | null = null;
+  let batchEbos: [WebGLBuffer, WebGLBuffer] | null = null;
+  // 4 draw VAOs (2 pos buffers x 2 index buffers) + 2 mask VAOs = zero Metal/iOS Safari bufferSubData sync stalls AND zero Adreno bufferData reallocs!
+  let drawVaos: [WebGLVertexArrayObject | null, WebGLVertexArrayObject | null, WebGLVertexArrayObject | null, WebGLVertexArrayObject | null] = [
+    null,
+    null,
+    null,
+    null
+  ];
+  let maskVaos: [WebGLVertexArrayObject | null, WebGLVertexArrayObject | null] = [null, null];
+  let posRingIdx = 0;
+  let eboRingIdx = 0;
 
   let poseVersion = 1;
   let uploadedPoseVersion = -1;
@@ -392,20 +400,32 @@ export function attachFastCubismRenderer(live2dModel: any): FastCubismController
     if (!boundGl) return;
     const gl = boundGl;
     if (uvVbo) gl.deleteBuffer(uvVbo);
-    if (posOpVbo) gl.deleteBuffer(posOpVbo);
+    if (posOpVbos) {
+      gl.deleteBuffer(posOpVbos[0]);
+      gl.deleteBuffer(posOpVbos[1]);
+    }
     if (staticEbo) gl.deleteBuffer(staticEbo);
-    if (batchEbo) gl.deleteBuffer(batchEbo);
+    if (batchEbos) {
+      gl.deleteBuffer(batchEbos[0]);
+      gl.deleteBuffer(batchEbos[1]);
+    }
     if (shaders?.isWebGL2) {
       const gl2 = gl as WebGL2RenderingContext;
-      if (drawVao) gl2.deleteVertexArray(drawVao);
-      if (maskVao) gl2.deleteVertexArray(maskVao);
+      for (let i = 0; i < 4; i++) {
+        if (drawVaos[i]) gl2.deleteVertexArray(drawVaos[i]);
+      }
+      for (let i = 0; i < 2; i++) {
+        if (maskVaos[i]) gl2.deleteVertexArray(maskVaos[i]);
+      }
     }
     uvVbo = null;
-    posOpVbo = null;
+    posOpVbos = null;
     staticEbo = null;
-    batchEbo = null;
-    drawVao = null;
-    maskVao = null;
+    batchEbos = null;
+    drawVaos = [null, null, null, null];
+    maskVaos = [null, null];
+    posRingIdx = 0;
+    eboRingIdx = 0;
     boundGl = null;
     shaders = null;
     uploadedPoseVersion = -1;
@@ -414,7 +434,7 @@ export function attachFastCubismRenderer(live2dModel: any): FastCubismController
   };
 
   const ensureGpuReady = (gl: WebGLRenderingContext | WebGL2RenderingContext): boolean => {
-    if (boundGl === gl && shaders && uvVbo && posOpVbo && staticEbo && batchEbo) {
+    if (boundGl === gl && shaders && uvVbo && posOpVbos && staticEbo && batchEbos) {
       return true;
     }
     if (boundGl && boundGl !== gl) {
@@ -428,13 +448,21 @@ export function attachFastCubismRenderer(live2dModel: any): FastCubismController
     shaders = sc;
 
     uvVbo = gl.createBuffer();
-    posOpVbo = gl.createBuffer();
+    const pos0 = gl.createBuffer();
+    const pos1 = gl.createBuffer();
     staticEbo = gl.createBuffer();
-    batchEbo = gl.createBuffer();
-    if (!uvVbo || !posOpVbo || !staticEbo || !batchEbo) {
+    const ebo0 = gl.createBuffer();
+    const ebo1 = gl.createBuffer();
+    if (!uvVbo || !pos0 || !pos1 || !staticEbo || !ebo0 || !ebo1) {
+      if (pos0) gl.deleteBuffer(pos0);
+      if (pos1) gl.deleteBuffer(pos1);
+      if (ebo0) gl.deleteBuffer(ebo0);
+      if (ebo1) gl.deleteBuffer(ebo1);
       releaseGpuResources();
       return false;
     }
+    posOpVbos = [pos0, pos1];
+    batchEbos = [ebo0, ebo1];
 
     if (sc.isWebGL2) {
       (gl as WebGL2RenderingContext).bindVertexArray(null);
@@ -444,44 +472,56 @@ export function attachFastCubismRenderer(live2dModel: any): FastCubismController
     gl.bindBuffer(gl.ARRAY_BUFFER, uvVbo);
     gl.bufferData(gl.ARRAY_BUFFER, staticUvs, gl.STATIC_DRAW);
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, posOpVbo);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posOpVbos[0]);
+    gl.bufferData(gl.ARRAY_BUFFER, packedPosOp.byteLength, gl.STREAM_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posOpVbos[1]);
     gl.bufferData(gl.ARRAY_BUFFER, packedPosOp.byteLength, gl.STREAM_DRAW);
 
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, staticEbo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, staticRebasedIndices, gl.STATIC_DRAW);
 
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, batchEbo);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, batchEbos[0]);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, dynamicBatchIndices.byteLength, gl.STREAM_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, batchEbos[1]);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, dynamicBatchIndices.byteLength, gl.STREAM_DRAW);
 
-    // Pre-bake 2 dedicated WebGL2 VAOs so every pass binds all buffers & attrib pointers in 1 GL call!
+    // Pre-bake ping-pong WebGL2 VAOs so every pass binds all buffers & attrib pointers in 1 GL call!
     if (sc.isWebGL2) {
       const gl2 = gl as WebGL2RenderingContext;
 
-      drawVao = gl2.createVertexArray();
-      gl2.bindVertexArray(drawVao);
-      gl2.bindBuffer(gl2.ARRAY_BUFFER, posOpVbo);
-      gl2.enableVertexAttribArray(0);
-      gl2.vertexAttribPointer(0, 3, gl2.FLOAT, false, 12, 0);
-      gl2.bindBuffer(gl2.ARRAY_BUFFER, uvVbo);
-      gl2.enableVertexAttribArray(1);
-      gl2.vertexAttribPointer(1, 2, gl2.FLOAT, false, 8, 0);
-      gl2.bindBuffer(gl2.ELEMENT_ARRAY_BUFFER, batchEbo);
+      for (let pi = 0; pi < 2; pi++) {
+        for (let ei = 0; ei < 2; ei++) {
+          const vao = gl2.createVertexArray();
+          gl2.bindVertexArray(vao);
+          gl2.bindBuffer(gl2.ARRAY_BUFFER, posOpVbos[pi]);
+          gl2.enableVertexAttribArray(0);
+          gl2.vertexAttribPointer(0, 3, gl2.FLOAT, false, 12, 0);
+          gl2.bindBuffer(gl2.ARRAY_BUFFER, uvVbo);
+          gl2.enableVertexAttribArray(1);
+          gl2.vertexAttribPointer(1, 2, gl2.FLOAT, false, 8, 0);
+          gl2.bindBuffer(gl2.ELEMENT_ARRAY_BUFFER, batchEbos[ei]);
+          drawVaos[pi * 2 + ei] = vao;
+        }
 
-      maskVao = gl2.createVertexArray();
-      gl2.bindVertexArray(maskVao);
-      gl2.bindBuffer(gl2.ARRAY_BUFFER, posOpVbo);
-      gl2.enableVertexAttribArray(0);
-      gl2.vertexAttribPointer(0, 2, gl2.FLOAT, false, 12, 0);
-      gl2.bindBuffer(gl2.ARRAY_BUFFER, uvVbo);
-      gl2.enableVertexAttribArray(1);
-      gl2.vertexAttribPointer(1, 2, gl2.FLOAT, false, 8, 0);
-      gl2.bindBuffer(gl2.ELEMENT_ARRAY_BUFFER, staticEbo);
+        const mVao = gl2.createVertexArray();
+        gl2.bindVertexArray(mVao);
+        gl2.bindBuffer(gl2.ARRAY_BUFFER, posOpVbos[pi]);
+        gl2.enableVertexAttribArray(0);
+        gl2.vertexAttribPointer(0, 2, gl2.FLOAT, false, 12, 0);
+        gl2.bindBuffer(gl2.ARRAY_BUFFER, uvVbo);
+        gl2.enableVertexAttribArray(1);
+        gl2.vertexAttribPointer(1, 2, gl2.FLOAT, false, 8, 0);
+        gl2.bindBuffer(gl2.ELEMENT_ARRAY_BUFFER, staticEbo);
+        maskVaos[pi] = mVao;
+      }
 
       gl2.bindVertexArray(null);
     }
 
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+    posRingIdx = 0;
+    eboRingIdx = 0;
     uploadedPoseVersion = -1;
     maskRenderedVersion = -1;
     anisotropyApplied = false;
@@ -492,16 +532,18 @@ export function attachFastCubismRenderer(live2dModel: any): FastCubismController
 
   const bindVaoOrManual = (gl: WebGLRenderingContext | WebGL2RenderingContext, isMask: boolean) => {
     if (shaders?.isWebGL2) {
-      (gl as WebGL2RenderingContext).bindVertexArray(isMask ? maskVao : drawVao);
+      (gl as WebGL2RenderingContext).bindVertexArray(
+        isMask ? maskVaos[posRingIdx] : drawVaos[posRingIdx * 2 + eboRingIdx]
+      );
       return;
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, posOpVbo);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posOpVbos![posRingIdx]);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, isMask ? 2 : 3, gl.FLOAT, false, 12, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, uvVbo);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 8, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, isMask ? staticEbo : batchEbo);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, isMask ? staticEbo : batchEbos![eboRingIdx]);
   };
 
   const applyBlendMode = (gl: WebGLRenderingContext | WebGL2RenderingContext, blend: number) => {
@@ -781,17 +823,19 @@ export function attachFastCubismRenderer(live2dModel: any): FastCubismController
         }
       }
 
+      posRingIdx ^= 1;
       if (shaders.isWebGL2) (gl as WebGL2RenderingContext).bindVertexArray(null);
-      gl.bindBuffer(gl.ARRAY_BUFFER, posOpVbo);
+      gl.bindBuffer(gl.ARRAY_BUFFER, posOpVbos![posRingIdx]);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, packedPosOp);
       gl.bindBuffer(gl.ARRAY_BUFFER, null);
       uploadedPoseVersion = poseVersion;
     }
 
-    // 2. Apply texture anisotropy ONCE (not every preDraw!)
+    // 2. Apply texture anisotropy ONCE (clamped to driver max for iOS Safari / Metal & Android safety!)
     const texturesMap = renderer.getBindedTextures();
     if (!anisotropyApplied && shaders.anisoExt && renderer.getAnisotropy() > 0) {
-      const aniso = renderer.getAnisotropy();
+      const maxDriverAniso = Number(gl.getParameter(shaders.anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1;
+      const aniso = Math.max(1, Math.min(renderer.getAnisotropy(), maxDriverAniso));
       gl.activeTexture(gl.TEXTURE0);
       for (let ti = 0; ti < texturesMap.getSize(); ti++) {
         gl.bindTexture(gl.TEXTURE_2D, texturesMap.getValue(ti));
@@ -939,6 +983,7 @@ export function attachFastCubismRenderer(live2dModel: any): FastCubismController
     gl.colorMask(true, true, true, true);
     gl.frontFace(gl.CCW);
 
+    eboRingIdx ^= 1;
     bindVaoOrManual(gl, false);
     gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, dynamicBatchIndices.subarray(0, batchIdxCursor));
 

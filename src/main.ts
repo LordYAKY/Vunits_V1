@@ -12,7 +12,14 @@ import {
   Texture,
   Ticker
 } from 'pixi.js';
-import { fetchPakCatalog, MountedPakModel, mountPakForSlot, registerLive2DPakMiddleware } from './pakLoader';
+import {
+  fetchPakCatalog,
+  MountedPakModel,
+  mountPakForSlot,
+  PakCatalog,
+  prefetchPakBuffer,
+  registerLive2DPakMiddleware
+} from './pakLoader';
 import { attachFastCubismRenderer, FastCubismController } from './fastCubismRenderer';
 import {
   encodeAssetPath,
@@ -50,9 +57,16 @@ function isPortraitViewport(): boolean {
 const isTouchPrimary =
   typeof window !== 'undefined' &&
   (window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+const isAppleMobile =
+  typeof navigator !== 'undefined' &&
+  (/iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const hwCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 8 : 8;
 const devMem = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 8 : 8;
-const isLowPowerDevice = isTouchPrimary || hwCores <= 4 || devMem <= 4 || isPortraitViewport();
+// iOS Safari caps navigator.hardwareConcurrency at 4 (and hides deviceMemory) for anti-fingerprinting even on iPhone 15/16 Pro;
+// never falsely classify Apple mobile devices as ultra-low-end!
+const isUltraLowEndMobile = !isAppleMobile && (hwCores <= 4 || devMem <= 4);
+const isLowPowerDevice = isTouchPrimary || isUltraLowEndMobile || isPortraitViewport();
 let isPortrait = isPortraitViewport();
 let adaptiveQuality = isPortrait ? 0.1 : isLowPowerDevice ? 0.4 : 1.0;
 
@@ -3569,7 +3583,7 @@ function computeViewportScales() {
   const w = Math.max(1, window.innerWidth);
   const portrait = isPortraitViewport();
   const compact = isLowPowerDevice || portrait;
-  const ultraLowEnd = hwCores <= 4 || devMem <= 4;
+  const ultraLowEnd = isUltraLowEndMobile;
   // Soft atmospheric backgrounds cap cleanly (0.72 desktop / 0.55 phone = ~2x-4x fewer pixels shaded, visually identical soft silk!)
   const bgScale = Math.min(rawDpr, portrait ? 0.55 : compact ? 0.68 : 0.72, (portrait ? 580 : compact ? 860 : 1180) / w);
   // Crisp Retina Live2D resolution: respects Advanced Mobile Quality preset when set, otherwise full 2.0x Retina on modern phones
@@ -4260,6 +4274,9 @@ fxScene.add(agencyFxMesh);
 const uiScene = new THREE.Scene();
 const talentUiGroup = new THREE.Group();
 const hubUiGroup = new THREE.Group();
+// Stay hidden until runtime /site-data.json resolves so Solo never ghosts before Duo or Agency loads
+talentUiGroup.visible = false;
+hubUiGroup.visible = false;
 uiScene.add(talentUiGroup);
 uiScene.add(hubUiGroup);
 
@@ -8094,6 +8111,7 @@ let pixiApp: Application | null = null;
 let mainLayer: Container | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let cubismModuleRef: any = null;
+let bootConfigReady = false;
 let modelReady = false;
 let currentMouthOpen = 0;
 let liveWindPush = 0;
@@ -8551,7 +8569,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   destroyModelSlot(slot);
 
   const lockMobileTex = isPortrait || isLowPowerDevice;
-  const useCompactPak = isPortrait || isLowPowerDevice || hwCores <= 4 || devMem <= 4;
+  const useCompactPak = isPortrait || isLowPowerDevice || isUltraLowEndMobile;
   const rawPakCandidate =
     (useCompactPak && talent.mobilePakUrl) ||
     talent.pakUrl ||
@@ -8683,7 +8701,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   if (model?.internalModel?.renderer) {
     if (typeof model.internalModel.renderer.setClippingMaskBufferSize === 'function') {
       try {
-        const ultraLowEnd = hwCores <= 4 || devMem <= 4;
+        const ultraLowEnd = isUltraLowEndMobile;
         const mQual = SITE_CONFIG.mobile?.quality ?? 'auto';
         const maskSize = !lockMobileTex
           ? 1024
@@ -8740,7 +8758,7 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
   // Fallback runtime texture cap (only triggers if a non-packed or oversized texture exceeds the tier cap;
   // pre-baked mobile _m.pak bundles already ship 1536px WebP so zero client-side resize RAM spike occurs!).
   if (lockMobileTex && Array.isArray(model.textures)) {
-    const maxMobileTex = hwCores <= 4 || devMem <= 4 ? 1536 : 2048;
+    const maxMobileTex = isUltraLowEndMobile ? 1536 : 2048;
     for (let ti = 0; ti < model.textures.length; ti++) {
       const origTex = model.textures[ti] as Texture | undefined;
       const src = origTex?.source;
@@ -9256,10 +9274,10 @@ function buildSynthesizedTalent(entry: ManifestModelEntry, idx: number): TalentP
   };
 }
 
-async function syncModelsFromManifest(): Promise<void> {
+async function syncModelsFromManifest(preloadedCatalog?: PakCatalog | null): Promise<void> {
   try {
     let entries: ManifestModelEntry[] = [];
-    const catalog = await fetchPakCatalog('/paks/catalog.pak');
+    const catalog = preloadedCatalog !== undefined ? preloadedCatalog : await fetchPakCatalog('/paks/catalog.pak');
     if (catalog && catalog.models.length > 0) {
       entries = catalog.models;
       catalogAgencyArtUrls = Array.isArray(catalog.agencyArt) ? catalog.agencyArt : [];
@@ -9550,10 +9568,11 @@ async function bootLive2D(): Promise<void> {
     document.fonts.load('700 64px "Zen Kaku Gothic New"').catch(() => undefined)
   ]);
 
-  // Fetch site-data.json first, then packed catalog + optional schedule in parallel
-  await loadRuntimeSiteData();
+  // Parallelize site-data.json + catalog.pak + Pixi WebGL init + Cubism import so ZERO sequential network waterfall!
+  const catalogPromise = fetchPakCatalog('/paks/catalog.pak');
+  const [catalogResult] = await Promise.all([catalogPromise, loadRuntimeSiteData()]);
   await Promise.all([
-    syncModelsFromManifest(),
+    syncModelsFromManifest(catalogResult),
     loadedSchedule.length === 0
       ? fetch('/schedule.json')
           .then((res) => (res.ok ? res.json() : null))
@@ -9564,6 +9583,22 @@ async function bootLive2D(): Promise<void> {
       : Promise.resolve()
   ]);
   syncStageZeroAccent();
+
+  // Start downloading the first visible model .pak IMMEDIATELY in parallel with Pixi init & Cubism chunk import!
+  const firstTalentToPrefetch =
+    activeMode === 'duo'
+      ? getDuoPartners()[0] ?? activeTalent
+      : activeTalent;
+  if (firstTalentToPrefetch) {
+    const useCompact = isPortrait || isLowPowerDevice || isUltraLowEndMobile;
+    const rawCandidate =
+      (useCompact && firstTalentToPrefetch.mobilePakUrl) ||
+      firstTalentToPrefetch.pakUrl ||
+      (/\.pak($|\?)/i.test(firstTalentToPrefetch.modelUrl) ? firstTalentToPrefetch.modelUrl : '');
+    if (rawCandidate) {
+      prefetchPakBuffer(encodeAssetPath(rawCandidate));
+    }
+  }
 
   const [, cubismPkg] = await Promise.all([pixiInitPromise, cubismImportPromise]);
   cubismModuleRef = cubismPkg;
@@ -9670,11 +9705,21 @@ async function bootLive2D(): Promise<void> {
     fx.compile(uiScene, uiCam);
     fx.compile(fxScene, fxCam);
   }
+  bootConfigReady = true;
 
-  await modelMountPromise;
-  modelReady = true;
-  lastTime = performance.now();
-  if (isPortrait) renderMobileDeck();
+  // In Agency Hub (Stage 0 Overview), no Live2D model is shown yet, so play the Overview intro immediately
+  // while Talent #1 loads quietly in the background for Stage 1!
+  if (isHubView()) {
+    modelReady = true;
+    lastTime = performance.now();
+    if (isPortrait) renderMobileDeck();
+    void modelMountPromise;
+  } else {
+    await modelMountPromise;
+    modelReady = true;
+    lastTime = performance.now();
+    if (isPortrait) renderMobileDeck();
+  }
 
   // Defer off-stage desktop panels & PBR video box prewarming to idle frames (skip completely on phones so summon stays 60-120fps!)
   if (!isPortrait) {
@@ -10723,7 +10768,7 @@ function tick(now: number): void {
     ? easeOutCubic((introClock - 0.56) / 0.52)
     : easeOutCubic((introClock - (isDuoMode ? 2.75 : 2.55)) / 0.85);
 
-  if (s0MetaAppear > 0.25 && !dockShown) {
+  if (bootConfigReady && modelReady && s0MetaAppear > 0.25 && !dockShown) {
     dockShown = true;
     phaseToggleBtn?.classList.add('is-visible');
     topLeftDock.classList.add('is-visible');
@@ -11919,6 +11964,11 @@ function tick(now: number): void {
   if (!skipMobileBgThisFrame) {
     renderer.clear();
     renderer.render(wallScene, orthoCam);
+  }
+  // Never draw mode-specific UI, smoke, or overlays before /site-data.json resolves (eliminates Solo ghosting on Duo/Agency boot!)
+  if (!bootConfigReady) {
+    if (isPortrait && fxCanvas.style.display !== 'none') fxCanvas.style.display = 'none';
+    return;
   }
   if (!isPortrait && bgSmokeMat.uniforms.uVis.value > 0.004) {
     renderer.clearDepth();

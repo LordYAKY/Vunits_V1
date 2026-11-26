@@ -1686,6 +1686,18 @@ const server = http.createServer(async (req, res) => {
       atomicWriteJson(path.join(exportPublic, 'site-data.json'), lockedData);
 
       if (wantEditor) {
+        // Bake the locked tier & phase directly into exported src/site.config.ts so zero Solo flash occurs before site-data.json arrives
+        const exportedCfgPath = path.join(exportDir, 'src', 'site.config.ts');
+        if (fs.existsSync(exportedCfgPath)) {
+          let cfgSrc = fs.readFileSync(exportedCfgPath, 'utf8');
+          cfgSrc = cfgSrc.replace(/(\bmode:\s*)'(?:solo|duo|agency)'/, `$1'${tier}'`);
+          cfgSrc = cfgSrc.replace(/(\bphase:\s*)'(?:live|predebut|auto)'/, `$1'${lockedData.phase || 'live'}'`);
+          if (hideDemoToggles !== false) {
+            cfgSrc = cfgSrc.replace(/(\bshowModePreviewToggle:\s*)(?:true|false)/, '$1false');
+            cfgSrc = cfgSrc.replace(/(\bshowPhasePreviewToggle:\s*)(?:true|false)/, '$1false');
+          }
+          fs.writeFileSync(exportedCfgPath, cfgSrc, 'utf8');
+        }
         // Lock client package scripts/studio-edition.json to its exported tier
         atomicWriteJson(path.join(exportDir, 'scripts', 'studio-edition.json'), {
           edition: 'client',

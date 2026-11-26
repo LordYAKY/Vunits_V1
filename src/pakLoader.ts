@@ -74,8 +74,25 @@ export interface MountedPakModel {
 }
 
 const activePaks = new Map<string, Map<string, ActivePakEntry>>();
+const prefetchedPakBuffers = new Map<string, Promise<ArrayBuffer>>();
 let nextScopeSeq = 0;
 let middlewareInstalled = false;
+
+export function prefetchPakBuffer(pakUrl: string): void {
+  if (!pakUrl || prefetchedPakBuffers.has(pakUrl)) return;
+  const p = fetch(pakUrl)
+    .then((res) => {
+      if (!res.ok) throw new Error(`Failed to fetch packed rig (${res.status})`);
+      return res.arrayBuffer();
+    })
+    .catch((err) => {
+      prefetchedPakBuffers.delete(pakUrl);
+      throw err;
+    });
+  // Prevent unhandled rejection warning if prefetch finishes before mountPakForSlot consumes it
+  p.catch(() => undefined);
+  prefetchedPakBuffers.set(pakUrl, p);
+}
 
 function rotl32(x: number, k: number): number {
   return ((x << k) | (x >>> (32 - k))) >>> 0;
@@ -216,11 +233,19 @@ export function registerLive2DPakMiddleware(cubismPkg: any): void {
 export async function mountPakForSlot(pakUrl: string, cubismPkg: any): Promise<MountedPakModel> {
   registerLive2DPakMiddleware(cubismPkg);
 
-  const res = await fetch(pakUrl);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch packed rig (${res.status})`);
+  let rawBuf: ArrayBuffer;
+  const prefetched = prefetchedPakBuffers.get(pakUrl);
+  if (prefetched) {
+    prefetchedPakBuffers.delete(pakUrl);
+    rawBuf = await prefetched;
+  } else {
+    const res = await fetch(pakUrl);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch packed rig (${res.status})`);
+    }
+    rawBuf = await res.arrayBuffer();
   }
-  const plain = await decodePakEnvelope(await res.arrayBuffer());
+  const plain = await decodePakEnvelope(rawBuf);
   if (plain.byteLength < 8) {
     throw new Error('Corrupt rig archive');
   }
