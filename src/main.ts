@@ -10834,7 +10834,7 @@ function tick(now: number): void {
       agencyInStage0
     : 0;
   const agencySlamTime = 0.04 + 1.28 * agencyDropFrac;
-  const agencyBlastProgress = Math.min(1.0, Math.max(0.0, (introClock - (agencySlamTime - 0.015)) / 1.65));
+  const agencyBlastProgress = Math.min(1.0, Math.max(0.0, (introClock - agencySlamTime) / 1.65));
   const agencyImpactHit =
     isHubView() && agencyBlastProgress > 0.001 && agencyBlastProgress < 0.999
       ? (1.0 - agencyBlastProgress) * agencyInStage0
@@ -11468,7 +11468,11 @@ function tick(now: number): void {
   wallMat.uniforms.uStageVel.value = isPortrait ? 0 : stageVel;
   wallMat.uniforms.uAirPressure.value = isPortrait ? 0 : airPressure;
   wallMat.uniforms.uTransPulse.value = isPortrait ? 1.0 : transPulse;
-  const portalPivotY = lerp(0.0, 0.28, smoothstepJS(0.56, 0.82, agencyIntroPhase));
+  // Pin the Agency slam impact light streak directly to the wordmark's exact landing seat (never starts at screen center!)
+  const halfHWall = Math.tan(THREE.MathUtils.degToRad(BASE_FOV * 0.5)) * uiCam.position.z;
+  const hubFullHWall = Math.min(halfHWall * 1.54, (halfHWall * uiCam.aspect * 1.72) / (1680 / 1140));
+  const landingYWall = hubOverviewMesh.position.y + hubFullHWall * (0.5 - 190 / 1140);
+  const portalPivotY = THREE.MathUtils.clamp(((landingYWall - uiCam.position.y) / Math.max(0.001, halfHWall)) * 0.5, -0.45, 0.45);
   wallMat.uniforms.uPortalWarp.value = agencyPortalWarp;
   wallMat.uniforms.uPortalHit.value = agencyImpactHit;
   (wallMat.uniforms.uPortalPivot.value as THREE.Vector2).set(0.0, portalPivotY);
