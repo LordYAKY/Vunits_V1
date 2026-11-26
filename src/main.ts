@@ -13,6 +13,7 @@ import {
   Ticker
 } from 'pixi.js';
 import { fetchPakCatalog, MountedPakModel, mountPakForSlot, registerLive2DPakMiddleware } from './pakLoader';
+import { attachFastCubismRenderer, FastCubismController } from './fastCubismRenderer';
 import {
   encodeAssetPath,
   ExpressionCategory,
@@ -3567,11 +3568,12 @@ function computeViewportScales() {
   const ultraLowEnd = hwCores <= 4 || devMem <= 4;
   // Soft atmospheric backgrounds cap cleanly (0.72 desktop / 0.55 phone = ~2x-4x fewer pixels shaded, visually identical soft silk!)
   const bgScale = Math.min(rawDpr, portrait ? 0.55 : compact ? 0.68 : 0.72, (portrait ? 580 : compact ? 860 : 1180) / w);
-  // Crisp Retina Live2D resolution calibrated with hardware mipmaps + full 2048px textures (scales cleanly for heavy rigs on mobile!)
+  // Crisp Retina Live2D resolution: with our batched highp WebGL renderer + frustum culling, modern phones
+  // (e.g. Snapdragon 865 / Adreno 650 / Apple Silicon) run full 2.0x Retina smoothly without downgrading quality!
   const l2dScale = Math.min(
     rawDpr,
-    portrait ? (ultraLowEnd ? 1.45 : 1.70) : compact ? 1.15 : 1.25,
-    (portrait ? (ultraLowEnd ? 780 : 940) : compact ? 1440 : 1920) / w
+    portrait ? (ultraLowEnd ? 1.50 : 2.0) : compact ? 1.15 : 1.25,
+    (portrait ? (ultraLowEnd ? 820 : 1080) : compact ? 1440 : 1920) / w
   );
   // Full native-crisp UI typography resolution (zero downscaling blur on 1440p/4K/HiDPI displays, while antialias:false saves 4x MSAA fillrate!)
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
@@ -8351,6 +8353,7 @@ function unloadCloseupModel(_destroyTarget = false): void {
 
 const mobileCappedTexCache = new Map<string, Texture>();
 const slotHeavyRigMap = new WeakMap<ModelSlot, boolean>();
+const slotFastRendererMap = new WeakMap<ModelSlot, FastCubismController>();
 
 function isActiveMobileHeavyRig(): boolean {
   if (!isPortrait) return false;
@@ -8363,18 +8366,14 @@ function syncActiveLive2dResolution(): void {
   if (!pixiApp?.renderer) return;
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
-  const rawDpr = window.devicePixelRatio || 1;
   const base = computeViewportScales().l2dScale;
   let target = base;
-  if (isPortrait) {
-    if (isActiveMobileHeavyRig()) {
-      target = Math.min(target, rawDpr, 1.30, 700 / w);
-    }
-    if (mobilePerfTier >= 1) {
-      target = Math.min(target, Math.max(1.0, base * 0.72), 620 / w);
-    }
+  // Never pre-downgrade flagship phones on heavy rigs (batched highp renderer + frustum culling handles full Retina!);
+  // only step down gently if the live FPS governor observes sustained lag (<34 FPS) on a weaker GPU.
+  if (isPortrait && mobilePerfTier >= 1) {
+    target = Math.min(target, Math.max(1.25, base * 0.78), 860 / w);
   }
-  target = Math.max(0.95, Number(target.toFixed(2)));
+  target = Math.max(1.0, Number(target.toFixed(2)));
   if (Math.abs((pixiApp.renderer.resolution || dpr) - target) > 0.04) {
     dpr = target;
     pixiApp.renderer.resize(w, h, target);
@@ -8382,6 +8381,15 @@ function syncActiveLive2dResolution(): void {
 }
 
 function destroyModelSlot(slot: ModelSlot): void {
+  const fastCtrl = slotFastRendererMap.get(slot);
+  if (fastCtrl) {
+    try {
+      fastCtrl.dispose();
+    } catch {
+      // Ignore WebGL cleanup edge cases
+    }
+    slotFastRendererMap.delete(slot);
+  }
   if (slot.model) {
     try {
       mainLayer?.removeChild(slot.model);
@@ -8499,6 +8507,7 @@ function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boole
     updatedInRaw = true;
     applyOverrides();
     origRawUpdate();
+    slotFastRendererMap.get(slot)?.markPoseDirty();
   };
 
   if (internal && typeof internal.update === 'function') {
@@ -8510,6 +8519,7 @@ function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boole
       if (!updatedInRaw) {
         applyOverrides();
         origRawUpdate();
+        slotFastRendererMap.get(slot)?.markPoseDirty();
       }
     };
   }
@@ -8518,10 +8528,12 @@ function attachCubismHooks(targetModel: any, slot: ModelSlot, isMainModel: boole
     slot.applyOverridesNow = () => {
       applyOverrides();
       origRawUpdate();
+      slotFastRendererMap.get(slot)?.markPoseDirty();
     };
   }
   applyOverrides();
   origRawUpdate();
+  slotFastRendererMap.get(slot)?.markPoseDirty();
 }
 
 async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: number): Promise<void> {
@@ -8663,7 +8675,8 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
     if (typeof model.internalModel.renderer.setClippingMaskBufferSize === 'function') {
       try {
         const ultraLowEnd = hwCores <= 4 || devMem <= 4;
-        const maskSize = lockMobileTex ? (isHeavyRig || ultraLowEnd ? 512 : 768) : 1024;
+        // With cached model-space clipping masks + off-screen mask culling, modern phones easily handle razor-sharp 1024px masks!
+        const maskSize = lockMobileTex && ultraLowEnd ? 768 : 1024;
         model.internalModel.renderer.setClippingMaskBufferSize(maskSize);
       } catch {
         // Ignore if model uses no clipping masks
@@ -8677,6 +8690,10 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
       }
     }
   }
+
+  // Install zero-loss batched highp WebGL renderer (fixes Adreno FP16 UV blur, 1400x bufferData stalls, & adds frustum culling!)
+  const fastCtrl = attachFastCubismRenderer(model);
+  slotFastRendererMap.set(slot, fastCtrl);
 
   // Enable true hardware WebGL mipmaps + trilinear filtering + 4x anisotropy on EVERY Live2D texture (fixes blurry/shimmering phone lineart!)
   if (Array.isArray(model.textures)) {
@@ -10786,20 +10803,21 @@ function tick(now: number): void {
     }
   } else if (isPortrait && modelReady) {
     mobileFrameIdx++;
-    if (dt > 0.025) {
+    // Only engage progressive fallback if a weaker GPU genuinely stays under ~34 FPS (>29ms/frame)
+    if (dt > 0.029) {
       mobileFpsLowAccum += dt;
-      if (mobilePerfTier === 0 && mobileFpsLowAccum > 0.40) {
+      if (mobilePerfTier === 0 && mobileFpsLowAccum > 0.65) {
         mobilePerfTier = 1;
         mobileFpsLowAccum = 0;
-        bgDpr = Math.min(bgDpr, 0.42);
+        bgDpr = Math.min(bgDpr, 0.45);
         renderer.setPixelRatio(bgDpr);
         syncActiveLive2dResolution();
-      } else if (mobilePerfTier === 1 && mobileFpsLowAccum > 0.55) {
+      } else if (mobilePerfTier === 1 && mobileFpsLowAccum > 0.85) {
         mobilePerfTier = 2;
         mobileFpsLowAccum = 0;
       }
     } else {
-      mobileFpsLowAccum = Math.max(0, mobileFpsLowAccum - dt * 0.4);
+      mobileFpsLowAccum = Math.max(0, mobileFpsLowAccum - dt * 0.5);
     }
   }
 
@@ -11861,13 +11879,11 @@ function tick(now: number): void {
     }
   }
 
-  // On portrait phones with heavy rigs (or Stage 1 expression zoom), throttle the subtle Three.js backdrop wall to 30Hz
-  // so the mobile GPU gives maximum fillrate budget to the Live2D character!
-  const mobileHeavyActive = isActiveMobileHeavyRig();
+  // On portrait phones, throttle the subtle background wall shader to 30Hz only during Stage 1 zoom or fallback tiers
   const skipMobileBgThisFrame =
     isPortrait &&
     modelReady &&
-    (mobilePerfTier >= 1 || mobileHeavyActive || (!isHubView() && targetStage === 1)) &&
+    (mobilePerfTier >= 1 || (!isHubView() && targetStage === 1)) &&
     (mobileFrameIdx & 1) === 1;
   if (!skipMobileBgThisFrame) {
     renderer.clear();
@@ -11891,14 +11907,20 @@ function tick(now: number): void {
   }
 
   if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
-    // Lock-step Cubism physics & expressions synchronously inside tick() right before pixiApp.render().
-    // For ultra-heavy 10MB+ rigs on phones (or when mobile GPU dips), run WASM mesh deformation at 30Hz (accumulating full dtMs
-    // so physics & expressions stay 100% real-time speed) while pixiApp.render() keeps camera zoom & pan at smooth 60fps!
+    // Lock-step Cubism physics & expressions synchronously at full VSync framerate;
+    // on ultra-heavy rigs on 120Hz phones, cap Cubism WASM deformation at 60Hz (every ~15ms) while
+    // pixiApp.render() + batched WebGL renderer still glides camera zooms at native 60-120Hz!
     const dtMs = dt * 1000;
-    const throttleCubismUpdate =
-      isPortrait && (mobilePerfTier >= 2 || (mobileHeavyActive && (!isHubView() && targetStage === 1)));
+    const mobileHeavyActive = isActiveMobileHeavyRig();
     mobileCubismDtAccumMs += dtMs;
-    const runCubismUpdateNow = !throttleCubismUpdate || (mobileFrameIdx & 1) === 0;
+    const minCubismIntervalMs = isPortrait
+      ? mobilePerfTier >= 2
+        ? 31.0
+        : mobileHeavyActive
+        ? 15.5
+        : 0
+      : 0;
+    const runCubismUpdateNow = minCubismIntervalMs <= 0 || mobileCubismDtAccumMs >= minCubismIntervalMs;
     if (runCubismUpdateNow) {
       const stepMs = Math.min(80, mobileCubismDtAccumMs);
       mobileCubismDtAccumMs = 0;
