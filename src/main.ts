@@ -2629,9 +2629,14 @@ void main() {
   }
 
   float isActiveBtn = 0.0;
+  vec4 activeBox = vec4(0.0, 0.0, 1.0, 1.0);
   for (int i = 0; i < 12; i++) {
     if (uActiveBoxes[i].z > uActiveBoxes[i].x) {
-      isActiveBtn = max(isActiveBtn, inRect(sampleUv, uActiveBoxes[i]));
+      float hitAct = inRect(sampleUv, uActiveBoxes[i]);
+      if (hitAct > 0.5) {
+        isActiveBtn = 1.0;
+        activeBox = uActiveBoxes[i];
+      }
     }
   }
 
@@ -2683,9 +2688,17 @@ void main() {
   }
 
   if (isActiveBtn > 0.5) {
-    // Clean, subtle in-glyph sheen only (zero ghosted box/halo bleeding outside the letters!)
-    float sheen = 0.5 + 0.5 * sin(uTime * 2.2 + sampleUv.x * 6.0);
-    textCol = mix(textCol, mix(textCol, vec3(1.0, 0.96, 0.92), 0.28), 0.35 + 0.20 * sheen);
+    // Ultra-lightweight anodized metallic-silk gradient + clean diagonal specular sweep (0 extra texture taps)
+    vec2 loc = clamp((sampleUv - activeBox.xy) / max(activeBox.zw - activeBox.xy, vec2(0.0001)), 0.0, 1.0);
+    vec3 foilLow = mix(uAccentB, uAccentA, 0.45) * 1.12;
+    vec3 foilMid = mix(uAccentA, vec3(1.0, 0.96, 0.90), 0.32) * 1.18;
+    vec3 foilTop = vec3(1.0, 0.98, 0.94);
+    vec3 foilGrad = mix(foilLow, foilMid, smoothstep(0.08, 0.62, loc.y));
+    foilGrad = mix(foilGrad, foilTop, smoothstep(0.58, 0.96, loc.y) * 0.68);
+    float sweep = fract(uTime * 0.24 + activeBox.y * 1.9 + activeBox.x * 0.7) * 2.8 - 0.6;
+    float diag = loc.x * 0.78 + (1.0 - loc.y) * 0.22;
+    float glint = exp(-pow((diag - sweep) * 7.2, 2.0)) * 0.48;
+    textCol = foilGrad + vec3(1.0, 0.98, 0.95) * glint;
   }
 
   textCol = mix(textCol, mix(uAccentA, vec3(1.0, 0.97, 0.92), 0.35) * 1.18, inHover * 0.72);
@@ -5283,46 +5296,22 @@ const s1PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
         const x = 64 + col * colW;
         const y = cursorY + row * rowStep;
         const act = formSlot.activeExpSet.has(item.id);
-        const textX = x + 22;
-
-        // Clean tactile ON/OFF toggle indicator (replaces the old blurry shader halo behind active buttons!)
-        ctx.save();
-        if (act) {
-          ctx.fillStyle = '#c43a3e';
-          const barH = Math.round(fontSize * 0.62);
-          const barY = y + Math.round(fontSize * 0.16);
-          ctx.beginPath();
-          ctx.roundRect(x, barY, 6, barH, 3);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = 'rgba(242, 240, 236, 0.24)';
-          ctx.beginPath();
-          ctx.arc(x + 4, y + fontSize * 0.48, 3.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
 
         ctx.font = `800 ${fontSize}px "Barlow Condensed", sans-serif`;
-        ctx.fillStyle = act ? '#e05358' : 'rgba(242, 240, 236, 0.86)';
-        ctx.fillText(item.label, textX, y);
+        ctx.fillStyle = act ? '#fff8f0' : 'rgba(242, 240, 236, 0.66)';
+        ctx.fillText(item.label, x, y);
 
         const tw = ctx.measureText(item.label).width;
-        if (act) {
-          ctx.save();
-          ctx.fillStyle = 'rgba(224, 83, 88, 0.82)';
-          ctx.fillRect(textX, y + fontSize + 2, tw, 3);
-          ctx.restore();
-        }
-        const bw = Math.min(colW - 14, Math.max(portrait ? 220 : 140, tw + 64));
+        const bw = Math.min(colW - 14, Math.max(portrait ? 220 : 120, tw + 48));
         const bh = portrait ? rowStep - 4 : rowStep - 8;
-        addHit(1, item.id, 'exp', w, h, x - 12, y - 8, bw, bh);
+        addHit(1, item.id, 'exp', w, h, x - 14, y - 8, bw, bh);
 
-        const uvCx = (textX + tw * 0.45) / w;
+        const uvCx = (x + tw * 0.45) / w;
         const uvCy = 1.0 - (y + fontSize * 0.48) / h;
         expButtonUvMap.set(item.id, [uvCx, uvCy]);
 
         if (act && actBoxIdx < 12) {
-          formActiveBoxes[actBoxIdx++].copy(toUvRect(w, h, x - 10, y - 6, tw + 38, fontSize + 14));
+          formActiveBoxes[actBoxIdx++].copy(toUvRect(w, h, x - 6, y - 2, tw + 12, fontSize + 4));
         }
       });
 
