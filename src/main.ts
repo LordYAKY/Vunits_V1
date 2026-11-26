@@ -2352,7 +2352,7 @@ void main() {
     smoothstep(0.0, 0.03, sampleUv.x) * (1.0 - smoothstep(0.97, 1.0, sampleUv.x)) *
     smoothstep(0.0, 0.03, sampleUv.y) * (1.0 - smoothstep(0.97, 1.0, sampleUv.y));
 
-  vec4 tex = texture(uTex, sampleUv, -0.10);
+  vec4 tex = texture(uTex, sampleUv, 0.0);
   float a = tex.a * edgePad;
 
   vec2 nStep = vec2(0.008, 0.0065);
@@ -2485,30 +2485,16 @@ void main() {
   }
 
   vec4 tex = texture(uTex, vUv, 0.0);
+  vec3 straightRgb = tex.a > 0.004 ? min(tex.rgb / tex.a, vec3(1.0)) : vec3(0.0);
 
-  vec2 r1 = vec2(0.0030, 0.015);
-  float aura = 0.0;
-  float aUp = texture(uTex, clamp(vUv + vec2(0.0, 0.011), 0.0, 1.0), 0.0).a;
-  if (tex.a < 0.94) {
-    for (int i = 0; i < 8; i++) {
-      float ang = float(i) * 0.78539816;
-      aura += textureLod(uTex, clamp(vUv + vec2(cos(ang), sin(ang)) * r1, 0.0, 1.0), 0.0).a * 0.125;
-    }
-  }
+  float totalAlpha = clamp(tex.a, 0.0, 1.0);
+  if (totalAlpha < 0.004) discard;
 
   float silkBreath = fbm3(vec2(vUv.x * 4.5 - uTime * 0.18, vUv.y * 2.2 - uTime * 0.22));
-  float tightHalo = clamp(aura * (0.30 + 0.45 * silkBreath), 0.0, 1.0) * (1.0 - tex.a);
-  float totalAlpha = clamp(max(tex.a, tightHalo * 0.42), 0.0, 1.0);
-  if (totalAlpha < 0.012) discard;
+  vec3 baseLacquer = mix(straightRgb * 0.90, mix(straightRgb, vec3(1.0, 0.96, 0.88), 0.24), smoothstep(0.18, 0.86, vUv.y));
+  baseLacquer += mix(uAccentA, vec3(1.0, 0.97, 0.90), 0.35) * (silkBreath * 0.10 + uAudioLevel * 0.12);
 
-  float topRim = clamp((tex.a - aUp) * 1.4, 0.0, 1.0);
-  vec3 baseLacquer = mix(tex.rgb * 0.84, mix(tex.rgb, vec3(1.0, 0.96, 0.88), 0.28), smoothstep(0.18, 0.86, vUv.y));
-  baseLacquer += mix(uAccentA, vec3(1.0, 0.97, 0.90), 0.35) * (topRim * 0.34 + silkBreath * 0.10 + uAudioLevel * 0.12);
-
-  vec3 haloCol = mix(uAccentA, uAccentB, silkBreath * 0.42) * 0.85;
-  vec3 finalCol = mix(haloCol, baseLacquer, smoothstep(0.05, 0.40, tex.a));
-
-  fragColor = vec4(finalCol, totalAlpha * revealMask * smoothstep(0.0, 0.14, uVis));
+  fragColor = vec4(baseLacquer, totalAlpha * revealMask * smoothstep(0.0, 0.14, uVis));
 }
 `;
 
@@ -2590,8 +2576,8 @@ void main() {
   }
 
   float chromaSplit = uAirPressure * 0.0028;
-  // Crisp LOD bias (-0.50) keeps small body copy razor-sharp on mipmapped UI canvases without stair-stepping
-  vec4 tex = texture(uTex, sampleUv, -0.50);
+  // Clean hardware trilinear mipmapping (0.0 bias) + premultiplied alpha un-premultiplication = butter-smooth AA text edges with zero dark fringing!
+  vec4 tex = texture(uTex, sampleUv, 0.0);
   if (chromaSplit > 0.0005) {
     vec4 texUp = textureLod(uTex, clamp(sampleUv + vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
     vec4 texDn = textureLod(uTex, clamp(sampleUv - vec2(chromaSplit, chromaSplit * 0.8), 0.0, 1.0), 0.0);
@@ -2599,6 +2585,10 @@ void main() {
     tex.b = max(tex.b, texDn.b);
     tex.a = max(tex.a, max(texUp.a, texDn.a) * 0.45);
   }
+
+  float totalAlpha = clamp(tex.a, 0.0, 1.0);
+  if (totalAlpha < 0.004) discard;
+  vec3 straightRgb = min(tex.rgb / max(tex.a, 0.004), vec3(1.0));
 
   float isFeatured = 0.0;
   for (int i = 0; i < 4; i++) {
@@ -2620,29 +2610,6 @@ void main() {
       isActiveBtn = max(isActiveBtn, inRect(sampleUv, uActiveBoxes[i]));
     }
   }
-
-  float specialAura = 0.0;
-  float spiritDrift = 0.5;
-  if (isFeatured > 0.5 || isActiveBtn > 0.5) {
-    spiritDrift = fbm3(sampleUv * vec2(10.0, 14.0) + vec2(0.0, -uTime * 0.55));
-    float r1 = isActiveBtn > 0.5 ? 0.0018 : 0.0014;
-    float r2 = isActiveBtn > 0.5 ? 0.0033 : 0.0025;
-    float innerSum =
-      textureLod(uTex, clamp(sampleUv + vec2(r1, 0.0), 0.0, 1.0), 0.0).a +
-      textureLod(uTex, clamp(sampleUv - vec2(r1, 0.0), 0.0, 1.0), 0.0).a +
-      textureLod(uTex, clamp(sampleUv + vec2(0.0, r1), 0.0, 1.0), 0.0).a +
-      textureLod(uTex, clamp(sampleUv - vec2(0.0, r1), 0.0, 1.0), 0.0).a;
-    float outerSum =
-      textureLod(uTex, clamp(sampleUv + vec2(r2, r2), 0.0, 1.0), 0.0).a +
-      textureLod(uTex, clamp(sampleUv + vec2(-r2, r2), 0.0, 1.0), 0.0).a +
-      textureLod(uTex, clamp(sampleUv + vec2(r2, -r2), 0.0, 1.0), 0.0).a +
-      textureLod(uTex, clamp(sampleUv + vec2(-r2, -r2), 0.0, 1.0), 0.0).a;
-    float softHalo = innerSum * 0.14 + outerSum * 0.075;
-    specialAura = clamp(softHalo * (1.0 - tex.a) * (isActiveBtn > 0.5 ? (0.65 + 0.35 * spiritDrift) : 0.46), 0.0, 1.0);
-  }
-
-  float totalAlpha = clamp(max(tex.a, specialAura), 0.0, 1.0);
-  if (totalAlpha < 0.012) discard;
 
   float enterGlint = 0.0;
   float softRevealAlpha = 1.0;
@@ -2669,42 +2636,38 @@ void main() {
 
   float inHover = inRect(sampleUv, uHoverBox);
 
-  float rawLuma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+  float rawLuma = dot(straightRgb, vec3(0.299, 0.587, 0.114));
   float isWhiteGlyph = smoothstep(0.74, 0.94, rawLuma);
   vec3 ivorySculpt = mix(vec3(0.86, 0.83, 0.80), vec3(0.97, 0.94, 0.89), smoothstep(0.12, 0.88, vUv.y));
-  vec3 sculptedBase = mix(tex.rgb, ivorySculpt, isWhiteGlyph * 0.62);
+  vec3 sculptedBase = mix(straightRgb, ivorySculpt, isWhiteGlyph * 0.62);
 
   vec3 stageGlow = mix(uAccentA, uAccentB, 0.35 + 0.30 * sin(sp.x * 3.5 + uTime * 0.40));
   float silkFlow = fbm3(sp * vec2(5.5, 7.0) + vec2(0.0, -uTime * 0.18));
 
   vec3 textCol = sculptedBase;
-  textCol += stageGlow * (causticNet * (0.14 + uAudioLevel * 0.22) + silkFlow * 0.07 + charWarmth * 0.08);
+  textCol += stageGlow * (causticNet * (0.12 + uAudioLevel * 0.20) + silkFlow * 0.06 + charWarmth * 0.07);
 
   if (isFeatured > 0.5) {
     float talismanFlow = fbm3(sampleUv * vec2(9.0, 14.0) + vec2(0.0, -uTime * 0.65));
-    vec3 ofudaCol = mix(uAccentA * 1.08, mix(vec3(1.0, 0.96, 0.86), uAccentB, 0.30) * 1.22, talismanFlow);
-    textCol = mix(textCol, ofudaCol, 0.52);
+    vec3 ofudaCol = mix(uAccentA * 1.06, mix(vec3(1.0, 0.96, 0.86), uAccentB, 0.28) * 1.18, talismanFlow);
+    textCol = mix(textCol, ofudaCol, 0.45);
   }
 
   if (isSealed > 0.5) {
     float sealWave = 0.5 + 0.5 * sin(sampleUv.x * 32.0 - uTime * 1.5);
-    textCol = mix(textCol, mix(uAccentB, vec3(0.557, 0.518, 0.722), sealWave) * 0.90, 0.48);
+    textCol = mix(textCol, mix(uAccentB, vec3(0.557, 0.518, 0.722), sealWave) * 0.90, 0.44);
   }
 
   if (isActiveBtn > 0.5) {
-    float breath = 0.72 + 0.28 * sin(uTime * 2.4 + sampleUv.y * 4.0);
-    vec3 auraTint = mix(uAccentA * 1.18, vec3(1.0, 0.96, 0.88), 0.32 * spiritDrift);
-    textCol = mix(textCol, auraTint, 0.62 * breath);
+    // Clean, subtle in-glyph sheen only (zero ghosted box/halo bleeding outside the letters!)
+    float sheen = 0.5 + 0.5 * sin(uTime * 2.2 + sampleUv.x * 6.0);
+    textCol = mix(textCol, mix(textCol, vec3(1.0, 0.96, 0.92), 0.28), 0.35 + 0.20 * sheen);
   }
 
-  textCol = mix(textCol, mix(uAccentA, vec3(1.0, 0.96, 0.88), 0.25) * 1.24, inHover * 0.80);
-  textCol += mix(uAccentA, uAccentB, 0.5) * enterGlint * 1.10;
+  textCol = mix(textCol, mix(uAccentA, vec3(1.0, 0.97, 0.92), 0.35) * 1.18, inHover * 0.72);
+  textCol += mix(uAccentA, uAccentB, 0.5) * enterGlint * 1.05;
 
-  vec3 auraColor = isActiveBtn > 0.5
-    ? mix(uAccentA, uAccentB, 0.28 + 0.25 * spiritDrift) * 1.05
-    : mix(uAccentA, uAccentB, 0.32) * 1.05;
-  vec3 finalCol = mix(auraColor, textCol, smoothstep(0.0, 0.85, tex.a));
-  fragColor = vec4(finalCol, totalAlpha * contentFade * softRevealAlpha * smoothstep(0.0, 0.14, uVis));
+  fragColor = vec4(textCol, totalAlpha * contentFade * softRevealAlpha * smoothstep(0.0, 0.14, uVis));
 }
 `;
 
@@ -3623,7 +3586,7 @@ function ensureFxRenderer(): THREE.WebGLRenderer {
   fxRenderer = new THREE.WebGLRenderer({
     canvas: fxCanvas,
     alpha: true,
-    antialias: false,
+    antialias: true,
     powerPreference: 'high-performance'
   });
   fxRenderer.setPixelRatio(uiDpr);
@@ -3650,9 +3613,9 @@ function createCrispTex(
   forWall = false,
   trackPrewarm = true
 ) {
-  // Adaptive supersampling keeps desktop typography razor sharp while cutting mobile canvas RAM/draw cost in half
+  // 2x desktop supersampling + premultiplied mipmaps = print-smooth anti-aliased typography at 1080p/1440p/4K with zero dark edge halos
   const maxDim = Math.max(w, h);
-  const targetSs = isLowPowerDevice ? 1.15 : 1.65;
+  const targetSs = isLowPowerDevice ? 1.15 : 2.0;
   const maxTex = isLowPowerDevice ? 1600 : 3200;
   const ss = forWall ? 1.0 : Math.min(targetSs, maxTex / Math.max(1, maxDim));
   const c = document.createElement('canvas');
@@ -3660,6 +3623,7 @@ function createCrispTex(
   c.height = Math.round(h * ss);
   const ctx = c.getContext('2d')!;
   const tex = new THREE.CanvasTexture(c);
+  tex.premultiplyAlpha = true;
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -5295,22 +5259,46 @@ const s1PanelLayer = createCrispTex(1280, 1280, (ctx, w, h) => {
         const x = 64 + col * colW;
         const y = cursorY + row * rowStep;
         const act = formSlot.activeExpSet.has(item.id);
+        const textX = x + 22;
+
+        // Clean tactile ON/OFF toggle indicator (replaces the old blurry shader halo behind active buttons!)
+        ctx.save();
+        if (act) {
+          ctx.fillStyle = '#c43a3e';
+          const barH = Math.round(fontSize * 0.62);
+          const barY = y + Math.round(fontSize * 0.16);
+          ctx.beginPath();
+          ctx.roundRect(x, barY, 6, barH, 3);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(242, 240, 236, 0.24)';
+          ctx.beginPath();
+          ctx.arc(x + 4, y + fontSize * 0.48, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
 
         ctx.font = `800 ${fontSize}px "Barlow Condensed", sans-serif`;
-        ctx.fillStyle = act ? '#c43a3e' : 'rgba(242, 240, 236, 0.86)';
-        ctx.fillText(item.label, x, y);
+        ctx.fillStyle = act ? '#e05358' : 'rgba(242, 240, 236, 0.86)';
+        ctx.fillText(item.label, textX, y);
 
         const tw = ctx.measureText(item.label).width;
-        const bw = Math.min(colW - 14, Math.max(portrait ? 220 : 120, tw + 48));
+        if (act) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(224, 83, 88, 0.82)';
+          ctx.fillRect(textX, y + fontSize + 2, tw, 3);
+          ctx.restore();
+        }
+        const bw = Math.min(colW - 14, Math.max(portrait ? 220 : 140, tw + 64));
         const bh = portrait ? rowStep - 4 : rowStep - 8;
-        addHit(1, item.id, 'exp', w, h, x - 14, y - 8, bw, bh);
+        addHit(1, item.id, 'exp', w, h, x - 12, y - 8, bw, bh);
 
-        const uvCx = (x + tw * 0.45) / w;
+        const uvCx = (textX + tw * 0.45) / w;
         const uvCy = 1.0 - (y + fontSize * 0.48) / h;
         expButtonUvMap.set(item.id, [uvCx, uvCy]);
 
         if (act && actBoxIdx < 12) {
-          formActiveBoxes[actBoxIdx++].copy(toUvRect(w, h, x - 16, y - 8, bw + 10, bh + 4));
+          formActiveBoxes[actBoxIdx++].copy(toUvRect(w, h, x - 10, y - 6, tw + 38, fontSize + 14));
         }
       });
 
@@ -7438,10 +7426,25 @@ function renderMobileDeck(): void {
           </div>`
         )
         .join('');
+      const normKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, '');
+      const identitySpecLabels = new Set((sourceSpecs ?? []).map((sp) => normKey(sp.label)));
+      const identityHasDesign = (sourceSpecs ?? []).some((sp) => /DESIGN|ILLUST|ART|MAMA/i.test(sp.label));
+      const identityHasRig = (sourceSpecs ?? []).some((sp) => /RIG|LIVE2D|PAPA/i.test(sp.label));
+      const uniqueExtraCredits =
+        !isDuoShared && Array.isArray(curP.credits)
+          ? curP.credits.filter((cr) => {
+              const role = String(cr.role || '').trim();
+              if (!role) return false;
+              if (identitySpecLabels.has(normKey(role))) return false;
+              if (identityHasDesign && /DESIGN|ILLUST|ART|MAMA/i.test(role)) return false;
+              if (identityHasRig && /RIG|LIVE2D|PAPA/i.test(role)) return false;
+              return true;
+            })
+          : [];
       const creditsHtml =
-        !isDuoShared && Array.isArray(curP.credits) && curP.credits.length > 0
-          ? `<div class="m-section-head"><span>CREDITS</span></div>
-             <div class="m-spec-grid">${curP.credits
+        uniqueExtraCredits.length > 0
+          ? `<div class="m-section-head"><span>EXTRA CREDITS</span></div>
+             <div class="m-spec-grid">${uniqueExtraCredits
                .map(
                  (cr) => `
                  <div class="m-spec-cell">
