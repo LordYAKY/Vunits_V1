@@ -131,13 +131,24 @@ function findModelDirs(baseDir, maxDepth = 2, depth = 0, found = []) {
   const entries = fs.readdirSync(baseDir, { withFileTypes: true });
   const m3 = entries.find((e) => e.isFile() && /\.model3\.json$/i.test(e.name));
   if (m3 && depth > 0) {
-    found.push({ dir: baseDir, model3File: path.join(baseDir, m3.name) });
+    found.push({ dir: baseDir, model3File: path.join(baseDir, m3.name), depth });
     return found;
   }
   for (const e of entries) {
     if (!e.isDirectory()) continue;
     if (depth === 0 && SKIP_DIRS.has(e.name.toLowerCase())) continue;
     findModelDirs(path.join(baseDir, e.name), maxDepth, depth + 1, found);
+  }
+  if (depth === 0) {
+    // Deduplicate nested copies (e.g. legacy public/models/Zombie vs public/Zombie), preferring shallowest folder
+    found.sort((a, b) => a.depth - b.depth);
+    const seen = new Set();
+    return found.filter((item) => {
+      const key = `${path.basename(item.dir).toLowerCase()}|${path.basename(item.model3File).toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
   return found;
 }

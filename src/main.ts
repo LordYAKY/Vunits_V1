@@ -971,6 +971,10 @@ modalFxStyle.textContent = `
       max-height: min(53dvh, 440px);
       padding-top: 30px;
     }
+    #mobile-stage-deck.is-compact-deck:not(.is-hub-full) {
+      max-height: min(54dvh, 470px);
+      padding-top: 30px;
+    }
     /* Agency Hub stages without a Live2D model (Overview, Broadcast, Official) fill top cleanly while fading seamlessly into the silk shader */
     #mobile-stage-deck.is-hub-full {
       top: max(62px, calc(env(safe-area-inset-top) + 54px));
@@ -3568,12 +3572,16 @@ function computeViewportScales() {
   const ultraLowEnd = hwCores <= 4 || devMem <= 4;
   // Soft atmospheric backgrounds cap cleanly (0.72 desktop / 0.55 phone = ~2x-4x fewer pixels shaded, visually identical soft silk!)
   const bgScale = Math.min(rawDpr, portrait ? 0.55 : compact ? 0.68 : 0.72, (portrait ? 580 : compact ? 860 : 1180) / w);
-  // Crisp Retina Live2D resolution: with our batched highp WebGL renderer + frustum culling, modern phones
-  // (e.g. Snapdragon 865 / Adreno 650 / Apple Silicon) run full 2.0x Retina smoothly without downgrading quality!
+  // Crisp Retina Live2D resolution: respects Advanced Mobile Quality preset when set, otherwise full 2.0x Retina on modern phones
+  const mQual = SITE_CONFIG.mobile?.quality ?? 'auto';
+  const portraitCapDpr =
+    mQual === 'high' ? 2.0 : mQual === 'balanced' ? 1.45 : mQual === 'saver' ? 1.15 : ultraLowEnd ? 1.50 : 2.0;
+  const portraitCapW =
+    mQual === 'high' ? 1080 : mQual === 'balanced' ? 820 : mQual === 'saver' ? 640 : ultraLowEnd ? 820 : 1080;
   const l2dScale = Math.min(
     rawDpr,
-    portrait ? (ultraLowEnd ? 1.50 : 2.0) : compact ? 1.15 : 1.25,
-    (portrait ? (ultraLowEnd ? 820 : 1080) : compact ? 1440 : 1920) / w
+    portrait ? portraitCapDpr : compact ? 1.15 : 1.25,
+    (portrait ? portraitCapW : compact ? 1440 : 1920) / w
   );
   // Full native-crisp UI typography resolution (zero downscaling blur on 1440p/4K/HiDPI displays, while antialias:false saves 4x MSAA fillrate!)
   const uiScale = Math.min(rawDpr, portrait ? 1.0 : compact ? 1.4 : 1.75, (portrait ? 960 : compact ? 1800 : 2880) / w);
@@ -7144,6 +7152,7 @@ function renderMobileDeck(): void {
   const onTalentForm = !isHubView() && targetStage === 1 && activePhase === 'live';
   const onHubFullStage = isHubView() && targetStage !== 1;
   mobileStageDeck.classList.toggle('is-compact-form', onTalentForm);
+  mobileStageDeck.classList.toggle('is-compact-deck', SITE_CONFIG.mobile?.deckSize === 'compact');
   mobileStageDeck.classList.toggle('is-hub-full', onHubFullStage);
 
   const showTalentDrawer = isHubView() && targetStage === 1;
@@ -8675,8 +8684,18 @@ async function loadSlotModel(slot: ModelSlot, talent: TalentProfile, token: numb
     if (typeof model.internalModel.renderer.setClippingMaskBufferSize === 'function') {
       try {
         const ultraLowEnd = hwCores <= 4 || devMem <= 4;
-        // With cached model-space clipping masks + off-screen mask culling, modern phones easily handle razor-sharp 1024px masks!
-        const maskSize = lockMobileTex && ultraLowEnd ? 768 : 1024;
+        const mQual = SITE_CONFIG.mobile?.quality ?? 'auto';
+        const maskSize = !lockMobileTex
+          ? 1024
+          : mQual === 'saver'
+          ? 512
+          : mQual === 'balanced'
+          ? 768
+          : mQual === 'high'
+          ? 1024
+          : ultraLowEnd
+          ? 768
+          : 1024;
         model.internalModel.renderer.setClippingMaskBufferSize(maskSize);
       } catch {
         // Ignore if model uses no clipping masks
@@ -9144,7 +9163,7 @@ async function mountModelsForCurrentMode(): Promise<void> {
 
   if (activeMode === 'duo') {
     const [pA, pB] = getDuoPartners();
-    if (isPortrait) {
+    if (isPortrait && SITE_CONFIG.mobile?.duoFastLoad !== false) {
       // On phones/slow WiFi, load Partner 1 first for ~2x faster first paint, then stream Partner 2 quietly in background
       await loadSlotModel(primarySlot, pA, token);
       if (token !== loadSessionToken) return;
@@ -9346,6 +9365,9 @@ async function loadRuntimeSiteData(): Promise<void> {
     if (ext.debutTimestamp) SITE_CONFIG.debutTimestamp = ext.debutTimestamp;
     if (ext.materialTheme) SITE_CONFIG.materialTheme = ext.materialTheme;
     if (ext.customColors) SITE_CONFIG.customColors = { ...SITE_CONFIG.customColors, ...ext.customColors };
+    if (ext.mobile && typeof ext.mobile === 'object') {
+      SITE_CONFIG.mobile = { ...(SITE_CONFIG.mobile ?? {}), ...ext.mobile };
+    }
     if (ext.talent) {
       SITE_CONFIG.talent = {
         ...SITE_CONFIG.talent,
@@ -10925,10 +10947,12 @@ function tick(now: number): void {
         let agZoom: number;
         if (isPortrait) {
           const pAspect = W / Math.max(1, H);
+          const mScale = THREE.MathUtils.clamp(SITE_CONFIG.mobile?.modelScale ?? 1.0, 0.85, 1.25);
+          const mOffY = THREE.MathUtils.clamp(SITE_CONFIG.mobile?.modelOffsetY ?? 0, -0.12, 0.12);
           const aspectZoomComp = pAspect > 0.62 ? 1.24 : pAspect > 0.50 ? 1.32 : 1.42;
-          agZoom = aspectZoomComp * wideDamp;
+          agZoom = aspectZoomComp * wideDamp * mScale;
           agX = 0.50;
-          const baseTopFrac = pAspect > 0.50 ? 0.088 : 0.078;
+          const baseTopFrac = (pAspect > 0.50 ? 0.088 : 0.078) + mOffY;
           const summonLiftPx = (1.0 - easeOutCubic(Math.min(1, talentSummonClock / 0.42))) * 14;
           const agScalePx = primarySlot.baseScale * agZoom;
           agModelY = getSlotModelYForHead(primarySlot, H * baseTopFrac, agScalePx) + summonLiftPx;
@@ -11061,14 +11085,21 @@ function tick(now: number): void {
 
       if (isPortrait) {
         // Vertical / Phone framing with unified smooth camera spring (eliminates double-easing & curved zoom wobble!)
+        const allowMobileZoom = SITE_CONFIG.mobile?.expressionZoom !== false;
         const portraitOnFormExp =
-          !isHubView() && targetStage === 1 && activePhase === 'live' && activeStageSlot.activeExpSet.size > 0;
+          allowMobileZoom &&
+          !isHubView() &&
+          targetStage === 1 &&
+          activePhase === 'live' &&
+          activeStageSlot.activeExpSet.size > 0;
 
         const pAspect = W / Math.max(1, H);
+        const mScale = THREE.MathUtils.clamp(SITE_CONFIG.mobile?.modelScale ?? 1.0, 0.85, 1.25);
+        const mOffY = THREE.MathUtils.clamp(SITE_CONFIG.mobile?.modelOffsetY ?? 0, -0.12, 0.12);
         const aspectZoomComp = pAspect > 0.62 ? 1.24 : pAspect > 0.50 ? 1.32 : 1.42;
-        const basePZ = (activeMode === 'agency' && isHubView() ? 1.18 : aspectZoomComp) * wideDamp;
+        const basePZ = (activeMode === 'agency' && isHubView() ? 1.18 : aspectZoomComp) * wideDamp * mScale;
         const restScale = activeStageSlot.baseScale * basePZ;
-        const baseTopFrac = pAspect > 0.50 ? 0.072 : 0.062;
+        const baseTopFrac = (pAspect > 0.50 ? 0.072 : 0.062) + mOffY;
         const restX = getSlotModelX(activeStageSlot, W * 0.5, restScale);
         const restY = getSlotModelYForHead(activeStageSlot, H * baseTopFrac, restScale);
 

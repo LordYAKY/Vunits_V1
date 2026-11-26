@@ -145,6 +145,17 @@ export interface AgencyInquiry {
   url?: string;
 }
 
+export type MobileQualityPreset = 'auto' | 'high' | 'balanced' | 'saver';
+
+export interface MobileSettings {
+  quality?: MobileQualityPreset;
+  expressionZoom?: boolean;
+  modelScale?: number;
+  modelOffsetY?: number;
+  deckSize?: 'standard' | 'compact';
+  duoFastLoad?: boolean;
+}
+
 export interface SiteConfig {
   mode: SiteMode;
   showModePreviewToggle: boolean;
@@ -153,6 +164,7 @@ export interface SiteConfig {
   debutTimestamp: string;
   materialTheme: MaterialTheme;
   customColors?: CustomColorPalette;
+  mobile?: MobileSettings;
   creator: {
     showCreatorNotch?: boolean;
     creditPrefix: string;
@@ -427,6 +439,14 @@ export const SITE_CONFIG: SiteConfig = {
     gold: '#c8c4d4',
     cinnabar: '#c43a3e',
     wisteria: '#7b829e'
+  },
+  mobile: {
+    quality: 'auto',
+    expressionZoom: true,
+    modelScale: 1.0,
+    modelOffsetY: 0,
+    deckSize: 'standard',
+    duoFastLoad: true
   },
   creator: {
     showCreatorNotch: true,

@@ -703,6 +703,14 @@ function defaultSiteData(models) {
       cinnabar: '#c43a3e',
       wisteria: '#7b829e'
     },
+    mobile: {
+      quality: 'auto',
+      expressionZoom: true,
+      modelScale: 1.0,
+      modelOffsetY: 0,
+      deckSize: 'standard',
+      duoFastLoad: true
+    },
     talent: {
       introLabel: 'OFFICIAL TALENT PROFILE',
       affiliation: {
@@ -863,6 +871,7 @@ function loadOrCreateSiteData(models) {
 
   const defaults = defaultSiteData(models);
   data.customColors = { ...defaults.customColors, ...(data.customColors || {}) };
+  data.mobile = { ...defaults.mobile, ...(data.mobile || {}) };
   data.talent = {
     ...defaults.talent,
     ...(data.talent || {}),

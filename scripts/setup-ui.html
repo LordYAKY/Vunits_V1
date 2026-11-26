@@ -376,6 +376,7 @@
     let agencySubTab = 'overview';
     let duoSubTab = 'profile';
     let talentSubTab = 'profile';
+    let showMobileAdv = false;
     let selectedIdx = 0;
     let isDirty = false;
     let editVersion = 0;
@@ -537,6 +538,16 @@
 
     function ensureDataShape(d) {
       if (!d.customColors) d.customColors = { ...THEME_PRESETS['obsidian-gold'].colors };
+      if (!d.mobile || typeof d.mobile !== 'object') {
+        d.mobile = { quality: 'auto', expressionZoom: true, modelScale: 1.0, modelOffsetY: 0, deckSize: 'standard', duoFastLoad: true };
+      } else {
+        if (!d.mobile.quality) d.mobile.quality = 'auto';
+        if (typeof d.mobile.expressionZoom !== 'boolean') d.mobile.expressionZoom = true;
+        if (typeof d.mobile.modelScale !== 'number') d.mobile.modelScale = 1.0;
+        if (typeof d.mobile.modelOffsetY !== 'number') d.mobile.modelOffsetY = 0;
+        if (!d.mobile.deckSize) d.mobile.deckSize = 'standard';
+        if (typeof d.mobile.duoFastLoad !== 'boolean') d.mobile.duoFastLoad = true;
+      }
       if (!d.creator) d.creator = { showCreatorNotch: true, creditPrefix: 'CONCEPT BY', nameFirst: '', nameLast: '', commissionLabel: '', commissionUrl: '' };
       if (!d.talent) d.talent = { introLabel: 'OFFICIAL TALENT PROFILE', affiliation: { type: 'independent', independentTitle: 'INDEPENDENT TALENT', predebutTitle: 'DEBUTANT PRE-DEBUT' } };
       if (!d.talent.affiliation) d.talent.affiliation = { type: 'independent', independentTitle: 'INDEPENDENT TALENT', predebutTitle: 'DEBUTANT PRE-DEBUT' };
@@ -710,6 +721,58 @@
           </div>
         </div>
 
+        <div class="card">
+          <div class="card-head">
+            <h3>Advanced: Mobile Display</h3>
+            <div class="row-flex">
+              ${showMobileAdv ? `<button type="button" id="btn-reset-mob" class="btn-sm">Reset Defaults</button>` : ''}
+              <button type="button" id="btn-toggle-mob" class="btn-sm">${showMobileAdv ? 'Hide' : 'Configure Phone'}</button>
+            </div>
+          </div>
+          ${showMobileAdv ? `
+          <div class="stack">
+            <label class="f">
+              <span>Phone Render Quality</span>
+              <div class="seg full">
+                <button type="button" class="${(d.mobile.quality || 'auto') === 'auto' ? 'on' : ''}" data-m-qual="auto">Auto</button>
+                <button type="button" class="${d.mobile.quality === 'high' ? 'on' : ''}" data-m-qual="high">High (2x)</button>
+                <button type="button" class="${d.mobile.quality === 'balanced' ? 'on' : ''}" data-m-qual="balanced">Balanced (1.5x)</button>
+                <button type="button" class="${d.mobile.quality === 'saver' ? 'on' : ''}" data-m-qual="saver">Battery (1.15x)</button>
+              </div>
+            </label>
+            <div class="g2">
+              <label class="f">
+                <span>Character Size on Phone</span>
+                <div class="seg full">
+                  ${[[0.9, '90%'], [1.0, '100%'], [1.1, '110%'], [1.2, '120%']].map(([v, lbl]) => `
+                    <button type="button" class="${Math.abs((d.mobile.modelScale || 1.0) - v) < 0.03 ? 'on' : ''}" data-m-scale="${v}">${lbl}</button>
+                  `).join('')}
+                </div>
+              </label>
+              <label class="f">
+                <span>Vertical Position on Phone</span>
+                <div class="seg full">
+                  ${[[-0.04, 'Higher'], [0, 'Default'], [0.04, 'Lower']].map(([v, lbl]) => `
+                    <button type="button" class="${Math.abs((d.mobile.modelOffsetY || 0) - v) < 0.015 ? 'on' : ''}" data-m-offy="${v}">${lbl}</button>
+                  `).join('')}
+                </div>
+              </label>
+            </div>
+            <label class="f">
+              <span>Bottom Text Panel Height</span>
+              <div class="seg full">
+                <button type="button" class="${(d.mobile.deckSize || 'standard') === 'standard' ? 'on' : ''}" data-m-deck="standard">Standard</button>
+                <button type="button" class="${d.mobile.deckSize === 'compact' ? 'on' : ''}" data-m-deck="compact">Compact (More Character)</button>
+              </div>
+            </label>
+            <div class="toggle-list">
+              ${toggleHtml('m-exp-zoom', 'Expression Close-Up Zoom', 'Zoom into face or outfit when tapping expressions on phone', d.mobile.expressionZoom !== false)}
+              ${mode === 'duo' ? toggleHtml('m-duo-fast', 'Fast Mobile Duo Load', 'Load Partner 1 first on slow WiFi, then Partner 2 in background', d.mobile.duoFastLoad !== false) : ''}
+            </div>
+          </div>
+          ` : `<div style="font-size:12px;color:var(--faint);">All text, schedules, links, and models sync to phone automatically. Open this to override phone render quality, framing, or panel height.</div>`}
+        </div>
+
         ${isClient ? '' : `
         <div class="card">
           <div class="card-head"><h3>Site Controls</h3><span class="tag">Preview & Credit</span></div>
@@ -785,6 +848,18 @@
           markDirty();
         };
       });
+
+      bindEl('btn-toggle-mob', () => { showMobileAdv = !showMobileAdv; render(); }, 'onclick');
+      bindEl('btn-reset-mob', () => {
+        d.mobile = { quality: 'auto', expressionZoom: true, modelScale: 1.0, modelOffsetY: 0, deckSize: 'standard', duoFastLoad: true };
+        markDirty(); render(); showToast('Mobile settings reset');
+      }, 'onclick');
+      document.querySelectorAll('[data-m-qual]').forEach((b) => (b.onclick = () => { d.mobile.quality = b.dataset.mQual; markDirty(); render(); }));
+      document.querySelectorAll('[data-m-scale]').forEach((b) => (b.onclick = () => { d.mobile.modelScale = Number(b.dataset.mScale) || 1.0; markDirty(); render(); }));
+      document.querySelectorAll('[data-m-offy]').forEach((b) => (b.onclick = () => { d.mobile.modelOffsetY = Number(b.dataset.mOffy) || 0; markDirty(); render(); }));
+      document.querySelectorAll('[data-m-deck]').forEach((b) => (b.onclick = () => { d.mobile.deckSize = b.dataset.mDeck; markDirty(); render(); }));
+      bindEl('m-exp-zoom', (e) => { d.mobile.expressionZoom = e.target.checked; markDirty(); }, 'onchange');
+      bindEl('m-duo-fast', (e) => { d.mobile.duoFastLoad = e.target.checked; markDirty(); }, 'onchange');
 
       bindEl('s-show-mode', (e) => { d.showModePreviewToggle = e.target.checked; markDirty(); }, 'onchange');
       bindEl('s-show-phase', (e) => { d.showPhasePreviewToggle = e.target.checked; markDirty(); }, 'onchange');
