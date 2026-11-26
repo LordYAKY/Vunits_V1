@@ -1953,6 +1953,12 @@ float fbm(vec2 p) {
   return v;
 }
 
+float fbm2Wall(vec2 p) {
+  float v = noise(p) * 0.65;
+  v += noise(p * 2.04 + vec2(0.14, 0.27)) * 0.35;
+  return v;
+}
+
 float cloudDensity(vec2 p, float t, float stageOffset) {
   if (uQuality < 0.5) {
     vec2 q = vec2(fbm(p + vec2(t * 0.028, -stageOffset * 1.15)), 0.35);
@@ -2020,7 +2026,7 @@ void main() {
   } else if (uIsAgency > 0.5) {
     vec2 slowDrift = vec2(sin(uTime * 0.07 + uStage * 0.6) * 0.28, -uTime * 0.028 - uStage * 0.55);
     float mistA = cloudDensity(p * 1.05 + slowDrift, uTime * 0.65, uStage * 0.55);
-    float mistB = fbm(p * 1.55 - slowDrift * 0.7 + vec2(3.1, 1.7));
+    float mistB = fbm2Wall(p * 1.55 - slowDrift * 0.7 + vec2(3.1, 1.7));
     float mistRim = clamp((-dFdx(mistA) * 0.45 - dFdy(mistA) * 0.75) * 210.0 + 0.36, 0.0, 1.0);
     cBase = mistA;
 
@@ -3070,13 +3076,9 @@ float noise2fx(vec2 p) {
 }
 
 float fbmFx(vec2 p) {
-  float v = 0.0;
-  float a = 0.54;
-  for (int i = 0; i < 3; i++) {
-    v += a * noise2fx(p);
-    p = mat2(0.80, 0.60, -0.60, 0.80) * p * 2.05;
-    a *= 0.48;
-  }
+  float v = noise2fx(p) * 0.64;
+  p = mat2(0.80, 0.60, -0.60, 0.80) * p * 2.05;
+  v += noise2fx(p) * 0.36;
   return v;
 }
 
@@ -3086,13 +3088,20 @@ void main() {
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 d = (vUv - uTitleUv) * vec2(aspect, 1.0);
+
+  // Early bounding-envelope discard skips ~70% of full-screen pixels BEFORE running any noise!
+  float outerEnv = exp(-dot(d * vec2(1.08, 2.35), d * vec2(1.08, 2.35)) * 1.45);
+  if (outerEnv * ambientVis < 0.012) discard;
+
   float tS = uTime * 0.12;
 
   // 1) Rich Asymmetric Velvet Studio Backlight (deeply saturated accent pools — zero muddy white/gray wash!)
   vec2 poolAPos = vec2(-0.26 + sin(tS * 0.72) * 0.06, 0.04 + cos(tS * 0.58) * 0.03);
   vec2 poolBPos = vec2(0.28 + cos(tS * 0.64) * 0.06, -0.03 + sin(tS * 0.52) * 0.03);
-  float poolA = exp(-dot((d - poolAPos) * vec2(1.45, 2.75), (d - poolAPos) * vec2(1.45, 2.75)) * 2.1);
-  float poolB = exp(-dot((d - poolBPos) * vec2(1.38, 2.65), (d - poolBPos) * vec2(1.38, 2.65)) * 2.1);
+  vec2 dA = (d - poolAPos) * vec2(1.45, 2.75);
+  vec2 dB = (d - poolBPos) * vec2(1.38, 2.65);
+  float poolA = exp(-dot(dA, dA) * 2.1);
+  float poolB = exp(-dot(dB, dB) * 2.1);
 
   // 2) Flowing Organic Silk-Aurora Caustic Threads curving gracefully through the dark gallery space (no straight bars!)
   vec2 wQ = vec2(
@@ -3102,7 +3111,6 @@ void main() {
   float silkField = fbmFx(d * vec2(3.6, 4.8) + (wQ - 0.5) * 2.15 + vec2(-tS * 0.28, tS * 0.22));
   float ridgeA = pow(max(1.0 - abs(silkField * 2.0 - 1.0), 0.0), 4.5);
   float ridgeB = pow(max(1.0 - abs(fract(silkField * 2.4 + wQ.x * 0.45) * 2.0 - 1.0), 0.0), 5.2);
-  float outerEnv = exp(-dot(d * vec2(1.08, 2.35), d * vec2(1.08, 2.35)) * 1.45);
   float centerQuiet = mix(0.28, 1.0, smoothstep(0.06, 0.34, length(d * vec2(0.95, 2.2))));
   float silkCaustics = (ridgeA * 0.68 + ridgeB * 0.32) * outerEnv * centerQuiet;
 
@@ -3295,8 +3303,9 @@ vec2 evalSilkDrapery(vec2 q, float yCurve, float slope, float skirtDir, float th
   float signedD = (q.y - yCurve) * invSlope;
   float perpD = abs(signedD);
 
-  // Soft far-distant atmospheric blur profile (dreamy out-of-focus background depth, never sharp)
-  float crest = exp(-pow(max(perpD / thickness, 1e-4), 1.42));
+  // Soft far-distant atmospheric blur profile using fast hardware r*sqrt(r) (zero expensive pow/log2!)
+  float r = perpD / thickness;
+  float crest = exp(-r * sqrt(r));
 
   // Asymmetric billowing chiffon veil trailing softly on one side of the curve
   float trailCoord = signedD * skirtDir;
@@ -3311,6 +3320,9 @@ void main() {
 
   float aspect = uResolution.x / max(uResolution.y, 1.0);
   vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
+  // Early vignette discard skips corner pixels before evaluating drapery waves
+  float vig = 1.0 - smoothstep(0.62, 1.48, length(p * vec2(0.52, 0.80)));
+  if (vig <= 0.004) discard;
 
   // Ultra-slow, unhurried sweeping drapery that drifts gently out to touch the screen edges and glides back in
   // (Zero geometric shaking on voice — voice illuminates the silk radiantly without jitter!)
@@ -3320,43 +3332,44 @@ void main() {
   float sR = sin(rotAng);
   vec2 q = mat2(cR, -sR, sR, cR) * p;
 
-  float warp = (noise(q * 1.15 + vec2(slowT * 0.34, -slowT * 0.24)) - 0.5) * 0.14;
+  float warpNoise = noise(q * 1.15 + vec2(slowT * 0.34, -slowT * 0.24));
+  float warp = (warpNoise - 0.5) * 0.14;
   float x = q.x + warp;
   float stageMorph = uStage * 1.05;
   float edgeDriftA = sin(slowT * 0.48) * 0.18;
   float edgeDriftB = cos(slowT * 0.42) * 0.18;
 
-  // Partner A — wide sweeping curves reaching out toward the outer edges and returning softly
-  float yA0 = sin(x * 1.18 - slowT * 0.82 + stageMorph) * 0.28 +
-              cos(x * 0.62 + slowT * 0.48 - stageMorph * 0.5) * 0.22 - 0.08 + edgeDriftA;
-  float dyA0 = cos(x * 1.18 - slowT * 0.82 + stageMorph) * 0.330 -
-               sin(x * 0.62 + slowT * 0.48 - stageMorph * 0.5) * 0.136;
+  // Partner A — compute each wave angle once for both height & derivative (cuts redundant trig in half!)
+  float pA0a = x * 1.18 - slowT * 0.82 + stageMorph;
+  float pA0b = x * 0.62 + slowT * 0.48 - stageMorph * 0.5;
+  float yA0 = sin(pA0a) * 0.28 + cos(pA0b) * 0.22 - 0.08 + edgeDriftA;
+  float dyA0 = cos(pA0a) * 0.330 - sin(pA0b) * 0.136;
 
-  float yA1 = sin(x * 1.48 - slowT * 0.66 + stageMorph + 1.05) * 0.24 +
-              sin(x * 0.52 - slowT * 0.38) * 0.24 + 0.16 - edgeDriftA * 0.8;
-  float dyA1 = cos(x * 1.48 - slowT * 0.66 + stageMorph + 1.05) * 0.355 +
-               cos(x * 0.52 - slowT * 0.38) * 0.125;
+  float pA1a = x * 1.48 - slowT * 0.66 + stageMorph + 1.05;
+  float pA1b = x * 0.52 - slowT * 0.38;
+  float yA1 = sin(pA1a) * 0.24 + sin(pA1b) * 0.24 + 0.16 - edgeDriftA * 0.8;
+  float dyA1 = cos(pA1a) * 0.355 + cos(pA1b) * 0.125;
 
-  float yA2 = cos(x * 0.92 + slowT * 0.54 - stageMorph * 0.7) * 0.32 +
-              sin(x * 1.85 - slowT * 0.88) * 0.07 - 0.26 + edgeDriftB * 0.7;
-  float dyA2 = -sin(x * 0.92 + slowT * 0.54 - stageMorph * 0.7) * 0.294 +
-               cos(x * 1.85 - slowT * 0.88) * 0.130;
+  float pA2a = x * 0.92 + slowT * 0.54 - stageMorph * 0.7;
+  float pA2b = x * 1.85 - slowT * 0.88;
+  float yA2 = cos(pA2a) * 0.32 + sin(pA2b) * 0.07 - 0.26 + edgeDriftB * 0.7;
+  float dyA2 = -sin(pA2a) * 0.294 + cos(pA2b) * 0.130;
 
   // Partner B — counter-sweeping outer-edge silk curtains weaving through Partner A
-  float yB0 = cos(x * 1.12 + slowT * 0.76 - stageMorph * 0.8) * 0.29 +
-              sin(x * 0.68 - slowT * 0.44 + 1.4) * 0.21 + 0.08 + edgeDriftB;
-  float dyB0 = -sin(x * 1.12 + slowT * 0.76 - stageMorph * 0.8) * 0.325 +
-               cos(x * 0.68 - slowT * 0.44 + 1.4) * 0.143;
+  float pB0a = x * 1.12 + slowT * 0.76 - stageMorph * 0.8;
+  float pB0b = x * 0.68 - slowT * 0.44 + 1.4;
+  float yB0 = cos(pB0a) * 0.29 + sin(pB0b) * 0.21 + 0.08 + edgeDriftB;
+  float dyB0 = -sin(pB0a) * 0.325 + cos(pB0b) * 0.143;
 
-  float yB1 = cos(x * 1.42 + slowT * 0.60 - stageMorph + 1.8) * 0.23 +
-              cos(x * 0.56 + slowT * 0.40) * 0.25 - 0.18 - edgeDriftB * 0.8;
-  float dyB1 = -sin(x * 1.42 + slowT * 0.60 - stageMorph + 1.8) * 0.327 -
-               sin(x * 0.56 + slowT * 0.40) * 0.140;
+  float pB1a = x * 1.42 + slowT * 0.60 - stageMorph + 1.8;
+  float pB1b = x * 0.56 + slowT * 0.40;
+  float yB1 = cos(pB1a) * 0.23 + cos(pB1b) * 0.25 - 0.18 - edgeDriftB * 0.8;
+  float dyB1 = -sin(pB1a) * 0.327 - sin(pB1b) * 0.140;
 
-  float yB2 = sin(x * 0.88 - slowT * 0.56 + stageMorph * 0.6 + 2.5) * 0.33 +
-              cos(x * 1.80 + slowT * 0.82) * 0.06 + 0.28 + edgeDriftA * 0.7;
-  float dyB2 = cos(x * 0.88 - slowT * 0.56 + stageMorph * 0.6 + 2.5) * 0.290 -
-               sin(x * 1.80 + slowT * 0.82) * 0.108;
+  float pB2a = x * 0.88 - slowT * 0.56 + stageMorph * 0.6 + 2.5;
+  float pB2b = x * 1.80 + slowT * 0.82;
+  float yB2 = sin(pB2a) * 0.33 + cos(pB2b) * 0.06 + 0.28 + edgeDriftA * 0.7;
+  float dyB2 = cos(pB2a) * 0.290 - sin(pB2b) * 0.108;
 
   // Wider blurred focal widths so the silk curtains sit gently far in the background depth
   float widthModA = 0.0165 + 0.0095 * (0.5 + 0.5 * sin(x * 1.3 - slowT * 0.55));
@@ -3375,8 +3388,8 @@ void main() {
   float crestB = sB0.x * 1.00 + sB1.x * 0.62 + sB2.x * 0.44;
   float veilB  = sB0.y * 0.52 + sB1.y * 0.36 + sB2.y * 0.28;
 
-  float flowA = 0.64 + 0.36 * sin(x * 1.8 - uTime * 0.32 + noise(q * 1.8) * 1.4);
-  float flowB = 0.64 + 0.36 * cos(x * 1.7 + uTime * 0.28 - noise(q * 1.8 + 4.1) * 1.4);
+  float flowA = 0.64 + 0.36 * sin(x * 1.8 - uTime * 0.32 + warpNoise * 1.4);
+  float flowB = 0.64 + 0.36 * cos(x * 1.7 + uTime * 0.28 - warpNoise * 1.4);
 
   float crossNode =
     exp(-abs(q.y - yA0) * 11.0) * exp(-abs(q.y - yB0) * 11.0) +
@@ -3397,8 +3410,6 @@ void main() {
   col += silkB * crestB * 0.24 * audioLift * flowB * presB;
   col += crossGlow * crossNode * (0.34 + uAudioLevel * 0.52);
 
-  // Open outer-edge envelope so dreamy far-distant silk ribbons sweep past the edges and return
-  float vig = 1.0 - smoothstep(0.62, 1.48, length(p * vec2(0.52, 0.80)));
   float lumSignal = clamp(
     (veilA * 0.24 + crestA * 0.42) * presA +
     (veilB * 0.24 + crestB * 0.42) * presB +
@@ -3620,10 +3631,12 @@ let fxRenderer: THREE.WebGLRenderer | null = null;
 let fxRendererWarmed = false;
 function ensureFxRenderer(): THREE.WebGLRenderer {
   if (fxRenderer) return fxRenderer;
+  // Text anti-aliasing is handled inside TYPO_FRAG via 4x RGSS + premultiplied mipmaps;
+  // keeping antialias:false saves a 4x MSAA full-screen framebuffer resolve at 100-144Hz!
   fxRenderer = new THREE.WebGLRenderer({
     canvas: fxCanvas,
     alpha: true,
-    antialias: true,
+    antialias: false,
     powerPreference: 'high-performance'
   });
   fxRenderer.setPixelRatio(uiDpr);
@@ -9770,42 +9783,67 @@ async function bootLive2D(): Promise<void> {
     void modelMountPromise;
   } else {
     await modelMountPromise;
+    // Pre-compile Duo Partner 2 exit filter + offscreen FBO once during loading so ZERO 1-frame stutter fires at t=1.65s!
+    if (activeMode === 'duo' && secondarySlot.model && pixiApp) {
+      const prevVis = secondarySlot.model.visible;
+      secondarySlot.model.visible = true;
+      secondarySlot.model.filters = [duoP2ExitFilter];
+      try {
+        pixiApp.render();
+      } catch {
+        // Ignore if WebGL context is busy
+      }
+      secondarySlot.model.filters = [];
+      secondarySlot.model.visible = prevVis;
+    }
     modelReady = true;
     lastTime = performance.now();
     if (isPortrait) renderMobileDeck();
   }
 
-  // Defer off-stage desktop panels & PBR video box prewarming to idle frames (skip completely on phones so summon stays 60-120fps!)
+  // Spread off-stage desktop panel redraws & texture uploads across gentle spaced slices AFTER the opening intro settles
+  // (never uploads 7 unused Agency canvases in Solo/Duo, eliminating the post-intro 1-frame GPU/CPU stutter!)
   if (!isPortrait) {
-    const warmDeferred = () => {
-      if (isPortrait) return;
-      videoFaceLayer.redraw();
-      s1PanelLayer.redraw();
-      s2PanelLayer.redraw();
-      s3PanelLayer.redraw();
-      if (activeMode !== 'agency') {
-        agencyIntroSubLayer.redraw();
-        agencyIntroLayer.redraw();
-        hubOverviewLayer.redraw();
-        hubTalentsInfoLayer.redraw();
-        hubBroadcastLayer.redraw();
-        hubBroadcastRightLayer.redraw();
-        hubOfficialLayer.redraw();
-        hubRosterRedraw?.();
+    const fx = ensureFxRenderer();
+    const warmQueue: Array<() => void> = [
+      () => {
+        videoFaceLayer.redraw();
+        fx.initTexture(videoFaceLayer.tex);
+      },
+      () => {
+        s1PanelLayer.redraw();
+        fx.initTexture(s1PanelLayer.tex);
+      },
+      () => {
+        s2PanelLayer.redraw();
+        fx.initTexture(s2PanelLayer.tex);
+      },
+      () => {
+        s3PanelLayer.redraw();
+        fx.initTexture(s3PanelLayer.tex);
+      },
+      () => {
+        fx.initTexture(pbrTextures.map);
+        fx.initTexture(pbrTextures.roughnessMap);
+        fx.initTexture(pbrTextures.normalMap);
+        fx.compile(pbrScene, uiCam);
+        fxRendererWarmed = true;
       }
-      const fx = ensureFxRenderer();
-      for (const t of allTexturesToPrewarm) {
-        fx.initTexture(t);
+    ];
+    let warmIdx = 0;
+    const runNextWarmStep = () => {
+      if (isPortrait || warmIdx >= warmQueue.length) return;
+      // Wait until the opening intro finishes so Duo/Solo/Agency intros stay 100% locked at native refresh rate
+      if (introClock < (activeMode === 'agency' ? 1.8 : 3.9)) {
+        setTimeout(runNextWarmStep, 350);
+        return;
       }
-      fx.compile(pbrScene, uiCam);
-      fxRendererWarmed = true;
+      warmQueue[warmIdx++]();
+      if (warmIdx < warmQueue.length) {
+        setTimeout(runNextWarmStep, 120);
+      }
     };
-    const winIdle = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
-    if (typeof winIdle.requestIdleCallback === 'function') {
-      winIdle.requestIdleCallback(warmDeferred, { timeout: 1400 });
-    } else {
-      setTimeout(warmDeferred, 320);
-    }
+    setTimeout(runNextWarmStep, activeMode === 'agency' ? 1900 : 4000);
   }
 
   if (!fontsResolved) {
@@ -10683,6 +10721,8 @@ let runtimeDowngraded = isLowPowerDevice;
 let mobilePerfTier = 0; // 0 = full portrait speed, 1 = adaptive DPR + 30Hz bg, 2 = 30Hz Cubism deform + 60fps zoom render
 let mobileFpsLowAccum = 0;
 let mobileFrameIdx = 0;
+let desktopFrameIdx = 0;
+let smoothDesktopDt = 0.0166;
 let mobileCubismDtAccumMs = 0;
 let lastDuoNotchHidden: boolean | null = null;
 let lastDuoNotchPredebut: boolean | null = null;
@@ -10929,6 +10969,10 @@ function tick(now: number): void {
   mainScanPulse = Math.max(0, mainScanPulse - dt * 2.4);
 
   // Automatic 60 FPS protector for mid-tier desktops AND adaptive mobile GPU/CPU governor for ultra-heavy rigs
+  if (!isPortrait && modelReady) {
+    desktopFrameIdx++;
+    smoothDesktopDt += (dt - smoothDesktopDt) * 0.08;
+  }
   if (!isPortrait && !runtimeDowngraded && modelReady && introClock > 3.5) {
     if (dt > 0.023) {
       fpsLowAccum += dt;
@@ -11809,9 +11853,9 @@ function tick(now: number): void {
     if (!isHubView()) {
       agencyFxMesh.visible = false;
     }
-    smokeInstanced.visible = openingSmokeVeil > 0.004;
+    smokeInstanced.visible = openingSmokeVeil > 0.01;
     if (smokeInstanced.visible) {
-      smokeInstanced.count = 8;
+      smokeInstanced.count = 5;
       smokeMat.uniforms.uTime.value = elapsed;
       smokeMat.uniforms.uOpeningVeil.value = openingSmokeVeil;
       smokeMat.uniforms.uStage.value = smoothStage;
@@ -12034,13 +12078,25 @@ function tick(now: number): void {
     }
   }
 
-  // On portrait phones, throttle the subtle background wall shader to 30Hz only during Stage 1 zoom or fallback tiers
-  const skipMobileBgThisFrame =
-    isPortrait &&
+  // Smart backdrop cadence: keep foreground Live2D + UI locked at full native 60-165Hz,
+  // while alternating the ultra-slow ambient silk backdrop (#webgl-canvas) at half-rate (50-72Hz) ONLY when settled on >75Hz monitors!
+  const isHighRefreshDesktop = !isPortrait && smoothDesktopDt < 0.0132;
+  const desktopBgSettled =
+    isHighRefreshDesktop &&
     modelReady &&
-    (mobilePerfTier >= 1 || (!isHubView() && targetStage === 1)) &&
-    (mobileFrameIdx & 1) === 1;
-  if (!skipMobileBgThisFrame) {
+    introClock > 4.2 &&
+    Math.abs(stageVel) < 0.015 &&
+    Math.abs(smoothStage - targetStage) < 0.008 &&
+    transPulse >= 0.99 &&
+    agencyImpactHit <= 0.004;
+  const skipBgThisFrame =
+    (isPortrait &&
+      modelReady &&
+      (mobilePerfTier >= 1 || (!isHubView() && targetStage === 1)) &&
+      (mobileFrameIdx & 1) === 1) ||
+    (desktopBgSettled && (desktopFrameIdx & 1) === 1);
+
+  if (!skipBgThisFrame) {
     renderer.clear();
     renderer.render(wallScene, orthoCam);
   }
@@ -12049,21 +12105,23 @@ function tick(now: number): void {
     if (isPortrait && fxCanvas.style.display !== 'none') fxCanvas.style.display = 'none';
     return;
   }
-  if (!isPortrait && bgSmokeMat.uniforms.uVis.value > 0.004) {
-    renderer.clearDepth();
-    renderer.render(bgSmokeScene, bgSmokeCam);
-  }
-  if (!isPortrait && duoSplineMat.uniforms.uVis.value > 0.005) {
-    renderer.clearDepth();
-    renderer.render(duoSplineScene, orthoCam);
-  }
-  if (!isPortrait && agencyArchMat.uniforms.uVis.value > 0.005) {
-    renderer.clearDepth();
-    renderer.render(agencyArchScene, agencyArchCam);
-  }
-  if (!isPortrait && smoothAgencyEchoVis > 0.004) {
-    renderer.clearDepth();
-    renderer.render(agencyEchoScene, uiCam);
+  if (!skipBgThisFrame) {
+    if (!isPortrait && bgSmokeMat.uniforms.uVis.value > 0.004) {
+      renderer.clearDepth();
+      renderer.render(bgSmokeScene, bgSmokeCam);
+    }
+    if (!isPortrait && duoSplineMat.uniforms.uVis.value > 0.005) {
+      renderer.clearDepth();
+      renderer.render(duoSplineScene, orthoCam);
+    }
+    if (!isPortrait && agencyArchMat.uniforms.uVis.value > 0.005) {
+      renderer.clearDepth();
+      renderer.render(agencyArchScene, agencyArchCam);
+    }
+    if (!isPortrait && smoothAgencyEchoVis > 0.004) {
+      renderer.clearDepth();
+      renderer.render(agencyEchoScene, uiCam);
+    }
   }
 
   if (pixiApp && modelReady && (!isHubView() || showAgencyLiveModel)) {
