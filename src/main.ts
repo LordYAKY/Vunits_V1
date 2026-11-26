@@ -9459,8 +9459,35 @@ async function loadRuntimeSiteData(): Promise<void> {
       };
     }
 
-    // Keep browser URL completely clean (store preview overrides in sessionStorage, never ?mode=... or #...)
-    const urlParams = new URLSearchParams(window.location.search);
+    // Parse optional tier/phase links: supports #solo, #duo, #agency (and #solo-predebut, ?mode=solo, ?phase=live)
+    const parseUrlRouteOverrides = (): { mode: SiteMode | null; phase: ResolvedPhase | null; echoes: string | null; hasHashMode: boolean } => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const rawHash = (window.location.hash || '').replace(/^#\/?/, '').trim().toLowerCase();
+      let hashMode: SiteMode | null = null;
+      let hashPhase: ResolvedPhase | null = null;
+      if (rawHash) {
+        const hashParams = rawHash.includes('=') ? new URLSearchParams(rawHash) : null;
+        const hm = (hashParams?.get('mode') || '').trim().toLowerCase();
+        const hp = (hashParams?.get('phase') || '').trim().toLowerCase();
+        if (hm === 'solo' || hm === 'duo' || hm === 'agency') hashMode = hm;
+        if (hp === 'live' || hp === 'predebut') hashPhase = hp;
+        if (!hashMode) {
+          const tokens = rawHash.split(/[-/_&]+/).filter(Boolean);
+          for (const tk of tokens) {
+            if (!hashMode && (tk === 'solo' || tk === 'duo' || tk === 'agency')) hashMode = tk;
+            else if (!hashPhase && (tk === 'live' || tk === 'predebut')) hashPhase = tk;
+          }
+        }
+      }
+      const qpMode = (urlParams.get('mode') || '').trim().toLowerCase();
+      const qpPhase = (urlParams.get('phase') || '').trim().toLowerCase();
+      const mode: SiteMode | null =
+        hashMode ?? (qpMode === 'solo' || qpMode === 'duo' || qpMode === 'agency' ? qpMode : null);
+      const phase: ResolvedPhase | null =
+        hashPhase ?? (qpPhase === 'live' || qpPhase === 'predebut' ? qpPhase : null);
+      return { mode, phase, echoes: urlParams.get('echoes'), hasHashMode: hashMode !== null };
+    };
+
     const readSession = (k: string): string | null => {
       try {
         return window.sessionStorage.getItem(k);
@@ -9476,7 +9503,8 @@ async function loadRuntimeSiteData(): Promise<void> {
       }
     };
 
-    const qMode = urlParams.get('mode') || readSession('vtuber_preview_mode');
+    const routeOv = parseUrlRouteOverrides();
+    const qMode = routeOv.mode || readSession('vtuber_preview_mode');
     if (
       SITE_CONFIG.showModePreviewToggle &&
       (qMode === 'solo' || qMode === 'duo' || qMode === 'agency')
@@ -9484,7 +9512,7 @@ async function loadRuntimeSiteData(): Promise<void> {
       SITE_CONFIG.mode = qMode;
       writeSession('vtuber_preview_mode', qMode);
     }
-    const qPhase = urlParams.get('phase') || readSession('vtuber_preview_phase');
+    const qPhase = routeOv.phase || readSession('vtuber_preview_phase');
     if (
       SITE_CONFIG.showPhasePreviewToggle &&
       (qPhase === 'live' || qPhase === 'predebut')
@@ -9492,7 +9520,7 @@ async function loadRuntimeSiteData(): Promise<void> {
       SITE_CONFIG.phase = qPhase;
       writeSession('vtuber_preview_phase', qPhase);
     }
-    const qEchoes = urlParams.get('echoes') || readSession('vtuber_preview_echoes');
+    const qEchoes = routeOv.echoes || readSession('vtuber_preview_echoes');
     if (qEchoes === '0' || qEchoes === 'false') {
       agencyEchoesEnabled = false;
     } else if (qEchoes === '1' || qEchoes === 'true') {
@@ -9500,7 +9528,17 @@ async function loadRuntimeSiteData(): Promise<void> {
     } else {
       agencyEchoesEnabled = SITE_CONFIG.agency.ambientArtEchoes !== false;
     }
-    if (window.location.search || window.location.hash) {
+    // Keep clean #solo / #duo / #agency hash in the address bar when sharing tier links; normalize ?mode= to #mode
+    if (SITE_CONFIG.showModePreviewToggle && routeOv.mode) {
+      const targetHash = `#${routeOv.mode}${routeOv.phase ? `-${routeOv.phase}` : ''}`;
+      if (window.location.search || window.location.hash !== targetHash) {
+        try {
+          window.history.replaceState(null, '', `${window.location.pathname || '/'}${targetHash}`);
+        } catch {
+          // Ignore restricted history API contexts
+        }
+      }
+    } else if (window.location.search) {
       try {
         window.history.replaceState(null, '', window.location.pathname || '/');
       } catch {
@@ -10110,7 +10148,11 @@ const modeFadeVeil = document.createElement('div');
 modeFadeVeil.id = 'mode-fade-veil';
 document.body.appendChild(modeFadeVeil);
 
-function reloadWithPreviewState(nextMode: SiteMode, nextPhase: ResolvedPhase): void {
+let isReloadingPreview = false;
+
+function reloadWithPreviewState(nextMode: SiteMode, nextPhase: ResolvedPhase, forceHash = false): void {
+  if (isReloadingPreview) return;
+  isReloadingPreview = true;
   modeFadeVeil.classList.add('is-active');
   try {
     window.sessionStorage.setItem('vtuber_preview_mode', nextMode);
@@ -10118,11 +10160,28 @@ function reloadWithPreviewState(nextMode: SiteMode, nextPhase: ResolvedPhase): v
   } catch {
     // Ignore restricted storage contexts
   }
-  const cleanUrl = `${window.location.origin}${window.location.pathname || '/'}`;
+  const keepHash = forceHash || Boolean(window.location.hash);
+  const nextUrl = `${window.location.origin}${window.location.pathname || '/'}${keepHash ? `#${nextMode}` : ''}`;
   window.setTimeout(() => {
-    window.location.replace(cleanUrl);
+    window.location.replace(nextUrl);
+    // Changing only the hash on the same pathname does not reload the document, so force reload cleanly
+    if (keepHash) window.location.reload();
   }, 220);
 }
+
+window.addEventListener('hashchange', () => {
+  if (isReloadingPreview || !SITE_CONFIG.showModePreviewToggle) return;
+  const tokens = (window.location.hash || '').replace(/^#\/?/, '').trim().toLowerCase().split(/[-/_&=]+/).filter(Boolean);
+  let hMode: SiteMode | null = null;
+  let hPhase: ResolvedPhase | null = null;
+  for (const tk of tokens) {
+    if (!hMode && (tk === 'solo' || tk === 'duo' || tk === 'agency')) hMode = tk;
+    else if (!hPhase && (tk === 'live' || tk === 'predebut')) hPhase = tk;
+  }
+  if (hMode && (hMode !== activeMode || (hPhase && hPhase !== activePhase))) {
+    reloadWithPreviewState(hMode, hPhase ?? activePhase, true);
+  }
+});
 
 if (phaseToggleBtn) {
   phaseToggleBtn.hidden = !SITE_CONFIG.showPhasePreviewToggle;
