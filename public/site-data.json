@@ -1,5 +1,5 @@
 {
-  "mode": "duo",
+  "mode": "agency",
   "showModePreviewToggle": true,
   "phase": "auto",
   "showPhasePreviewToggle": true,
@@ -19,8 +19,8 @@
     "nameLast": "FUYUMI",
     "commissionKicker": "CUSTOM BUILDS",
     "commissionLabel": "HIRE ON CONTRA",
-    "commissionUrl": "https://contra.com",
-    "portfolioUrl": "https://contra.com"
+    "commissionUrl": "https://contra.com/s/W3ULPrWc-interactive-live2-d-v-tuber-agency-and-roster-website",
+    "portfolioUrl": "https://contra.com/s/W3ULPrWc-interactive-live2-d-v-tuber-agency-and-roster-website"
   },
   "duo": {
     "partnerIds": [
@@ -52,7 +52,7 @@
       },
       {
         "label": "UNIT MARK",
-        "value": "双月",
+        "value": "雪星",
         "revealPhase": "always",
         "featured": true
       },
@@ -68,7 +68,7 @@
       },
       {
         "label": "FAN NAME",
-        "value": "ECLIPSE",
+        "value": "NEIGHBORS",
         "revealPhase": "live"
       }
     ],
@@ -567,7 +567,7 @@
           }
         ],
         "shortBio": "A jiangshi who woke up a couple hundred years late and mostly uses her second life to play horror games and complain about stiff joints",
-        "debutTimestamp": "2026-12-13T14:00:00Z"
+        "debutTimestamp": "2027-04-03T21:00:00.000Z"
       },
       {
         "id": "narielle",
@@ -1457,7 +1457,7 @@
         "modelUrl": "/ariu/ariu.model3.json",
         "iconUrl": "/ariu/icon.webp",
         "firstName": "YUMI",
-        "lastName": " SATO",
+        "lastName": "SATO",
         "nativeFirst": "弓",
         "nativeLast": "佐藤",
         "unitTitle": "OFFICIAL TALENT",
@@ -1712,5 +1712,13 @@
       "agencyName": "LUNARIS PRODUCTION",
       "unitName": "FIRST GENERATION"
     }
+  },
+  "mobile": {
+    "quality": "auto",
+    "expressionZoom": true,
+    "modelScale": 1,
+    "modelOffsetY": 0,
+    "deckSize": "standard",
+    "duoFastLoad": true
   }
 }
