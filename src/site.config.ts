@@ -455,8 +455,8 @@ export const SITE_CONFIG: SiteConfig = {
     nameLast: 'FUYUMI',
     commissionKicker: '',
     commissionLabel: 'COMMISSION ON CONTRA',
-    commissionUrl: 'https://contra.com',
-    portfolioUrl: 'https://contra.com'
+    commissionUrl: 'https://contra.com/yakifuyumi/services?r=yakifuyumi',
+    portfolioUrl: 'https://contra.com/yakifuyumi/services?r=yakifuyumi'
   },
 
   talent: {
