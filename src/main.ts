@@ -3017,37 +3017,37 @@ void main() {
   float mist = fbmEcho(vUv * 2.8 + vec2(uSeed * 1.9, -uTime * 0.045));
   float mist2 = fbmEcho(vUv * 4.8 - vec2(uTime * 0.032, uSeed * 1.4));
 
-  // Aspect-safe UV mapping with gentle silk-drift & soft atmospheric blur (LOD 1.45) so art melts seamlessly into obsidian
+  // Aspect-safe UV mapping with gentle silk-drift & soft atmospheric blur (LOD 0.95) so art stays recognizable yet dreamy
   vec2 baseUv = (vUv - 0.5) * uCoverScale + 0.5 + uCoverOffset;
-  vec2 driftUv = clamp(baseUv + vec2((mist - 0.5) * 0.028, (mist2 - 0.5) * 0.022), 0.005, 0.995);
-  vec4 tex = texture(uTex, driftUv, 1.45);
+  vec2 driftUv = clamp(baseUv + vec2((mist - 0.5) * 0.022, (mist2 - 0.5) * 0.018), 0.005, 0.995);
+  vec4 tex = texture(uTex, driftUv, 0.95);
 
-  // Ultra-soft borderless dissolve for BOTH opaque photos and transparent cutouts:
+  // Soft borderless dissolve with a clearer center window for BOTH opaque photos and transparent cutouts:
   vec2 centered = (vUv - 0.5) * 2.0;
-  float edgeX = smoothstep(0.0, 0.44, vUv.x) * (1.0 - smoothstep(0.56, 1.0, vUv.x));
-  float edgeY = smoothstep(0.0, 0.42, vUv.y) * (1.0 - smoothstep(0.58, 1.0, vUv.y));
-  float radialSoft = 1.0 - smoothstep(0.06, 0.86, length(centered * vec2(0.98, 0.98)) + (mist - 0.5) * 0.46);
-  float opaqueEdgeMask = pow(max(edgeX * edgeY, 1e-4), 1.05) * radialSoft;
+  float edgeX = smoothstep(0.0, 0.34, vUv.x) * (1.0 - smoothstep(0.66, 1.0, vUv.x));
+  float edgeY = smoothstep(0.0, 0.32, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
+  float radialSoft = 1.0 - smoothstep(0.24, 0.94, length(centered * vec2(0.95, 0.95)) + (mist - 0.5) * 0.36);
+  float opaqueEdgeMask = pow(max(edgeX * edgeY, 1e-4), 0.92) * radialSoft;
 
   float cutEdgeSoft =
-    smoothstep(0.0, 0.22, vUv.x) * (1.0 - smoothstep(0.78, 1.0, vUv.x)) *
-    smoothstep(0.04, 0.36, vUv.y) * (1.0 - smoothstep(0.78, 1.0, vUv.y));
-  float cutoutMask = tex.a * cutEdgeSoft * (0.45 + 0.55 * radialSoft);
+    smoothstep(0.0, 0.20, vUv.x) * (1.0 - smoothstep(0.80, 1.0, vUv.x)) *
+    smoothstep(0.04, 0.30, vUv.y) * (1.0 - smoothstep(0.80, 1.0, vUv.y));
+  float cutoutMask = tex.a * cutEdgeSoft * (0.58 + 0.42 * radialSoft);
 
   float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-  // Deep dark-floor absorption melts opaque photo backgrounds completely into the #060609 obsidian stage
-  float darkFloorMelt = mix(smoothstep(0.14, 0.54, luma), 1.0, uHasAlpha);
-  float mistVeil = 0.42 + 0.58 * smoothstep(0.22, 0.88, mist * 0.60 + mist2 * 0.40 + 0.10);
+  // Gentle dark-floor absorption melts opaque photo backgrounds into obsidian without erasing midtones
+  float darkFloorMelt = mix(smoothstep(0.06, 0.38, luma), 1.0, uHasAlpha);
+  float mistVeil = 0.62 + 0.38 * smoothstep(0.20, 0.86, mist * 0.60 + mist2 * 0.40 + 0.14);
   float mask = mix(opaqueEdgeMask, cutoutMask, uHasAlpha) * darkFloorMelt * mistVeil;
   if (mask <= 0.004) discard;
 
-  // Moody obsidian-silk duotone wash so artwork becomes part of the background canvas
-  vec3 mono = vec3(luma * 0.78);
-  vec3 graded = mix(mono, tex.rgb * 0.80, 0.22);
+  // Moody obsidian-silk wash with stronger artwork presence and color readability
+  vec3 mono = vec3(luma * 0.92);
+  vec3 graded = mix(mono, tex.rgb * 0.96, 0.44);
   vec3 stageWash = mix(uAccentA, uAccentB, smoothstep(0.12, 0.88, vUv.y));
-  vec3 col = mix(vec3(0.024, 0.024, 0.036), graded * 0.70 + stageWash * (0.18 + luma * 0.26), 0.76);
+  vec3 col = mix(vec3(0.030, 0.030, 0.046), graded * 0.88 + stageWash * (0.16 + luma * 0.24), 0.86);
 
-  float outA = clamp(mask * uOpacity, 0.0, 0.22);
+  float outA = clamp(mask * uOpacity, 0.0, 0.42);
   fragColor = vec4(col, outA);
 }
 `;
@@ -11654,8 +11654,8 @@ function tick(now: number): void {
           const anchorWorldY = sl.worldYOff;
 
           // Slow calm organic breathing crossfade — zero pointer tracking or mouse tilt!
-          const breathe = 0.40 + 0.60 * smoothstepJS(-0.65, 0.72, Math.sin(elapsed * sl.fadeSpeed + sl.fadePhase));
-          const baseOp = sl.isFallbackArt ? 0.078 : 0.115;
+          const breathe = 0.58 + 0.42 * smoothstepJS(-0.65, 0.72, Math.sin(elapsed * sl.fadeSpeed + sl.fadePhase));
+          const baseOp = sl.isFallbackArt ? 0.21 : 0.29;
           const op = smoothAgencyEchoVis * breathe * baseOp;
           sl.mesh.visible = op > 0.002;
           if (!sl.mesh.visible) continue;
