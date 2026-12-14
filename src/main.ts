@@ -3017,37 +3017,54 @@ void main() {
   float mist = fbmEcho(vUv * 2.8 + vec2(uSeed * 1.9, -uTime * 0.045));
   float mist2 = fbmEcho(vUv * 4.8 - vec2(uTime * 0.032, uSeed * 1.4));
 
-  // Aspect-safe UV mapping with gentle silk-drift & soft atmospheric blur (LOD 0.95) so art stays recognizable yet dreamy
-  vec2 baseUv = (vUv - 0.5) * uCoverScale + 0.5 + uCoverOffset;
-  vec2 driftUv = clamp(baseUv + vec2((mist - 0.5) * 0.022, (mist2 - 0.5) * 0.018), 0.005, 0.995);
-  vec4 tex = texture(uTex, driftUv, 0.95);
+  // Subtle asynchronous hazy glitch pulse (soft memory-interference micro-slips & chromatic mist)
+  float gTick = floor(uTime * 0.55 + uSeed * 1.9);
+  float gFrac = fract(uTime * 0.55 + uSeed * 1.9);
+  float gTrigger = step(0.68, hash21e(vec2(gTick, uSeed * 3.17)));
+  float gEnv = gTrigger * smoothstep(0.0, 0.18, gFrac) * (1.0 - smoothstep(0.24, 0.62, gFrac));
+  float bandY = floor(vUv.y * 16.0 + mist * 2.2);
+  float bandRand = hash21e(vec2(bandY, gTick + uSeed));
+  float bandMask = smoothstep(0.58, 0.96, bandRand);
+  float hazySlip = (bandRand - 0.5) * 0.044 * bandMask * gEnv;
+  float hazyBlur = 1.05 + 0.65 * gEnv * bandMask;
 
-  // Soft borderless dissolve with a clearer center window for BOTH opaque photos and transparent cutouts:
+  // Aspect-safe UV mapping with gentle silk-drift + hazy glitch displacement
+  vec2 baseUv = (vUv - 0.5) * uCoverScale + 0.5 + uCoverOffset;
+  vec2 driftUv = clamp(baseUv + vec2((mist - 0.5) * 0.022 + hazySlip, (mist2 - 0.5) * 0.018), 0.005, 0.995);
+  float chromaShift = 0.0035 + 0.0105 * gEnv * (0.45 + 0.55 * bandMask);
+  vec4 texCenter = texture(uTex, driftUv, hazyBlur);
+  float rCh = texture(uTex, clamp(driftUv + vec2(chromaShift, 0.0), 0.005, 0.995), hazyBlur + 0.18).r;
+  float bCh = texture(uTex, clamp(driftUv - vec2(chromaShift, 0.0), 0.005, 0.995), hazyBlur + 0.18).b;
+  vec4 tex = vec4(rCh, texCenter.g, bCh, texCenter.a);
+
+  // Soft borderless dissolve with clean center window for BOTH opaque photos and transparent cutouts:
   vec2 centered = (vUv - 0.5) * 2.0;
-  float edgeX = smoothstep(0.0, 0.34, vUv.x) * (1.0 - smoothstep(0.66, 1.0, vUv.x));
-  float edgeY = smoothstep(0.0, 0.32, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
-  float radialSoft = 1.0 - smoothstep(0.24, 0.94, length(centered * vec2(0.95, 0.95)) + (mist - 0.5) * 0.36);
-  float opaqueEdgeMask = pow(max(edgeX * edgeY, 1e-4), 0.92) * radialSoft;
+  float edgeX = smoothstep(0.0, 0.36, vUv.x) * (1.0 - smoothstep(0.64, 1.0, vUv.x));
+  float edgeY = smoothstep(0.0, 0.34, vUv.y) * (1.0 - smoothstep(0.66, 1.0, vUv.y));
+  float radialSoft = 1.0 - smoothstep(0.20, 0.92, length(centered * vec2(0.96, 0.96)) + (mist - 0.5) * 0.38);
+  float opaqueEdgeMask = pow(max(edgeX * edgeY, 1e-4), 0.96) * radialSoft;
 
   float cutEdgeSoft =
-    smoothstep(0.0, 0.20, vUv.x) * (1.0 - smoothstep(0.80, 1.0, vUv.x)) *
-    smoothstep(0.04, 0.30, vUv.y) * (1.0 - smoothstep(0.80, 1.0, vUv.y));
-  float cutoutMask = tex.a * cutEdgeSoft * (0.58 + 0.42 * radialSoft);
+    smoothstep(0.0, 0.22, vUv.x) * (1.0 - smoothstep(0.78, 1.0, vUv.x)) *
+    smoothstep(0.04, 0.32, vUv.y) * (1.0 - smoothstep(0.78, 1.0, vUv.y));
+  float cutoutMask = tex.a * cutEdgeSoft * (0.55 + 0.45 * radialSoft);
 
   float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-  // Gentle dark-floor absorption melts opaque photo backgrounds into obsidian without erasing midtones
-  float darkFloorMelt = mix(smoothstep(0.06, 0.38, luma), 1.0, uHasAlpha);
-  float mistVeil = 0.62 + 0.38 * smoothstep(0.20, 0.86, mist * 0.60 + mist2 * 0.40 + 0.14);
+  // Gentle dark-floor absorption melts opaque photo backgrounds into obsidian without harsh cutouts
+  float darkFloorMelt = mix(smoothstep(0.08, 0.42, luma), 1.0, uHasAlpha);
+  float scanHaze = 1.0 - 0.16 * gEnv * (0.5 + 0.5 * sin(vUv.y * 95.0 + uTime * 9.0));
+  float mistVeil = (0.56 + 0.44 * smoothstep(0.20, 0.86, mist * 0.60 + mist2 * 0.40 + 0.12)) * scanHaze;
   float mask = mix(opaqueEdgeMask, cutoutMask, uHasAlpha) * darkFloorMelt * mistVeil;
   if (mask <= 0.004) discard;
 
-  // Moody obsidian-silk wash with stronger artwork presence and color readability
-  vec3 mono = vec3(luma * 0.92);
-  vec3 graded = mix(mono, tex.rgb * 0.96, 0.44);
+  // Moody obsidian-silk wash — clearly readable yet softly recessed into the dark backdrop
+  vec3 mono = vec3(luma * 0.88);
+  vec3 graded = mix(mono, tex.rgb * 0.90, 0.34);
   vec3 stageWash = mix(uAccentA, uAccentB, smoothstep(0.12, 0.88, vUv.y));
-  vec3 col = mix(vec3(0.030, 0.030, 0.046), graded * 0.88 + stageWash * (0.16 + luma * 0.24), 0.86);
+  float glitchGlow = gEnv * bandMask * 0.16;
+  vec3 col = mix(vec3(0.026, 0.026, 0.040), graded * 0.82 + stageWash * (0.16 + luma * 0.22 + glitchGlow), 0.81);
 
-  float outA = clamp(mask * uOpacity, 0.0, 0.42);
+  float outA = clamp(mask * uOpacity, 0.0, 0.29);
   fragColor = vec4(col, outA);
 }
 `;
@@ -3981,12 +3998,14 @@ function initAgencyEchoSlots(): void {
   if (isPortrait || agencyEchoSlots.length > 0) return;
   const GOLDEN = 0.61803398875;
   const sessionOffset = Math.random();
-  // 4 mathematically stratified outer-margin slots strictly inside Agency Section 1 (Stage 0: OVERVIEW)
-  const layoutSeeds: Array<{ side: -1 | 1; yOff: number; z: number; h: number; aspect: number; rot: number }> = [
-    { side: -1, yOff: 0.56, z: -1.60, h: 2.25, aspect: 0.74, rot: -0.032 },  // Upper-left vertical
-    { side: 1, yOff: 0.48, z: -1.72, h: 1.88, aspect: 1.38, rot: 0.028 },    // Upper-right horizontal
-    { side: -1, yOff: -0.68, z: -1.70, h: 1.84, aspect: 1.36, rot: 0.026 },  // Lower-left horizontal
-    { side: 1, yOff: -0.64, z: -1.56, h: 2.22, aspect: 0.74, rot: -0.030 }   // Lower-right vertical
+  // 6 smaller, widely separated outer-perimeter slots strictly inside Agency Section 1 (Stage 0: OVERVIEW)
+  const layoutSeeds: Array<{ xFrac: number; yFrac: number; z: number; h: number; aspect: number; rot: number }> = [
+    { xFrac: -0.64, yFrac: 0.58, z: -1.62, h: 1.30, aspect: 0.78, rot: -0.036 },  // Upper-left
+    { xFrac: 0.66, yFrac: 0.56, z: -1.76, h: 1.18, aspect: 1.30, rot: 0.032 },    // Upper-right
+    { xFrac: -0.84, yFrac: -0.02, z: -1.86, h: 1.14, aspect: 1.26, rot: 0.024 },  // Mid-outer-left
+    { xFrac: 0.83, yFrac: -0.04, z: -1.82, h: 1.22, aspect: 0.76, rot: -0.026 },  // Mid-outer-right
+    { xFrac: -0.58, yFrac: -0.60, z: -1.68, h: 1.18, aspect: 1.28, rot: 0.030 },  // Lower-left
+    { xFrac: 0.61, yFrac: -0.59, z: -1.58, h: 1.28, aspect: 0.78, rot: -0.034 }   // Lower-right
   ];
 
   for (let i = 0; i < layoutSeeds.length; i++) {
@@ -4020,17 +4039,17 @@ function initAgencyEchoSlots(): void {
       mat,
       tex: null,
       loadedUrl: '',
-      worldXFrac: ls.side * lerp(0.58, 0.78, h1),
-      worldYOff: ls.yOff + (h2 - 0.5) * 0.36,
-      worldZ: ls.z + (h1 - 0.5) * 0.24,
-      baseH: ls.h * (0.90 + 0.18 * h2),
+      worldXFrac: ls.xFrac + (h1 - 0.5) * 0.055,
+      worldYOff: ls.yFrac + (h2 - 0.5) * 0.08,
+      worldZ: ls.z + (h1 - 0.5) * 0.20,
+      baseH: ls.h * (0.93 + 0.14 * h2),
       fallbackAspect: ls.aspect,
       imgAspect: ls.aspect,
       isFallbackArt: false,
-      driftPhase: h1 * Math.PI * 2,
-      fadePhase: i * 1.45 + h2 * 1.2,
-      fadeSpeed: 0.13 + 0.05 * h1,
-      rotBase: ls.rot * (0.75 + 0.5 * h2)
+      driftPhase: i * 1.08 + h1 * Math.PI * 2,
+      fadePhase: i * 1.15 + h2 * 1.4,
+      fadeSpeed: 0.14 + 0.05 * h1,
+      rotBase: ls.rot * (0.78 + 0.44 * h2)
     });
   }
 }
@@ -11651,23 +11670,26 @@ function tick(now: number): void {
           const halfHAtZ = Math.tan(THREE.MathUtils.degToRad(uiCam.fov * 0.5)) * distToCam;
           const halfWAtZ = halfHAtZ * uiCam.aspect;
           const anchorWorldX = sl.worldXFrac * halfWAtZ;
-          const anchorWorldY = sl.worldYOff;
+          const anchorWorldY = sl.worldYOff * halfHAtZ;
 
           // Slow calm organic breathing crossfade — zero pointer tracking or mouse tilt!
-          const breathe = 0.58 + 0.42 * smoothstepJS(-0.65, 0.72, Math.sin(elapsed * sl.fadeSpeed + sl.fadePhase));
-          const baseOp = sl.isFallbackArt ? 0.21 : 0.29;
+          const breathe = 0.48 + 0.52 * smoothstepJS(-0.65, 0.72, Math.sin(elapsed * sl.fadeSpeed + sl.fadePhase));
+          const baseOp = sl.isFallbackArt ? 0.14 : 0.19;
           const op = smoothAgencyEchoVis * breathe * baseOp;
           sl.mesh.visible = op > 0.002;
           if (!sl.mesh.visible) continue;
 
-          const floatX = Math.sin(elapsed * 0.16 + sl.driftPhase) * 0.045;
-          const floatY = Math.cos(elapsed * 0.13 + sl.driftPhase * 1.25) * 0.040;
-          const scH = sl.baseH * (1.0 + 0.022 * Math.sin(elapsed * 0.18 + sl.fadePhase));
+          // Gently floaty weightless hover (soft multi-harmonic sway, micro-bob & subtle roll)
+          const floatX = Math.sin(elapsed * 0.34 + sl.driftPhase) * 0.115 + Math.cos(elapsed * 0.19 + sl.fadePhase) * 0.045;
+          const floatY = Math.cos(elapsed * 0.28 + sl.driftPhase * 1.25) * 0.135 + Math.sin(elapsed * 0.17 + sl.driftPhase) * 0.045;
+          const floatZ = Math.sin(elapsed * 0.22 + sl.fadePhase) * 0.09;
+          const floatRot = sl.rotBase + Math.sin(elapsed * 0.26 + sl.driftPhase) * 0.026;
+          const scH = sl.baseH * (1.0 + 0.025 * Math.sin(elapsed * 0.22 + sl.fadePhase));
           const scW = scH * sl.imgAspect;
 
-          sl.mesh.position.set(anchorWorldX + floatX, anchorWorldY + floatY, sl.worldZ);
+          sl.mesh.position.set(anchorWorldX + floatX, anchorWorldY + floatY, sl.worldZ + floatZ);
           sl.mesh.scale.set(scW, scH, 1);
-          sl.mesh.rotation.set(0, 0, sl.rotBase);
+          sl.mesh.rotation.set(0, 0, floatRot);
           sl.mat.uniforms.uTime.value = elapsed;
           sl.mat.uniforms.uOpacity.value = op;
           (sl.mat.uniforms.uAccentA.value as THREE.Color).copy(curAccentA);
